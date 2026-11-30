@@ -142,7 +142,7 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
           <div ref={galleryRef} onScroll={onGalleryScroll} className="flex snap-x snap-mandatory overflow-x-auto scrollbar-hide">
             {(photos.length ? photos : [{ thumbnailUrl: product.photoUrl || '', largeUrl: product.photoUrl || '' }]).map((photo, idx) => (
               <div key={`${photo.largeUrl}-${idx}`} className="relative w-full shrink-0 snap-center bg-white dark:bg-slate-800">
-                <SmartImage src={photo.largeUrl || photo.thumbnailUrl || undefined} alt={product.name} className="h-[min(42dvh,360px)] w-full" imgClassName={`object-cover ${isOutOfStock ? 'opacity-50' : ''}`} loading={idx === 0 ? 'eager' : 'lazy'} fetchPriority={idx === 0 ? 'high' : 'auto'} fallback={<div className="flex h-full w-full items-center justify-center text-7xl">🥦</div>} />
+                <SmartImage src={photo.largeUrl || photo.thumbnailUrl || undefined} alt={product.name} className="h-[min(42dvh,360px)] w-full bg-white dark:bg-slate-800" imgClassName={`object-contain ${isOutOfStock ? 'opacity-50' : ''}`} loading={idx === 0 ? 'eager' : 'lazy'} fetchPriority={idx === 0 ? 'high' : 'auto'} fallback={<div className="flex h-full w-full items-center justify-center text-7xl">🥦</div>} />
               </div>
             ))}
           </div>
