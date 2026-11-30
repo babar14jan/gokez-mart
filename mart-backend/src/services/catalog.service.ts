@@ -14,8 +14,8 @@ import { query } from '../database/db';
  *   - DELETE  → these tables hard-delete, so only the count moves
  *
  * Cross-table dependencies of the payloads are folded in deliberately:
- *   - /categories' productCount reads products + store-products, so those
- *     stamps are global rather than store-scoped.
+ *   - /categories' productCount reads global products, so the product stamp
+ *     is global rather than store-scoped, like details and image assets.
  *   - /home-sections' top_picks bestseller fallback reads orders, so the
  *     orders stamp is included (status changes bump orders.updated_at).
  *   - /settings/public's open/closed state flips on the wall clock with no DB
@@ -27,6 +27,8 @@ export class CatalogService {
     const result = await query<{ stamp: string | null }>(
       `SELECT md5(concat_ws('|',
         (SELECT count(*) || ':' || COALESCE(max(p.updated_at)::text, '-') FROM mart_products p),
+        (SELECT count(*) || ':' || COALESCE(max(d.updated_at)::text, '-') FROM mart_catalog_product_details d),
+        (SELECT count(*) || ':' || COALESCE(max(GREATEST(a.created_at, a.attached_at))::text, '-') FROM mart_product_image_assets a),
         (SELECT count(*) || ':' || COALESCE(max(p.updated_at)::text, '-') FROM mart_store_products p),
         (SELECT count(*) || ':' || COALESCE(max(p.created_at)::text, '-') FROM mart_bundle_components p),
         (SELECT count(*) || ':' || COALESCE(max(c.updated_at)::text, '-') FROM mart_categories c),
@@ -50,6 +52,8 @@ export class CatalogService {
     const result = await query<{ stamp: string | null }>(
       `SELECT md5(concat_ws('|',
         (SELECT count(*) || ':' || COALESCE(max(p.updated_at)::text, '-') FROM mart_products p),
+        (SELECT count(*) || ':' || COALESCE(max(d.updated_at)::text, '-') FROM mart_catalog_product_details d),
+        (SELECT count(*) || ':' || COALESCE(max(GREATEST(a.created_at, a.attached_at))::text, '-') FROM mart_product_image_assets a),
         (SELECT count(*) || ':' || COALESCE(max(p.updated_at)::text, '-')
            FROM mart_store_products p WHERE p.store_id IN (
              SELECT s.store_id FROM mart_zone_stores s WHERE s.zone_id = $1)

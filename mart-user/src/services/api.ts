@@ -177,6 +177,15 @@ export interface Category {
   id: string; name: string; slug: string; icon: string; productCount: number;
 }
 
+export interface ProductCatalogDetails {
+  brand?: string | null; variant?: string | null; netQuantity?: string | null; netWeight?: string | null;
+  quantityValue?: number | null; quantityUnit?: string | null; unit?: string | null; shelfLife?: string | null;
+  countryOfOrigin?: string | null; manufacturerName?: string | null; manufacturerAddress?: string | null;
+  ingredients?: string | null; nutritionalInformation?: string | null; allergenInformation?: string | null;
+  disclaimer?: string | null; showcaseDescription?: string | null; fullDescription?: string | null;
+  foodType?: 'veg' | 'non_veg' | 'egg' | 'na' | null; mrp?: number | null; soldBy?: string | null; dimensions?: string | null;
+}
+
 export interface Product {
   id: string; name: string; localName: string | null; description: string | null;
   /** Fulfilling store for a zone catalogue listing; never displayed to customers. */
@@ -194,7 +203,9 @@ export interface Product {
   photoVariants?: Array<{ smallUrl?: string | null; thumbnailUrl: string; largeUrl: string }> | null;
   /** A fixed combo/bundle sold as one product. Drives the "Today's Combos" section. */
   isBundle: boolean;
+  foodType?: 'veg' | 'non_veg' | 'egg' | 'na' | null;
   sortOrder?: number;
+  catalogDetails?: ProductCatalogDetails | null;
 }
 
 /**
@@ -366,6 +377,8 @@ export const storeApi = {
       params: { ...(categoryId ? { categoryId } : {}), ...(storeId ? { storeId } : {}), ...(zoneId ? { zoneId } : {}) },
       fresh: opts?.fresh,
     }),
+  getProduct: (id: string, storeId?: string, opts?: FetchOpts) =>
+    api.get<{ success: boolean; data: Product }>(`/products/${id}`, { params: storeId ? { storeId } : {}, fresh: opts?.fresh }),
   getSettings: (storeId?: string, opts?: FetchOpts, zoneId?: string) => api.get<{ success: boolean; data: PublicSettings }>('/settings/public', {
     params: { ...(storeId ? { storeId } : {}), ...(zoneId ? { zoneId } : {}) },
     fresh: opts?.fresh,

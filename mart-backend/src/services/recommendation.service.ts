@@ -8,7 +8,7 @@
  * Mode B ranking layers (each fills gaps left by the previous):
  *   1. Personalised repeat-buy  — products this customer has ordered before, not in cart
  *   2. Co-occurrence            — products that appear in the same delivered orders as cart items
- *   3. Complementary categories — name-pattern fallback when co-occurrence has no data
+ *   3. Complementary categories — slug/name fallback with a Grocery catch-all
  *   4. Store bestsellers        — last 60 days delivered orders
  *   5. Discounted items         — anything on sale not yet in cart
  *   6. Any available product    — guarantees the rail is never empty
@@ -35,6 +35,8 @@ export interface RecommendedProduct {
   name: string;
   localName: string | null;
   photoUrl: string | null;
+  photos?: string[] | null;
+  photoVariants?: Array<{ smallUrl?: string | null; thumbnailUrl: string; largeUrl: string }> | null;
   price: number;
   unit: string;
   discountPercent: number;
@@ -55,6 +57,7 @@ const MAX_RESULTS = 10;
 // ── Shared product SELECT columns (used in every query) ───────────────────────
 const PRODUCT_COLS = `
   p.id, p.name, p.local_name AS "localName", p.photo_url AS "photoUrl",
+  p.photos AS "photos", p.photo_variants AS "photoVariants",
   sp.price::float AS price,
   sp.unit, sp.discount_percent::float AS "discountPercent",
   p.category_id AS "categoryId", c.name AS "categoryName",
@@ -194,7 +197,7 @@ export class RecommendationService {
     }
     if (results.length >= limit) return results;
 
-    // Layer 3 — name-pattern complementary categories (fallback when co-occurrence has no data)
+    // Layer 3 — slug/name complementary categories with a Grocery catch-all
     const cartCategoryIds = await this.resolveCartCategories(storeId, cartProductIds);
     const complementaryCategoryIds = await this.getComplementaryCategories(cartCategoryIds);
     if (complementaryCategoryIds.length > 0) {
@@ -465,28 +468,32 @@ export class RecommendationService {
 
   private static async getComplementaryCategories(categoryIds: string[]): Promise<string[]> {
     if (categoryIds.length === 0) return [];
-    const catResult = await query<{ id: string; name: string }>(
-      `SELECT id, name FROM mart_categories WHERE id = ANY($1::uuid[])`,
+    const catResult = await query<{ id: string; name: string; slug: string }>(
+      `SELECT id, name, slug FROM mart_categories WHERE id = ANY($1::uuid[])`,
       [categoryIds],
     );
-    const patterns: string[] = [];
-    for (const { name } of catResult.rows) {
-      const n = name.toLowerCase();
-      if (n.includes('vegetable') || n.includes('sabzi'))      patterns.push('%fruit%', '%dal%', '%pulse%', '%lentil%');
-      else if (n.includes('fruit'))                             patterns.push('%vegetable%', '%sabzi%', '%juice%');
-      else if (n.includes('dairy') || n.includes('milk'))      patterns.push('%bread%', '%bakery%', '%egg%');
-      else if (n.includes('bread') || n.includes('bakery'))    patterns.push('%dairy%', '%milk%', '%butter%', '%jam%');
-      else if (n.includes('rice') || n.includes('grain'))      patterns.push('%dal%', '%pulse%', '%spice%', '%masala%');
-      else if (n.includes('snack'))                             patterns.push('%beverage%', '%drink%', '%juice%');
-      else if (n.includes('spice') || n.includes('masala'))    patterns.push('%rice%', '%grain%', '%dal%');
-      else if (n.includes('egg'))                              patterns.push('%bread%', '%dairy%', '%butter%');
+    if (catResult.rows.length === 0) return [];
+    const patterns = new Set<string>();
+    const add = (...values: string[]) => values.forEach(value => patterns.add(value));
+    for (const { name, slug } of catResult.rows) {
+      const key = `${slug || ''} ${name || ''}`.toLowerCase();
+      if (key.includes('vegetable') || key.includes('sabzi'))      add('%fruit%', '%dal%', '%pulse%', '%lentil%');
+      else if (key.includes('fruit'))                              add('%vegetable%', '%sabzi%', '%juice%');
+      else if (key.includes('dairy') || key.includes('milk'))      add('%bread%', '%bakery%', '%egg%');
+      else if (key.includes('bread') || key.includes('bakery'))    add('%dairy%', '%milk%', '%butter%', '%jam%');
+      else if (key.includes('rice') || key.includes('grain'))      add('%dal%', '%pulse%', '%spice%', '%masala%');
+      else if (key.includes('snack'))                              add('%beverage%', '%drink%', '%juice%');
+      else if (key.includes('spice') || key.includes('masala'))    add('%rice%', '%grain%', '%dal%');
+      else if (key.includes('egg'))                                add('%bread%', '%dairy%', '%butter%');
+      else if (key.includes('grocery') || key.includes('essentials')) add('%vegetable%', '%fruit%', '%dairy%', '%bread%', '%snack%');
     }
-    if (patterns.length === 0) return [];
-    const likeClause = patterns.map((_, i) => `name ILIKE $${i + 2}`).join(' OR ');
+    add('%grocery%');
+    const likePatterns = [...patterns];
+    const likeClause = likePatterns.map((_, i) => `(c.slug ILIKE $${i + 2} OR c.name ILIKE $${i + 2})`).join(' OR ');
     const result = await query<{ id: string }>(
-      `SELECT id FROM mart_categories
-       WHERE (${likeClause}) AND id != ALL($1::uuid[]) AND is_active = true`,
-      [categoryIds, ...patterns],
+      `SELECT c.id FROM mart_categories c
+       WHERE (${likeClause}) AND c.id != ALL($1::uuid[]) AND c.is_active = true`,
+      [categoryIds, ...likePatterns],
     );
     return result.rows.map(r => r.id);
   }

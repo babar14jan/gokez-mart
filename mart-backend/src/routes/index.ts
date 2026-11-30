@@ -1,10 +1,23 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import { authenticate, requireSuperAdmin, requireRole, requireStoreAccess, authenticateCustomer, authenticateCustomerIfPresent } from '../middleware';
 import * as ctrl from '../controllers';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+const catalogImportUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 5000, parts: 5005, fields: 10 },
+});
+const limitCatalogImportPayload: RequestHandler = (req, res, next) => {
+  const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+  const totalBytes = Object.values(files || {}).flat().reduce((sum, file) => sum + (file.size || file.buffer?.length || 0), 0);
+  if (totalBytes > 200 * 1024 * 1024) {
+    res.status(413).json({ success: false, error: 'Catalogue upload is too large. Keep the total image payload under 200 MB.' });
+    return;
+  }
+  next();
+};
 
 // ── Health ────────────────────────────────────────────────────────────────────
 router.get('/health', (_req, res) => res.json({ status: 'ok', service: 'gokez-mart-api' }));
@@ -27,6 +40,7 @@ router.post('/recommendations',    authenticateCustomerIfPresent, ctrl.getRecomm
 router.get('/stores',              ctrl.getStores);
 router.get('/zones',               ctrl.getZones);
 router.get('/categories',          ctrl.getCategories);
+router.get('/subcategories',       ctrl.getSubcategories);   // ?categoryId=
 router.get('/products',            ctrl.getProducts);        // ?storeId=
 router.get('/products/:id',        ctrl.getProduct);         // ?storeId=
 router.get('/settings/public',     ctrl.getPublicSettings);  // ?storeId=
@@ -90,14 +104,24 @@ router.delete('/admin/products/:id',   authenticate, ctrl.adminDeleteProduct);
 // ── Master catalog (super_admin manages, all roles browse) ────────────────────
 router.get('/admin/catalog',             authenticate, ctrl.adminGetCatalog);
 router.post('/admin/catalog',            authenticate, requireSuperAdmin, ctrl.adminCreateCatalogProduct);
+router.post('/admin/catalog/import',     authenticate, requireSuperAdmin, catalogImportUpload.fields([{ name: 'file', maxCount: 1 }, { name: 'images', maxCount: 5000 }]), limitCatalogImportPayload, ctrl.adminImportCatalog);
+router.get('/admin/catalog/source-map',  authenticate, requireSuperAdmin, ctrl.adminGetCatalogSourceMap);
+router.post('/admin/catalog/source-map/allocate', authenticate, requireSuperAdmin, ctrl.adminAllocateCatalogSourceCode);
+router.get('/admin/catalog/source-mappings', authenticate, requireSuperAdmin, ctrl.adminGetCatalogSourceMappings);
+router.get('/admin/catalog/duplicates',  authenticate, requireSuperAdmin, ctrl.adminGetCatalogDuplicates);
+router.post('/admin/catalog/review',     authenticate, requireSuperAdmin, ctrl.adminUpdateCatalogReview);
 router.put('/admin/catalog/:id',         authenticate, requireSuperAdmin, ctrl.adminUpdateCatalogProduct);
 router.delete('/admin/catalog/:id',      authenticate, requireSuperAdmin, ctrl.adminDeleteCatalogProduct);
 router.post('/admin/products/bulk-from-catalog', authenticate, ctrl.adminBulkAddFromCatalog);
 // ── Admin categories ──────────────────────────────────────────────────────────
 router.get('/admin/categories',        authenticate, ctrl.adminGetCategories);
-router.post('/admin/categories',       authenticate, ctrl.adminCreateCategory);
-router.put('/admin/categories/:id',    authenticate, ctrl.adminUpdateCategory);
-router.delete('/admin/categories/:id', authenticate, ctrl.adminDeleteCategory);
+router.post('/admin/categories',       authenticate, requireSuperAdmin, ctrl.adminCreateCategory);
+router.put('/admin/categories/:id',    authenticate, requireSuperAdmin, ctrl.adminUpdateCategory);
+router.delete('/admin/categories/:id', authenticate, requireSuperAdmin, ctrl.adminDeleteCategory);
+router.get('/admin/subcategories',     authenticate, requireSuperAdmin, ctrl.adminGetSubcategories);
+router.post('/admin/subcategories',    authenticate, requireSuperAdmin, ctrl.adminCreateSubcategory);
+router.put('/admin/subcategories/:id', authenticate, requireSuperAdmin, ctrl.adminUpdateSubcategory);
+router.delete('/admin/subcategories/:id', authenticate, requireSuperAdmin, ctrl.adminDeleteSubcategory);
 
 // ── Admin user management (super_admin only) ─────────────────────────────────
 router.get('/admin/users',        authenticate, requireSuperAdmin, ctrl.adminGetUsers);

@@ -21,7 +21,7 @@ const SITE_ORIGIN = 'https://mart.gokez.com';
 // transactional surface.
 export type SeoView =
   | 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'grievance' | 'feedback' | 'privacy' | 'terms'
-  | 'notification-settings' | 'delete-account' | 'account' | 'login' | 'orders' | 'checkout' | 'fresh' | 'referral' | 'welcome' | 'permissions';
+  | 'notification-settings' | 'delete-account' | 'account' | 'login' | 'orders' | 'checkout' | 'fresh' | 'referral' | 'welcome' | 'permissions' | 'product';
 
 interface RouteMeta {
   title: string;
@@ -158,6 +158,12 @@ const ROUTES: Record<SeoView, RouteMeta> = {
     title: `Refer & Earn | ${BRAND}`,
     description: `Share ${BRAND} with friends and earn referral rewards on qualifying orders.`,
     path: '/referrals/',
+    indexable: false,
+  },
+  product: {
+    title: `${BRAND} – Product`,
+    description: HOME_DESCRIPTION,
+    path: null,
     indexable: false,
   },
 };

@@ -35,12 +35,14 @@ export class HostingerStorageService {
     return Boolean(config.hostinger.url && config.hostinger.apiKey);
   }
 
-  static async upload(folder: string, buffer: Buffer, originalName: string): Promise<HostingerUploadResult> {
+  static async upload(folder: string, buffer: Buffer, originalName: string, key?: string, noThumbnail?: boolean): Promise<HostingerUploadResult> {
     if (!this.isConfigured()) throw new Error('Hostinger storage is not configured (HOSTINGER_STORAGE_URL / HOSTINGER_STORAGE_API_KEY).');
     const form = new FormData();
     const blob = new Blob([new Uint8Array(buffer)], { type: 'application/octet-stream' });
     form.append('file', blob, originalName);
     form.append('folder', folder);
+    if (key) form.append('key', key);
+    if (noThumbnail) form.append('noThumbnail', 'true');
 
     const res = await fetch(`${config.hostinger.url.replace(/\/$/, '')}/api/v1/files/upload`, {
       method: 'POST',
@@ -49,6 +51,7 @@ export class HostingerStorageService {
         'X-Project-Id': config.hostinger.projectId,
       },
       body: form,
+      signal: timeoutSignal(OUTBOUND_TIMEOUTS.storageUpload),
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
@@ -126,13 +129,7 @@ export class HostingerStorageService {
   static async delete(id: string): Promise<void> {
     if (!this.isConfigured()) return;
     try {
-      await fetch(`${config.hostinger.url.replace(/\/$/, '')}/api/v1/files/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${config.hostinger.apiKey}`,
-          'X-Project-Id': config.hostinger.projectId,
-        },
-      });
+      await this.deleteVerified(id);
     } catch {
       // best effort
     }

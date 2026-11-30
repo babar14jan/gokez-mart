@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { badRequest } from '../utils/apiError';
 import { ZoneService } from './zone.service';
 import { ProductImageAssetService } from './productImageAsset.service';
+import { CatalogDetails, upsertCatalogDetails, getPublicCatalogDetailsMap, type PublicCatalogDetails } from './catalogDetails.service';
 
 export interface MartProduct {
   id: string;
@@ -29,6 +30,8 @@ export interface MartProduct {
   isBundle: boolean;
   isCatalog: boolean;
   sortOrder: number;
+  foodType?: 'veg' | 'non_veg' | 'egg' | 'na' | null;
+  catalogDetails?: PublicCatalogDetails | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -39,7 +42,7 @@ export interface ProductImageVariant {
   largeUrl: string;
 }
 
-function normalizePhotoVariants(value: unknown, photos: unknown, photoUrl: unknown): ProductImageVariant[] {
+export function normalizePhotoVariants(value: unknown, photos: unknown, photoUrl: unknown): ProductImageVariant[] {
   const legacyPhotos = Array.isArray(photos)
     ? photos.filter((photo): photo is string => typeof photo === 'string' && photo.length > 0)
     : (typeof photoUrl === 'string' && photoUrl ? [photoUrl] : []);
@@ -51,7 +54,25 @@ function normalizePhotoVariants(value: unknown, photos: unknown, photoUrl: unkno
     const thumbnailUrl = typeof source.thumbnailUrl === 'string' && source.thumbnailUrl ? source.thumbnailUrl : largeUrl;
     const smallUrl = typeof source.smallUrl === 'string' && source.smallUrl ? source.smallUrl : thumbnailUrl;
     return { smallUrl, thumbnailUrl, largeUrl };
-  }).filter(variant => Boolean(variant.largeUrl));
+  }).filter(variant => Boolean(variant.largeUrl)).filter((variant, index, all) =>
+    all.findIndex(candidate => candidate.largeUrl === variant.largeUrl) === index
+  );
+}
+
+export function normalizeProductImageSet(images: {
+  photoUrl?: string | null;
+  photos?: string[] | null;
+  photoVariants?: unknown;
+}): { photoUrl: string | null; photos: string[]; photoVariants: ProductImageVariant[] } {
+  const photos = Array.isArray(images.photos)
+    ? images.photos.map(photo => String(photo || '')).filter(Boolean)
+    : images.photoUrl ? [String(images.photoUrl)] : [];
+  const photoVariants = normalizePhotoVariants(images.photoVariants, photos, images.photoUrl);
+  return {
+    photoUrl: images.photoUrl || photos[0] || photoVariants[0]?.largeUrl || null,
+    photos: photos.length ? photos : photoVariants.map(variant => variant.largeUrl),
+    photoVariants,
+  };
 }
 
 function decorateProductImages<T extends { photoUrl: string | null; photos: unknown; photoVariants?: unknown }>(product: T): T & {
@@ -90,6 +111,7 @@ const PRODUCT_SELECT = `
          p.is_bundle as "isBundle",
          p.is_catalog as "isCatalog",
          sp.sort_order as "sortOrder",
+         p.food_type as "foodType",
          sp.stock_quantity::float as "stockQuantity",
          sp.low_stock_threshold::float as "lowStockThreshold",
          sp.stock_unit as "stockUnit",
@@ -264,6 +286,7 @@ export class ProductService {
              p.is_bundle as "isBundle",
              p.is_catalog as "isCatalog",
              sp.sort_order as "sortOrder",
+             p.food_type as "foodType",
              sp.stock_quantity::float as "stockQuantity",
              sp.low_stock_threshold::float as "lowStockThreshold",
              sp.stock_unit as "stockUnit",
@@ -299,7 +322,10 @@ export class ProductService {
       `${PRODUCT_SELECT} WHERE ${conditions.join(' AND ')}`,
       params
     );
-    return result.rows[0] ? decorateProductImages(result.rows[0]) : null;
+    if (!result.rows[0]) return null;
+    const product = decorateProductImages(result.rows[0]);
+    const detailsMap = await getPublicCatalogDetailsMap([product.id]).catch(() => new Map<string, PublicCatalogDetails>());
+    return { ...product, catalogDetails: detailsMap.get(product.id) || null };
   }
 
   // Create global product + store_product entry
@@ -620,27 +646,58 @@ export class ProductService {
   // Create catalog-only product (no store assignment)
   static async createCatalogProduct(data: {
     name: string; localName?: string; description?: string;
-    photoUrl?: string; photos?: string[]; photoVariants?: ProductImageVariant[]; imageAssetIds?: string[]; adminId: string; categoryId?: string; searchAliases?: string[];
-  }): Promise<{ id: string; productCode: string; name: string; photos: string[] }> {
+    photoUrl?: string; photos?: string[]; photoVariants?: ProductImageVariant[]; imageAssetIds?: string[]; adminId: string; categoryId?: string; subcategoryId?: string; productCode?: string; searchAliases?: string[]; foodType?: 'veg'|'non_veg'|'egg'|'na'|null;
+    catalogDetails?: CatalogDetails | null;
+  }): Promise<{ id: string; productCode: string; name: string; photos: string[]; existing?: boolean }> {
     const id = uuidv4();
     const searchAliases = data.searchAliases === undefined ? [] : normalizeSearchAliases(data.searchAliases);
     const name = normalizeProductName(data.name);
     const localName = normalizeLocalName(data.localName);
-    const photos = data.photos && data.photos.length
-      ? data.photos.map(photo => String(photo)).filter(Boolean)
-      : (data.photoUrl ? [String(data.photoUrl)] : []);
-    const photoVariants = normalizePhotoVariants(data.photoVariants, photos, data.photoUrl);
+    const normalizedImages = normalizeProductImageSet({
+      photoUrl: data.photoUrl,
+      photos: data.photos,
+      photoVariants: data.photoVariants,
+    });
+    const sourceKey = data.catalogDetails?.sourceKey || null;
     return transaction(async client => {
-      const result = await client.query(
-        `INSERT INTO mart_products (id, category_id, name, local_name, search_aliases, description, photo_url, photos, photo_variants, is_catalog)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true)
-        RETURNING id, product_code as "productCode", name, photos`,
-        [id, data.categoryId || null, name, localName, searchAliases,
-         data.description || null, photos[0] || null, JSON.stringify(photos), JSON.stringify(photoVariants)]
-      );
+      if (sourceKey) {
+        const existing = await client.query(
+          `SELECT p.id, p.product_code as "productCode", p.name, p.photos
+             FROM mart_catalog_product_details d
+             JOIN mart_products p ON p.id = d.product_id
+            WHERE d.source_key = $1 AND p.is_catalog = true AND p.is_bundle = false
+            LIMIT 1`,
+          [sourceKey]
+        );
+        if (existing.rows[0]) return { ...(existing.rows[0] as { id: string; productCode: string; name: string; photos: string[] }), existing: true };
+      }
+      let result;
+      try {
+        result = await client.query(
+          `INSERT INTO mart_products (id, product_code, category_id, subcategory_id, name, local_name, search_aliases, description, photo_url, photos, photo_variants, is_catalog, food_type)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true,$12)
+          RETURNING id, product_code as "productCode", name, photos`,
+          [id, data.productCode || null, data.categoryId || null, data.subcategoryId || null, name, localName, searchAliases,
+           data.description || null, normalizedImages.photoUrl, JSON.stringify(normalizedImages.photos), JSON.stringify(normalizedImages.photoVariants), data.foodType || null]
+        );
+      } catch (error: any) {
+        if (error?.code === '23505' && sourceKey) {
+          const existing = await client.query(
+            `SELECT p.id, p.product_code as "productCode", p.name, p.photos
+               FROM mart_catalog_product_details d
+               JOIN mart_products p ON p.id = d.product_id
+              WHERE d.source_key = $1 AND p.is_catalog = true AND p.is_bundle = false
+              LIMIT 1`,
+            [sourceKey]
+          );
+          if (existing.rows[0]) return { ...(existing.rows[0] as { id: string; productCode: string; name: string; photos: string[] }), existing: true };
+        }
+        throw error;
+      }
       if (data.imageAssetIds !== undefined) {
         await ProductImageAssetService.syncProductAssets(client, id, data.imageAssetIds, data.adminId);
       }
+      await upsertCatalogDetails(client, id, data.catalogDetails || null);
       return result.rows[0] as { id: string; productCode: string; name: string; photos: string[] };
     });
   }

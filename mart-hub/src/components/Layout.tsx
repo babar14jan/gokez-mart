@@ -27,6 +27,12 @@ type NavItem = {
 
 export const NAV_SECTIONS: NavSection[] = ['Daily Work', 'Store Management', 'Marketing & Growth', 'Administration'];
 
+const STORE_SCOPED_PATHS = new Set([
+  '/', '/orders', '/products', '/inventory',
+  '/daily-sales', '/top-selling', '/analytics', '/home-sections',
+]);
+const ZONE_SCOPED_PATHS = new Set(['/inventory', '/products']);
+
 export const NAV_ALL: NavItem[] = [
   { label: 'Dashboard',          href: '/',                    icon: Home,            roles: ['super_admin', 'store_owner', 'store_manager', 'delivery_staff', 'staff'], section: 'Daily Work' },
   { label: 'Orders',             href: '/orders',              icon: Package,         roles: ['super_admin', 'store_owner', 'store_manager', 'delivery_staff', 'staff'], section: 'Daily Work' },
@@ -151,7 +157,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Both zone-head surfaces (Inventory, Products) render the store picker in
     // the header, so the manageable-store list is needed on either page.
-    if ((pathname !== '/inventory' && pathname !== '/products') || isSuperAdmin()) return;
+    if (!ZONE_SCOPED_PATHS.has(pathname) || isSuperAdmin()) return;
     inventoryApi.getStores().then(r => {
       const list = r.data.data || [];
       setInventoryStores(list);
@@ -362,16 +368,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </button>
             )}
 
-            {/* Store selector — super_admin only.
-                Desktop (lg+): stays in the header on every page, unchanged.
-                Mobile: shown only on the More page (/more), where it's smaller;
-                removed from the mobile header on all other routes. */}
-            {isSuperAdmin() && stores.length > 1 && (
+            {/* Store selector — super_admin only, only where page data is store scoped. */}
+            {isSuperAdmin() && STORE_SCOPED_PATHS.has(pathname) && stores.length > 1 && (
               <select
                 value={activeStoreId}
                 onChange={e => { if (e.target.value) handleStoreChange(e.target.value); }}
                 aria-label="Select active store"
-                className={`${pathname === '/more' ? '' : 'hidden lg:block'} appearance-none max-w-[34vw] lg:max-w-[42vw] text-[11px] lg:text-xs border border-black/15 dark:border-slate-600 rounded-xl px-2.5 py-1 lg:px-3 lg:py-1.5 bg-white dark:bg-slate-700 text-gray-900 dark:text-slate-300 focus:outline-none focus:border-gray-900 dark:focus:border-emerald-500 font-semibold`}
+                className="appearance-none max-w-[34vw] lg:max-w-[42vw] text-[11px] lg:text-xs border border-black/15 dark:border-slate-600 rounded-xl px-2.5 py-1 lg:px-3 lg:py-1.5 bg-white dark:bg-slate-700 text-gray-900 dark:text-slate-300 focus:outline-none focus:border-gray-900 dark:focus:border-emerald-500 font-semibold"
               >
                 {/* "Select store" is only the empty-state placeholder; the control
                     is driven by activeStoreId so it shows the selected store name. */}
@@ -384,7 +387,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 Zone-All overview; Products edits one store at a time).
                 The selection lives in zoneSelectionStore, not the URL, so
                 raw store ids stay out of the address bar. */}
-            {(pathname === '/inventory' || pathname === '/products') && !isSuperAdmin() && inventoryStores.length > 1 && (
+            {ZONE_SCOPED_PATHS.has(pathname) && !isSuperAdmin() && inventoryStores.length > 1 && (
               <select
                 value={pathname === '/inventory' ? zoneInventoryStore : activeProductsStore}
                 onChange={e => {

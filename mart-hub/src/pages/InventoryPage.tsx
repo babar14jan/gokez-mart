@@ -283,11 +283,12 @@ export default function InventoryPage() {
 
   const { role } = useAuthStore();
   const canManageTracking = role === 'super_admin' || role === 'store_owner' || role === 'store_manager';
-  // Zone selection lives in the shared store (header dropdown + this page),
+  // Zone selection lives in the shared store (header picker + this page),
   // never in the URL — store ids are internal and stay out of the address bar.
+  // Super admins use the header store through the 'all' fallback below.
   const zoneInventoryStore = useZoneSelectionStore(s => s.inventoryStore);
   const setZoneInventoryStore = useZoneSelectionStore(s => s.setInventoryStore);
-  const selectedStoreId = zoneInventoryStore;
+  const selectedStoreId = role === 'super_admin' ? 'all' : zoneInventoryStore;
   const [manageableStores, setManageableStores] = useState<Array<{ id: string; name: string; address?: string | null; isOwn?: boolean }>>([]);
   const loadSeq = useRef(0);
   const canSwitchStores = role !== 'super_admin' && manageableStores.length > 1;
