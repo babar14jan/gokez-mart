@@ -118,8 +118,8 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
 
   const bottomBar = (
     <div className={variant === 'page'
-      ? 'fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/95 backdrop-blur px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800/95'
-      : 'shrink-0 border-t border-gray-100 bg-white px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800'}>
+      ? 'fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/95 backdrop-blur px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800/95'
+      : 'shrink-0 border-t border-gray-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800'}>
       {addNotice && <p className="mb-2 text-xs font-semibold text-amber-700 dark:text-amber-400" role="status">{addNotice}</p>}
       <div className="mx-auto flex max-w-3xl items-center gap-3">
         <div className="min-w-0 flex-1">
@@ -139,7 +139,7 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
   const content = (
     <>
         <div className="bg-white dark:bg-slate-800">
-          <div className="flex items-center justify-between px-3 pb-2 pt-3">
+          <div className="flex items-center justify-between px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))]">
             {onClose ? (
               <button type="button" onClick={onClose} aria-label="Close" className={iconBtn}>
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
