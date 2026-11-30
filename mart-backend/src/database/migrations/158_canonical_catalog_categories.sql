@@ -185,33 +185,37 @@ SET config = replace(replace(replace(replace(replace(
     updated_at = NOW()
 WHERE config::text ~ '"(essentials|fruits-vegetables|dairy|dairy-eggs|spices-seasonings)"';
 
-DROP INDEX IF EXISTS idx_mart_products_product_code;
+-- Preserve existing issued product codes. Only fill missing codes.
+CREATE SEQUENCE IF NOT EXISTS mart_product_uncategorized_code_seq START WITH 1;
 
-CREATE TEMP TABLE mart_products_to_renumber (
-  product_id UUID PRIMARY KEY,
-  product_prefix TEXT,
-  sequence_number INTEGER NOT NULL
-) ON COMMIT DROP;
-
-INSERT INTO mart_products_to_renumber (product_id, product_prefix, sequence_number)
-SELECT p.id,
-       c.product_prefix,
-       ROW_NUMBER() OVER (PARTITION BY c.product_prefix ORDER BY p.created_at ASC, p.id ASC)::INTEGER
-FROM mart_products p
-LEFT JOIN mart_categories c ON c.id = p.category_id
-WHERE c.id IN (SELECT keeper_id FROM mart_canonical_category_map)
-   OR split_part(COALESCE(p.product_code, ''), '-', 1) IN (SELECT canonical_prefix FROM mart_canonical_category_map);
-
+WITH missing_products AS (
+  SELECT p.id,
+         COALESCE(c.product_prefix, 'GM') AS product_prefix,
+         ROW_NUMBER() OVER (
+           PARTITION BY COALESCE(c.product_prefix, 'GM')
+           ORDER BY p.created_at ASC, p.id ASC
+         )::INTEGER AS sequence_number
+  FROM mart_products p
+  LEFT JOIN mart_categories c ON c.id = p.category_id
+  WHERE COALESCE(BTRIM(p.product_code), '') = ''
+), max_existing AS (
+  SELECT split_part(product_code, '-', 1) AS prefix,
+         MAX((regexp_match(product_code, '^[A-Z]{2,6}-([0-9]{4,})$'))[1]::BIGINT) AS max_seq
+  FROM mart_products
+  WHERE product_code ~ '^[A-Z]{2,6}-[0-9]{4,}$'
+  GROUP BY split_part(product_code, '-', 1)
+)
 UPDATE mart_products p
 SET product_code = CASE
-  WHEN r.product_prefix IS NOT NULL
-    THEN r.product_prefix || '-' || lpad(r.sequence_number::TEXT, 4, '0')
-  ELSE 'GM-' || lpad(nextval('mart_product_uncategorized_code_seq')::TEXT, 4, '0')
+  WHEN m.product_prefix = 'GM'
+    THEN 'GM-' || lpad(nextval('mart_product_uncategorized_code_seq')::TEXT, 4, '0')
+  ELSE m.product_prefix || '-' || lpad((COALESCE(e.max_seq, 0) + m.sequence_number)::TEXT, 4, '0')
 END
-FROM mart_products_to_renumber r
-WHERE p.id = r.product_id;
+FROM missing_products m
+LEFT JOIN max_existing e ON e.prefix = m.product_prefix
+WHERE p.id = m.id;
 
-CREATE UNIQUE INDEX idx_mart_products_product_code ON mart_products(product_code);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mart_products_product_code ON mart_products(product_code);
 
 UPDATE mart_categories c
 SET product_code_sequence = (
