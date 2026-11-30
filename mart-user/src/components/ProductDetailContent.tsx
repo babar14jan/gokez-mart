@@ -180,7 +180,7 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
               </span>
             )}
           </div>
-          <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">{selectedWeightOption.label}{selectedWeightOption.approxWeight ? ` • approx ${selectedWeightOption.approxWeight}` : ''}</p>
+          <p className="mt-1 text-sm font-medium text-gray-900 dark:text-slate-100">{selectedWeightOption.label}{selectedWeightOption.approxWeight ? ` • approx ${selectedWeightOption.approxWeight}` : ''}</p>
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-2xl font-extrabold text-gray-900 dark:text-white">₹{discountedPrice}</span>
             {savings > 0 && <span className="text-sm font-medium text-gray-500 dark:text-slate-400">MRP <span className="line-through">₹{selectedBasePrice}</span></span>}
