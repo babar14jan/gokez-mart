@@ -424,7 +424,7 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
     useLoginFlowStore.getState().setGuestReturnPath(null);
     useLoginFlowStore.getState().setPostLoginPath(null);
     closeLogin();
-    navigate(guestReturnPath || '/account');
+    navigate(guestReturnPath || '/');
   };
 
   const navigate = (path: string) => {
