@@ -186,10 +186,12 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
           </div>
 
           {hasFullDetails && (
-            <button type="button" onClick={() => setShowFullDetails(v => !v)} className="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-gokez-700 dark:text-gokez-400">
-              <span>{showFullDetails ? 'Hide product details' : 'View product details'}</span>
-              <ChevronDown className={`h-4 w-4 transition-transform ${showFullDetails ? 'rotate-180' : ''}`} />
-            </button>
+            <div className="mt-3 flex justify-end">
+              <button type="button" onClick={() => setShowFullDetails(v => !v)} className="inline-flex items-center gap-1.5 text-sm font-bold text-gokez-700 dark:text-gokez-400">
+                <span>{showFullDetails ? 'Hide product details' : 'View product details'}</span>
+                <ChevronDown className={`h-4 w-4 transition-transform ${showFullDetails ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
           )}
 
           {weightOptions.length > 1 && (
