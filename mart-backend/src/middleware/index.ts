@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import multer from 'multer';
 import { config } from '../config';
 import { query } from '../database/db';
 import { StoreSubscriptionService } from '../services/storeSubscription.service';
@@ -196,17 +197,21 @@ export const asyncHandler = (fn: (req: any, res: Response, next: NextFunction) =
   };
 
 export const errorHandler = (err: any, _req: Request, res: Response, _next: NextFunction): void => {
-  // An oversized upload is the client's to fix; a bare 500 here reads as
-  // "server down" in the hub's network overlay, so answer 413 with a message
-  // the caller can show instead.
-  if (err?.code === 'LIMIT_FILE_SIZE') {
-    res.status(413).json({
-      success: false,
-      error: 'That photo is too large. Please use one under 5 MB.',
-    });
+  if (err instanceof multer.MulterError) {
+    const multerResponses: Record<string, { status: number; error: string }> = {
+      LIMIT_FILE_SIZE: { status: 413, error: 'Image exceeds the 5 MB upload limit.' },
+      LIMIT_FILE_COUNT: { status: 413, error: 'Too many files uploaded.' },
+      LIMIT_UNEXPECTED_FILE: { status: 400, error: 'Unexpected file field in upload.' },
+      LIMIT_PART_COUNT: { status: 400, error: 'Too many multipart parts in upload.' },
+      LIMIT_FIELD_COUNT: { status: 400, error: 'Too many form fields in upload.' },
+      LIMIT_FIELD_KEY: { status: 400, error: 'A form field name is too large.' },
+      LIMIT_FIELD_VALUE: { status: 400, error: 'A form field value is too large.' },
+    };
+    const mapped = multerResponses[err.code] || { status: 400, error: 'Invalid multipart upload.' };
+    res.status(mapped.status).json({ success: false, error: mapped.error });
     return;
   }
-  console.error('[MartAPI Error]', err.message);
+  console.error('[MartAPI Error]', err.message, err.stack);
   const status = err.status || err.statusCode || 500;
   // Operational failures (uploads, integrations) mark themselves with `expose`
   // so their message reaches the client even when 5xx; everything else keeps

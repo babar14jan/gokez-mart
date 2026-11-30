@@ -93,6 +93,11 @@ export default function ProductCard({ product, disabled = false, onAdd }: Produc
             }
           />
 
+          {(() => { const isProduce = /vegetable|fruit|fresh/i.test(product.categoryName || ''); return !isProduce && (product.foodType || 'veg') !== 'na'; })() && (
+            <span className="absolute left-1.5 bottom-1.5 z-10 rounded bg-white/90 px-1 py-0.5 text-xs leading-none shadow-sm dark:bg-slate-900/90" title={product.foodType || 'veg'} aria-label={product.foodType === 'veg' ? 'Veg' : product.foodType === 'egg' ? 'Egg' : 'Non-veg'}>
+              {(product.foodType || 'veg') === 'veg' ? '🟢' : product.foodType === 'egg' ? '🟤' : '🔴'}
+            </span>
+          )}
           {savings > 0 && !isOutOfStock && (
             <span className="absolute left-1.5 top-1.5 rounded-md border border-red-700/40 bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow-[0_1px_3px_rgba(127,29,29,0.35)]">
               {baseDiscount}% OFF
@@ -139,7 +144,11 @@ export default function ProductCard({ product, disabled = false, onAdd }: Produc
       </div>
 
       {showDetail && (
-        <ProductDetailSheet key={product.id} product={product} onClose={() => setShowDetail(false)} />
+        <ProductDetailSheet
+          key={product.id}
+          product={product}
+          onClose={() => setShowDetail(false)}
+        />
       )}
     </>
   );

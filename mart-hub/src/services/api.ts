@@ -133,11 +133,11 @@ export const authApi = {
 };
 
 // ── Uploads ───────────────────────────────────────────────────────────────────
-// Mirrors the backend's checks (multer 5 MB cap, sharp JPEG/PNG/WebP only) so a
-// bad file fails here with a readable message instead of a 5xx, which the hub's
-// network overlay misreads as the backend being down.
+// Mirrors the backend's checks (multer 5 MB cap, sharp converts JPEG/PNG/WebP
+// source bytes to WebP) so a bad file fails here with a readable message
+// instead of a 5xx, which the hub's network overlay misreads as the backend
+// being down.
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-const SUPPORTED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 // Shaped like an axios error so every upload call site's existing
 // `e?.response?.data?.error` handling displays the reason.
@@ -150,11 +150,12 @@ function rejectPhoto(message: string): never {
 function assertUploadablePhoto(file: File): void {
   // Some pickers/OSes hand over an empty `type`; fall back to the extension
   // (the backend re-checks the real bytes with sharp before storing).
+  const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
   const typeSupported = file.type
-    ? SUPPORTED_PHOTO_TYPES.has(file.type)
+    ? supportedTypes.includes(file.type.toLowerCase())
     : /\.(jpe?g|png|webp)$/i.test(file.name);
   if (!typeSupported) {
-    rejectPhoto('Only JPEG, PNG, and WebP images are supported.');
+    rejectPhoto('Unsupported image format.');
   }
   if (file.size > MAX_PHOTO_BYTES) {
     rejectPhoto('That photo is too large. Please use one under 5 MB.');
@@ -666,10 +667,27 @@ export const complianceApi = {
 export const catalogApi = {
   getAll: (params?: { categoryId?: string; search?: string }) =>
     api.get('/admin/catalog', { params }),
-  create: (data: { name: string; localName?: string; searchAliases?: string[]; description?: string; photoUrl?: string; photos?: string[]; photoVariants?: Array<{ assetId?: string; thumbnailUrl: string; largeUrl: string }>; imageAssetIds?: string[]; categoryId?: string; photoLocalPath?: string }) =>
+  create: (data: { name: string; localName?: string; searchAliases?: string[]; description?: string; photoUrl?: string; photos?: string[]; photoVariants?: Array<{ assetId?: string; thumbnailUrl: string; largeUrl: string }>; imageAssetIds?: string[]; categoryId?: string; catalogDetails?: unknown }) =>
     api.post('/admin/catalog', data),
-  update: (id: string, data: { name?: string; localName?: string; searchAliases?: string[]; description?: string; photoUrl?: string; photos?: string[]; photoVariants?: Array<{ assetId?: string; thumbnailUrl: string; largeUrl: string }>; imageAssetIds?: string[]; categoryId?: string }) =>
+  update: (id: string, data: { name?: string; localName?: string; searchAliases?: string[]; description?: string; photoUrl?: string; photos?: string[]; photoVariants?: Array<{ assetId?: string; thumbnailUrl: string; largeUrl: string }>; imageAssetIds?: string[]; categoryId?: string; catalogDetails?: unknown }) =>
     api.put(`/admin/catalog/${id}`, data),
+  importMaster: (form: FormData) =>
+    api.post('/admin/catalog/import', form, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  getSourceMap: (params?: { sourceName?: string; sourceProductId?: string; sourceKey?: string }) =>
+    api.get('/admin/catalog/source-map', { params }),
+  allocateSourceCode: (data: { sourceName: string; sourceProductId: string; sourceUrl?: string; sourceKey?: string; categoryId?: string; subcategoryId?: string; productCode?: string; uncertain?: boolean }) =>
+    api.post('/admin/catalog/source-map/allocate', data),
+  getSourceMappings: (params?: { limit?: number; offset?: number }) =>
+    api.get('/admin/catalog/source-mappings', { params }),
+  getDuplicates: (params?: { limit?: number; offset?: number }) =>
+    api.get('/admin/catalog/duplicates', { params }),
+  updateReview: (data: { productId?: string; approvalStatus?: string; duplicateReviewStatus?: string; mappingId?: string; mappingReviewStatus?: string; notes?: string }) =>
+    api.post('/admin/catalog/review', data),
+  getSubcategories: (params?: { categoryId?: string; activeOnly?: boolean }) =>
+    api.get('/admin/subcategories', { params }),
+  createSubcategory: (data: any) => api.post('/admin/subcategories', data),
+  updateSubcategory: (id: string, data: any) => api.put(`/admin/subcategories/${id}`, data),
+  deleteSubcategory: (id: string) => api.delete(`/admin/subcategories/${id}`),
   delete: (id: string) => api.delete(`/admin/catalog/${id}`),
   bulkAddToStore: (productIds: string[], storeId?: string) =>
     api.post('/admin/products/bulk-from-catalog', { productIds }, { params: storeId ? { storeId } : {} }),

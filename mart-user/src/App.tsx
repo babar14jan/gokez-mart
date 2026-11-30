@@ -65,7 +65,7 @@ import { clearNativePushAssociation, consumePendingPushRoute, isNativePush, requ
 
 const FIRST_ORDER_KEY = 'mart_first_order_completed_at';
 
-type View = 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'orders' | 'account' | 'login' | 'privacy' | 'terms' | 'grievance' | 'delete-account' | 'feedback' | 'referral' | 'fresh' | 'welcome' | 'permissions';
+type View = 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'orders' | 'account' | 'login' | 'privacy' | 'terms' | 'grievance' | 'delete-account' | 'feedback' | 'referral' | 'fresh' | 'welcome' | 'permissions' | 'product';
 
 // Canonical URL for each view. Used to give every tab its own history entry so a
 // sub-page opened from it can return there with the back button.
@@ -87,6 +87,7 @@ const VIEW_PATH: Record<View, string> = {
   feedback: '/feedback',
   referral: '/referrals',
   fresh: '/fresh',
+  product: '/product',
 };
 
 type PermissionPrompt = 'order-notifications' | null;
@@ -153,6 +154,7 @@ function recordPermissionPrompt(storageKey: string) {
 }
 
 const OrderHistoryPage = lazyWithRetry(() => import('./pages/OrderHistoryPage'));
+const ProductDetailPage = lazyWithRetry(() => import('./pages/ProductDetailPage'));
 const AccountPage = lazyWithRetry(() => import('./pages/AccountPage'));
 const PrivacyPage = lazyWithRetry(() => import('./pages/PrivacyPage'));
 const TermsPage = lazyWithRetry(() => import('./pages/TermsPage'));
@@ -277,6 +279,7 @@ export default function App() {
     if (path === '/orders') return 'orders';
     if (path === '/categories' || path.startsWith('/categories')) return 'categories';
     if (path === '/deals') return 'deals';
+    if (path.startsWith('/product/')) return 'product';
     if (path === '/') {
       if (loggedIn) {
         if (!isEmbed) {
@@ -398,6 +401,7 @@ export default function App() {
   // PageHeader), so the browsing Navbar — with its delivery-zone selector —
   // must not stack above it. Embed mode is already handled by `isEmbed`.
   const accountSubPage = view === 'feedback' || view === 'grievance' || view === 'privacy' || view === 'terms' || view === 'delete-account' || view === 'about' || view === 'what-is-gokez-mart' || view === 'referral';
+  const productRouteId = view === ('product' as View) ? window.location.pathname.replace(/\/+$/, '').split('/').pop() || '' : '';
 
   // Load the customer's address book from the backend on login.
   // (No longer auto-migrates "legacy local" addresses — that path could pick up
@@ -503,6 +507,11 @@ export default function App() {
     setCatalogSearchAutoFocus(autoFocus);
     setCatalogSearchOpen(true);
   };
+  useEffect(() => {
+    const handler = () => openCatalogSearch(true);
+    window.addEventListener('open-catalog-search', handler);
+    return () => window.removeEventListener('open-catalog-search', handler);
+  }, []);
   const openFreshPage = () => {
     setView('fresh');
   };
@@ -846,6 +855,7 @@ export default function App() {
       // resolve to a view. Without it the guest exit fell through to Home.
       else if (path === '/categories' || path.startsWith('/categories')) setView('categories');
       else if (path === '/deals') setView('deals');
+      else if (path.startsWith('/product/')) setView('product');
       else if (path === '/checkout') { setView('home'); setCheckoutActive(true); }
       else setView('home');
     };
@@ -1660,7 +1670,7 @@ export default function App() {
          never scrolls away and page content pins beneath it at top-0. */
       header={
         <>
-      {!isEmbed && !accountSubPage && !onboardingActive && !(view === 'login' || (view === 'account' && accountLoginOpen)) && (
+      {!isEmbed && !accountSubPage && !onboardingActive && view !== 'product' && !(view === 'login' || (view === 'account' && accountLoginOpen)) && (
         <Navbar
           onUseMyLocation={useMyLocation}
           activeView={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh'}
@@ -1685,9 +1695,9 @@ export default function App() {
       )}
         </>
       }
-      floatingCart={<FloatingCart onOpen={handleCheckout} hidden={checkoutActive || !productPage || onboardingActive} />}
-      bottomNavHidden={navHidden}
-      bottomNav={!checkoutActive && view !== 'login' && !onboardingActive ? (
+      floatingCart={<FloatingCart onOpen={handleCheckout} hidden={checkoutActive || !productPage || onboardingActive || (view as string) === 'product'} />}
+      bottomNavHidden={navHidden || (view as string) === 'product'}
+      bottomNav={!checkoutActive && view !== 'login' && !onboardingActive && (view as string) !== 'product' ? (
         <div className="sm:hidden">
           <BottomNav active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh'} onChange={handleNavChange} onOpenSearch={openFreshPage} freshActive={view === 'fresh'} />
         </div>
@@ -1829,6 +1839,10 @@ export default function App() {
         <div className="h-full">
           <CategoriesView categories={categories} products={products} initialCategorySlug={pendingCategorySlug} loading={loading} onEmpty={() => setView('home')} paneScrollRef={setCategoriesPaneEl} />
         </div>
+      ) : view === 'product' ? (
+        <DeferredPage>
+          <ProductDetailPage productId={productRouteId} onBack={() => { if (window.history.length > 1) window.history.back(); else { window.history.pushState({}, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); } }} />
+        </DeferredPage>
       ) : view === 'fresh' ? (
         <div className={productPageBottom}>
           <CatalogSearchSheet

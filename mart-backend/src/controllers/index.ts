@@ -2,11 +2,31 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import fetch from 'node-fetch';
-import { mkdir, writeFile, readFile, stat, readdir, unlink } from 'fs/promises';
+import { mkdir, writeFile, readdir, unlink } from 'fs/promises';
 import path from 'path';
 import { asyncHandler, AdminRequest, ADMIN_TOKEN_TYPE, isValidAdminRole, ADMIN_ROLE_LIST } from '../middleware';
-import { ProductService, MartProduct, normalizeSearchAliases, normalizeProductName, normalizeLocalName } from '../services/product.service';
+import { ProductService, MartProduct, ProductImageVariant, normalizeSearchAliases, normalizeProductName, normalizeLocalName, normalizeProductImageSet } from '../services/product.service';
+import { findCatalogProductBySource, getCatalogDetailsMap, normalizeCatalogDetails, upsertCatalogDetails, type CatalogDetails } from '../services/catalogDetails.service';
+import {
+  catalogImageSource,
+  catalogSourceKey,
+  deriveCatalogDisplayName,
+  imagePathsFromRow,
+  matchUploadedImages,
+  parseCatalogWorkbookDetailed,
+  resolveCatalogCategoryId,
+  type ParsedCatalogRow,
+} from '../services/catalogImport.service';
 import { CategoryService } from '../services/category.service';
+import { SubcategoryService, subcategoryIdCode } from '../services/subcategory.service';
+import { allocateProductCode, normalizeLegacyProductCode } from '../services/productCode.service';
+import {
+  findBySource as findCatalogSourceMapping,
+  findBySourceKey as findCatalogSourceKeyMapping,
+  listMappings as listCatalogSourceMappings,
+  markNeedsReview as markCatalogSourceMappingNeedsReview,
+  upsertMapping as upsertCatalogSourceMapping,
+} from '../services/catalogSourceMapping.service';
 import { OrderService, buildOrderWindow, CUSTOMER_CANCEL_REASONS, CustomerCancelReason } from '../services/order.service';
 import { OrderRestoreService, RESTORE_STATUSES, RestoreStatus, RestorePaymentMethod } from '../services/orderRestore.service';
 import { CUSTOMER_CANCELLATION_MESSAGES } from '../utils/cancellationPolicy';
@@ -154,25 +174,30 @@ async function prepareImage(buffer: Buffer, maxDimension?: number): Promise<Prep
   // of the boot path, so the process does not hold ~11 MB of native bindings
   // for the whole time it is running.
   const { default: sharp } = await import('sharp');
-  const image = sharp(buffer, { failOn: 'error' }).rotate();
-  if (maxDimension) {
-    image.resize({
-      width: maxDimension,
-      height: maxDimension,
-      fit: 'inside',
-      withoutEnlargement: true,
-    });
-  }
-  const metadata = await image.metadata();
-
-  if (metadata.format === 'jpeg' || metadata.format === 'png' || metadata.format === 'webp') {
+  const message = 'Only JPEG, PNG, and WebP images are supported';
+  try {
+    const image = sharp(buffer, { failOn: 'error' }).rotate();
+    const metadata = await image.metadata();
+    if (!['jpeg', 'png', 'webp'].includes(metadata.format || '')) {
+      throw httpError(415, message);
+    }
+    if (maxDimension) {
+      image.resize({
+        width: maxDimension,
+        height: maxDimension,
+        fit: 'inside',
+        withoutEnlargement: true,
+      });
+    }
     return {
       buffer: await image.webp({ quality: 82, effort: 4 }).toBuffer(),
       extension: 'webp',
       mimeType: 'image/webp',
     };
+  } catch (error) {
+    if ((error as { status?: number })?.status === 415) throw error;
+    throw httpError(415, message);
   }
-  throw httpError(415, 'Only JPEG, PNG, and WebP images are supported');
 }
 
 async function prepareAvatarImage(buffer: Buffer): Promise<PreparedImage> {
@@ -191,27 +216,175 @@ async function prepareAvatarImage(buffer: Buffer): Promise<PreparedImage> {
 
 async function prepareProductImages(buffer: Buffer): Promise<PreparedProductImages> {
   const { default: sharp } = await import('sharp');
-  const source = sharp(buffer, { failOn: 'error' }).rotate();
-  const metadata = await source.metadata();
-  if (!['jpeg', 'png', 'webp'].includes(metadata.format || '')) {
-    throw httpError(415, 'Only JPEG, PNG, and WebP images are supported');
-  }
-  const sourceMax = Math.max(metadata.width || 0, metadata.height || 0);
-  const encode = async (maxDimension: number): Promise<PreparedImage> => ({
-    buffer: await source.clone().resize({
-      width: maxDimension,
-      height: maxDimension,
-      fit: 'inside',
-      withoutEnlargement: true,
-    }).webp({ quality: maxDimension <= 240 ? 76 : maxDimension <= 480 ? 80 : 82, effort: 4 }).toBuffer(),
-    extension: 'webp',
-    mimeType: 'image/webp',
-  });
+  const message = 'Only JPEG, PNG, and WebP images are supported';
+  try {
+    const source = sharp(buffer, { failOn: 'error' }).rotate();
+    const metadata = await source.metadata();
+    if (!['jpeg', 'png', 'webp'].includes(metadata.format || '')) {
+      throw httpError(415, message);
+    }
+    const sourceMax = Math.max(metadata.width || 0, metadata.height || 0);
+    const encode = async (maxDimension: number): Promise<PreparedImage> => ({
+      buffer: await source.clone().resize({
+        width: maxDimension,
+        height: maxDimension,
+        fit: 'inside',
+        withoutEnlargement: true,
+      }).webp({ quality: maxDimension <= 240 ? 76 : maxDimension <= 480 ? 80 : 82, effort: 4 }).toBuffer(),
+      extension: 'webp',
+      mimeType: 'image/webp',
+    });
 
-  const small = await encode(240);
-  const thumbnail = sourceMax <= 240 ? small : await encode(480);
-  const large = sourceMax <= 480 ? thumbnail : await encode(800);
-  return { small, thumbnail, large };
+    const small = await encode(240);
+    const thumbnail = sourceMax <= 240 ? small : await encode(480);
+    const large = sourceMax <= 480 ? thumbnail : await encode(800);
+    return { small, thumbnail, large };
+  } catch (error) {
+    if ((error as { status?: number })?.status === 415) throw error;
+    throw httpError(415, message);
+  }
+}
+
+async function assertCatalogImageStorageConfigured(): Promise<void> {
+  if (config.env !== 'production') return;
+  if (config.imageStorage.driver !== 'hostinger' && (!config.supabase.url || !config.supabase.serviceRoleKey)) {
+    throw httpError(503, 'Image storage is not configured on the server (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).', true);
+  }
+  if (config.imageStorage.driver === 'hostinger') {
+    const { HostingerStorageService } = await import('../services/hostingerStorage.service');
+    if (!HostingerStorageService.isConfigured()) {
+      throw httpError(503, 'Image storage is not configured on the server (HOSTINGER_STORAGE_URL / HOSTINGER_STORAGE_API_KEY).', true);
+    }
+  }
+}
+
+async function storePreparedCatalogImage(
+  images: PreparedProductImages | PreparedImage,
+  baseName: string,
+  adminId: string,
+  baseUrl: string,
+  sourceFolder = ''
+): Promise<{ photoUrl: string; variant: ProductImageVariant & { assetId: string }; assetId: string }> {
+  const uploadsDir = path.resolve(__dirname, '../../uploads');
+  const assetId = uuidv4();
+  const prefix = `products/${sourceFolder ? `${sourceFolder}/` : ''}`;
+  const preparedImages = 'small' in images ? images : undefined;
+  const variants: PreparedProductImages = preparedImages || {
+    small: images as PreparedImage, thumbnail: images as PreparedImage, large: images as PreparedImage,
+  };
+  const entries: Array<[string, PreparedImage]> = preparedImages
+    ? [['small', variants.small], ['thumbnail', variants.thumbnail], ['large', variants.large]]
+    : [['detail', variants.large]];
+  const filenames = new Map<PreparedImage, string>();
+  for (const [variantName, image] of entries) {
+    if (!filenames.has(image)) {
+      filenames.set(image, `${prefix}${assetId}-${baseName || 'product'}-${variantName}.${image.extension}`);
+    }
+  }
+
+  let variant: ProductImageVariant & { assetId: string };
+  if (config.env !== 'production') {
+    const written: string[] = [];
+    try {
+      for (const [image, variantFilename] of filenames) {
+        const target = path.join(uploadsDir, variantFilename);
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, image.buffer);
+        written.push(target);
+      }
+      const localUrl = (image: PreparedImage) => `${baseUrl}/uploads/${filenames.get(image)!}`;
+      variant = {
+        assetId,
+        smallUrl: localUrl(variants.small),
+        thumbnailUrl: localUrl(variants.thumbnail),
+        largeUrl: localUrl(variants.large),
+      };
+      await ProductImageAssetService.createPending({
+        id: assetId, uploadedBy: adminId, smallUrl: variant.smallUrl, thumbnailUrl: variant.thumbnailUrl, largeUrl: variant.largeUrl,
+        smallKey: filenames.get(variants.small)!, thumbnailKey: filenames.get(variants.thumbnail)!, largeKey: filenames.get(variants.large)!,
+        originalLocalPath: null, storageDriver: 'local',
+      });
+    } catch (error) {
+      await Promise.all(written.map(target => unlink(target).catch(() => undefined)));
+      throw error;
+    }
+  } else if (config.imageStorage.driver === 'hostinger') {
+    const { HostingerStorageService } = await import('../services/hostingerStorage.service');
+    const uploaded: Array<readonly [PreparedImage, string, string]> = [];
+    try {
+      for (const [image, variantFilename] of filenames) {
+        const up = await HostingerStorageService.upload('catalog', image.buffer, variantFilename, variantFilename, true);
+        uploaded.push([image, up.url, up.id]);
+      }
+      const urls = new Map(uploaded.map(([image, url]) => [image, url]));
+      const ids = uploaded.map(([, , id]) => id);
+      variant = {
+        assetId,
+        smallUrl: urls.get(variants.small)!,
+        thumbnailUrl: urls.get(variants.thumbnail)!,
+        largeUrl: urls.get(variants.large)!,
+      };
+      await ProductImageAssetService.createPending({
+        id: assetId, uploadedBy: adminId, smallUrl: variant.smallUrl, thumbnailUrl: variant.thumbnailUrl, largeUrl: variant.largeUrl,
+        smallKey: filenames.get(variants.small)!, thumbnailKey: filenames.get(variants.thumbnail)!, largeKey: filenames.get(variants.large)!,
+        originalLocalPath: null, storageDriver: 'hostinger', storageId: JSON.stringify(ids),
+      });
+    } catch (error) {
+      await Promise.all(uploaded.map(([, , id]) => HostingerStorageService.deleteVerified(id).catch(() => undefined)));
+      throw error;
+    }
+  } else {
+    const uploaded: Array<readonly [PreparedImage, string, string]> = [];
+    try {
+      for (const [image, variantFilename] of filenames) {
+        const uploadRes = await fetch(`${config.supabase.url}/storage/v1/object/${config.supabase.bucket}/${variantFilename}`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${config.supabase.serviceRoleKey}`,
+            'Content-Type': image.mimeType,
+            'x-upsert': 'false',
+            'cache-control': 'max-age=31536000, immutable',
+          },
+          body: image.buffer,
+          signal: timeoutSignal(OUTBOUND_TIMEOUTS.storageUpload),
+        });
+        if (!uploadRes.ok) {
+          const detail = await uploadRes.text().catch(() => '');
+          console.error(`[upload] storage rejected ${variantFilename} (${uploadRes.status}):`, detail.slice(0, 500));
+          throw httpError(502, 'Image upload failed. Please try again.', true);
+        }
+        const storageBase = (`${config.supabase.url}/storage/v1/object/public/${config.supabase.bucket}`).replace(/\/$/, '');
+        uploaded.push([image, `${storageBase}/${variantFilename}`, variantFilename]);
+      }
+      const urls = new Map(uploaded.map(([image, url]) => [image, url]));
+      variant = {
+        assetId,
+        smallUrl: urls.get(variants.small)!,
+        thumbnailUrl: urls.get(variants.thumbnail)!,
+        largeUrl: urls.get(variants.large)!,
+      };
+      await ProductImageAssetService.createPending({
+        id: assetId, uploadedBy: adminId, smallUrl: variant.smallUrl, thumbnailUrl: variant.thumbnailUrl, largeUrl: variant.largeUrl,
+        smallKey: filenames.get(variants.small)!, thumbnailKey: filenames.get(variants.thumbnail)!, largeKey: filenames.get(variants.large)!,
+        originalLocalPath: null, storageDriver: 'supabase',
+      });
+    } catch (error) {
+      const prefixes = uploaded.map(([, , key]) => key);
+      if (prefixes.length) {
+        await fetch(`${config.supabase.url}/storage/v1/object/${config.supabase.bucket}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${config.supabase.serviceRoleKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ prefixes }),
+          signal: timeoutSignal(OUTBOUND_TIMEOUTS.storageUpload),
+        }).catch(() => undefined);
+      }
+      throw error;
+    }
+  }
+  return { photoUrl: variant.largeUrl, variant, assetId };
 }
 
 // Helper: resolve storeId from request (admin JWT or query param storeId)
@@ -300,6 +473,15 @@ export const getCategories = asyncHandler(async (_req: Request, res: Response) =
   const categories = await CategoryService.findAll(true);
   res.set('Cache-Control', 'no-store');
   res.json({ success: true, data: categories });
+});
+
+export const getSubcategories = asyncHandler(async (req: Request, res: Response) => {
+  const categoryId = typeof req.query.categoryId === 'string' && req.query.categoryId.trim()
+    ? req.query.categoryId.trim()
+    : undefined;
+  const subcategories = await SubcategoryService.findAll(categoryId, true);
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: subcategories });
 });
 
 export const getProducts = asyncHandler(async (req: Request, res: Response) => {
@@ -964,22 +1146,32 @@ export const adminGetCatalog = asyncHandler(async (req: AdminRequest, res: Respo
   let i = 1;
   if (categoryId) { conditions.push(`p.category_id = $${i++}`); params.push(categoryId); }
   if (search) {
-    conditions.push(`(p.name ILIKE $${i} OR p.product_code ILIKE $${i})`);
+    conditions.push(`(p.name ILIKE $${i} OR p.product_code ILIKE $${i} OR d.brand ILIKE $${i} OR d.article_id ILIKE $${i})`);
     params.push(`%${search}%`);
     i++;
   }
   const result = await query(
     `SELECT p.id, p.product_code as "productCode", p.name, p.local_name as "localName", p.search_aliases as "searchAliases", p.description,
             p.photo_url as "photoUrl", p.photos as "photos", p.photo_variants as "photoVariants", p.category_id as "categoryId",
-            c.name as "categoryName", c.icon as "categoryIcon"
+            p.food_type as "foodType", c.name as "categoryName", c.icon as "categoryIcon"
      FROM mart_products p
      LEFT JOIN mart_categories c ON c.id = p.category_id
+     LEFT JOIN mart_catalog_product_details d ON d.product_id = p.id
      WHERE ${conditions.join(' AND ')}
      ORDER BY c.sort_order ASC NULLS LAST, p.name ASC`,
     params
   );
   const rows = result.rows as Array<Record<string, unknown>>;
-  const assetVariants = await ProductImageAssetService.getCatalogAssetVariants(rows.map(row => String(row.id)));
+  let detailsMap = new Map<string, CatalogDetails>();
+  let assetVariants = new Map<string, any[]>();
+  try {
+    [assetVariants, detailsMap] = await Promise.all([
+      ProductImageAssetService.getCatalogAssetVariants(rows.map(row => String(row.id))),
+      getCatalogDetailsMap(rows.map(row => String(row.id))),
+    ]);
+  } catch (err) {
+    console.error('[catalog] detail lookup failed, returning products without details', err);
+  }
   res.json({
     success: true,
     data: rows.map(row => {
@@ -997,153 +1189,19 @@ export const adminGetCatalog = asyncHandler(async (req: AdminRequest, res: Respo
       const photoVariants = photos.map(largeUrl => generatedByLargeUrl.get(largeUrl)
         || existingByLargeUrl.get(largeUrl)
         || { smallUrl: largeUrl, thumbnailUrl: largeUrl, largeUrl });
-      return { ...row, photos, photoVariants };
+      return { ...row, photos, photoVariants, catalogDetails: detailsMap.get(String(row.id)) || null };
     }),
   });
 });
 
 // Create catalog product — super_admin only (name + photo + category, no price/store)
 export const adminCreateCatalogProduct = asyncHandler(async (req: AdminRequest, res: Response) => {
-  const { name, localName, searchAliases, description, photoUrl, photos, photoVariants, imageAssetIds, categoryId, photoLocalPath } = req.body;
+  const { name, localName, searchAliases, description, photoUrl, photos, photoVariants, imageAssetIds, categoryId, subcategoryId, productCode, catalogDetails } = req.body;
   if (!name?.trim()) { res.status(400).json({ success: false, error: 'name is required' }); return; }
-
-  let resolvedPhotoUrl = photoUrl;
-  let resolvedPhotos = photos;
-  let resolvedPhotoVariants = photoVariants;
-  let resolvedImageAssetIds = imageAssetIds;
-
-  if (typeof photoLocalPath === 'string' && photoLocalPath.trim()) {
-    // Check storage before touching the filesystem: in production /uploads is
-    // not served, so writing the original first would leave an orphan file
-    // behind on every failed request.
-    if (config.imageStorage.driver !== 'hostinger' && config.env === 'production' && (!config.supabase.url || !config.supabase.serviceRoleKey)) {
-      throw httpError(503, 'Image storage is not configured on the server (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).', true);
-    }
-    if (config.imageStorage.driver === 'hostinger') {
-      const { HostingerStorageService } = await import('../services/hostingerStorage.service');
-      if (!HostingerStorageService.isConfigured()) {
-        throw httpError(503, 'Image storage is not configured on the server (HOSTINGER_STORAGE_URL / HOSTINGER_STORAGE_API_KEY).', true);
-      }
-    }
-    const uploadsDir = path.resolve(__dirname, '../../uploads');
-    const raw = photoLocalPath.trim();
-    const candidates: string[] = [];
-    if (path.isAbsolute(raw)) {
-      candidates.push(raw);
-    } else {
-      const cleaned = raw.replace(/^\.?\//, '');
-      candidates.push(path.join(uploadsDir, cleaned));
-      candidates.push(path.join(uploadsDir, 'products', cleaned));
-      if (!cleaned.startsWith('products/') && !cleaned.startsWith('products\\')) {
-        candidates.push(path.join(uploadsDir, 'products', path.basename(cleaned)));
-      }
-    }
-    let resolvedFile: string | null = null;
-    for (const c of candidates) {
-      const full = path.resolve(c);
-      if (!full.startsWith(`${uploadsDir}${path.sep}`)) continue;
-      try {
-        const info = await stat(full);
-        if (info.isFile()) { resolvedFile = full; break; }
-      } catch {}
-    }
-    if (!resolvedFile) {
-      res.status(400).json({ success: false, error: 'Local image file not found' });
-      return;
-    }
-
-    const buffer = await readFile(resolvedFile);
-    const baseName = path.basename(resolvedFile).replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '-');
-    const images = await prepareProductImages(buffer);
-    const assetId = uuidv4();
-    const filenames = new Map<PreparedImage, string>();
-    const entries = Object.entries(images) as Array<[keyof PreparedProductImages, PreparedImage]>;
-    for (const [variantName, variant] of entries) {
-      if (!filenames.has(variant)) {
-        filenames.set(variant, `products/${assetId}-${baseName || 'product'}-${variantName}.${variant.extension}`);
-      }
-    }
-
-    await mkdir(path.join(uploadsDir, 'originals'), { recursive: true });
-    const originalExt = path.extname(resolvedFile) || '.bin';
-    const originalLocalPath = `originals/${assetId}-${baseName || 'product'}${originalExt}`;
-    await writeFile(path.join(uploadsDir, originalLocalPath), buffer);
-
-    if (config.imageStorage.driver === 'hostinger') {
-      const { HostingerStorageService } = await import('../services/hostingerStorage.service');
-      const uploaded = await Promise.all([...filenames].map(async ([variant, variantFilename]) => {
-        const up = await HostingerStorageService.upload('catalog', variant.buffer, variantFilename);
-        return [variant, up.url, up.id] as const;
-      }));
-      const urls = new Map(uploaded.map(([v, u]) => [v, u]));
-      const ids = uploaded.map(([, , id]) => id);
-      const pv = {
-        assetId,
-        smallUrl: urls.get(images.small)!,
-        thumbnailUrl: urls.get(images.thumbnail)!,
-        largeUrl: urls.get(images.large)!,
-      };
-      await ProductImageAssetService.createPending({
-        id: assetId, uploadedBy: req.admin!.id, smallUrl: pv.smallUrl, thumbnailUrl: pv.thumbnailUrl, largeUrl: pv.largeUrl,
-        smallKey: filenames.get(images.small)!, thumbnailKey: filenames.get(images.thumbnail)!, largeKey: filenames.get(images.large)!,
-        originalLocalPath, storageDriver: 'hostinger', storageId: JSON.stringify(ids),
-      });
-      resolvedPhotoUrl = pv.largeUrl;
-      resolvedPhotos = [pv.largeUrl];
-      resolvedPhotoVariants = [pv];
-      resolvedImageAssetIds = [assetId];
-    } else if (config.env !== 'production') {
-      await mkdir(path.join(uploadsDir, 'products'), { recursive: true });
-      await Promise.all([...filenames].map(([variant, variantFilename]) => writeFile(path.join(uploadsDir, variantFilename), variant.buffer)));
-      const localUrl = (variant: PreparedImage) => `${req.protocol}://${req.get('host')}/uploads/${filenames.get(variant)!}`;
-      const pv = { assetId, smallUrl: localUrl(images.small), thumbnailUrl: localUrl(images.thumbnail), largeUrl: localUrl(images.large) };
-      await ProductImageAssetService.createPending({
-        id: assetId, uploadedBy: req.admin!.id, smallUrl: pv.smallUrl, thumbnailUrl: pv.thumbnailUrl, largeUrl: pv.largeUrl,
-        smallKey: filenames.get(images.small)!, thumbnailKey: filenames.get(images.thumbnail)!, largeKey: filenames.get(images.large)!,
-        originalLocalPath, storageDriver: 'local',
-      });
-      resolvedPhotoUrl = pv.largeUrl;
-      resolvedPhotos = [pv.largeUrl];
-      resolvedPhotoVariants = [pv];
-      resolvedImageAssetIds = [assetId];
-    } else {
-      const uploaded = await Promise.all([...filenames].map(async ([variant, variantFilename]) => {
-        const uploadRes = await fetch(`${config.supabase.url}/storage/v1/object/${config.supabase.bucket}/${variantFilename}`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${config.supabase.serviceRoleKey}`,
-            'Content-Type': variant.mimeType,
-            'x-upsert': 'false',
-            'cache-control': 'max-age=31536000, immutable',
-          },
-          body: variant.buffer,
-          signal: timeoutSignal(OUTBOUND_TIMEOUTS.storageUpload),
-        });
-        if (!uploadRes.ok) {
-          const detail = await uploadRes.text().catch(() => '');
-          console.error(`[upload] storage rejected ${variantFilename} (${uploadRes.status}):`, detail.slice(0, 500));
-          throw httpError(502, 'Image upload failed. Please try again.', true);
-        }
-        const storageBase = (`${config.supabase.url}/storage/v1/object/public/${config.supabase.bucket}`).replace(/\/$/, '');
-        return [variant, `${storageBase}/${variantFilename}`] as const;
-      }));
-      const urls = new Map(uploaded);
-      const pv = {
-        assetId,
-        smallUrl: urls.get(images.small)!,
-        thumbnailUrl: urls.get(images.thumbnail)!,
-        largeUrl: urls.get(images.large)!,
-      };
-      await ProductImageAssetService.createPending({
-        id: assetId, uploadedBy: req.admin!.id, smallUrl: pv.smallUrl, thumbnailUrl: pv.thumbnailUrl, largeUrl: pv.largeUrl,
-        smallKey: filenames.get(images.small)!, thumbnailKey: filenames.get(images.thumbnail)!, largeKey: filenames.get(images.large)!,
-        originalLocalPath, storageDriver: 'supabase',
-      });
-      resolvedPhotoUrl = pv.largeUrl;
-      resolvedPhotos = [pv.largeUrl];
-      resolvedPhotoVariants = [pv];
-      resolvedImageAssetIds = [assetId];
-    }
+  let normalizedProductCode: string | undefined;
+  if (productCode !== undefined && String(productCode).trim()) {
+    normalizedProductCode = normalizeLegacyProductCode(productCode) || undefined;
+    if (!normalizedProductCode) { res.status(400).json({ success: false, error: 'productCode is not a valid product code' }); return; }
   }
 
   const product = await ProductService.createCatalogProduct({
@@ -1151,19 +1209,1007 @@ export const adminCreateCatalogProduct = asyncHandler(async (req: AdminRequest, 
     localName,
     searchAliases,
     description,
-    photoUrl: resolvedPhotoUrl,
-    photos: resolvedPhotos,
-    photoVariants: resolvedPhotoVariants,
-    imageAssetIds: resolvedImageAssetIds,
+    photoUrl,
+    photos,
+    photoVariants,
+    imageAssetIds,
     adminId: req.admin!.id,
     categoryId,
+    subcategoryId,
+    productCode: normalizedProductCode,
+    catalogDetails: normalizeCatalogDetails(catalogDetails),
+  });
+  await ComplianceService.logAudit({
+    adminId: req.admin!.id,
+    username: req.admin!.username,
+    role: req.admin!.role,
+    action: 'catalog.create',
+    entityType: 'catalog_product',
+    entityId: product.id,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
   });
   res.status(201).json({ success: true, data: product });
 });
 
+type CatalogImportMode = 'dry-run' | 'new' | 'update' | 'import';
+type CatalogCategoryRecord = Awaited<ReturnType<typeof CategoryService.findAll>>[number];
+type CatalogSubcategoryRecord = Awaited<ReturnType<typeof SubcategoryService.findAll>>[number];
+
+function catalogFilterValues(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  let values: unknown[] = [];
+  if (Array.isArray(value)) values = value;
+  else if (typeof value === 'string') {
+    const text = value.trim();
+    if (!text) return [];
+    if (text.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) values = parsed;
+      } catch {
+        values = [];
+      }
+    }
+    if (!values.length) values = text.split(',');
+  }
+  return values.map(item => String(item ?? '').trim()).filter(Boolean);
+}
+
+function catalogLookupKey(value: unknown): string {
+  return String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function hasSharedKey(left: Set<string>, right: Set<string>): boolean {
+  for (const value of left) if (right.has(value)) return true;
+  return false;
+}
+
+function resolveStrictCatalogCategoryId(raw: string, categories: CatalogCategoryRecord[]): string | null {
+  const key = raw.trim();
+  if (!key) return null;
+  const upper = key.toUpperCase();
+  const code = upper.startsWith('CAT-') ? upper.slice(4) : upper;
+  const found = categories.find(category =>
+    category.id === key
+    || category.categoryCode === upper
+    || category.categoryCode === code
+    || category.name.toLowerCase() === key.toLowerCase()
+    || category.slug.toLowerCase() === key.toLowerCase()
+    || category.productPrefix.toUpperCase() === code
+  );
+  return found?.id || null;
+}
+
+function resolveStrictCatalogSubcategoryId(
+  raw: string,
+  subcategories: CatalogSubcategoryRecord[],
+  categories: CatalogCategoryRecord[],
+  categoryId: string | null
+): string | null {
+  const key = raw.trim();
+  if (!key) return null;
+  const upper = key.toUpperCase();
+  const compact = upper.startsWith('SUB-') ? upper.slice(4) : upper;
+  const parts = compact.split('-');
+  const categoryCode = parts.length >= 2 ? parts[0] : null;
+  const subcategoryCode = parts.length >= 2 ? parts[1] : compact;
+  const categoryById = new Map(categories.map(category => [category.id, category]));
+  const found = subcategories.find(subcategory => {
+    const parent = categoryById.get(subcategory.categoryId);
+    return subcategory.id === key
+      || subcategory.subcategoryCode === upper
+      || subcategory.subcategoryCode === compact
+      || subcategory.name.toLowerCase() === key.toLowerCase()
+      || (parent ? subcategoryIdCode(parent.categoryCode || parent.productPrefix, subcategory.subcategoryCode) === upper : false)
+      || Boolean(parent && categoryCode && (parent.categoryCode === categoryCode || parent.productPrefix.toUpperCase() === categoryCode)
+        && subcategory.subcategoryCode === subcategoryCode);
+  });
+  if (!found) return null;
+  if (categoryId && found.categoryId !== categoryId) return null;
+  return found.id;
+}
+
+function catalogRowLookup(
+  values: Record<string, string>,
+  categories: CatalogCategoryRecord[],
+  subcategories: CatalogSubcategoryRecord[]
+): { categoryIds: Set<string>; categoryKeys: Set<string>; subcategoryIds: Set<string>; subcategoryKeys: Set<string> } {
+  const categoryIds = new Set<string>();
+  const categoryKeys = new Set<string>();
+  const subcategoryIds = new Set<string>();
+  const subcategoryKeys = new Set<string>();
+  const categoryValues = [values.categoryId, values.category, values.categoryName].filter(Boolean);
+  const subcategoryValues = [values.subcategoryId, values.subcategoryName, values.subCategory].filter(Boolean);
+
+  for (const value of categoryValues) {
+    categoryKeys.add(catalogLookupKey(value));
+    categoryKeys.add(catalogLookupKey(String(value).replace(/^CAT-/i, '')));
+    const resolved = resolveStrictCatalogCategoryId(value, categories);
+    if (resolved) categoryIds.add(resolved);
+  }
+  for (const value of subcategoryValues) {
+    subcategoryKeys.add(catalogLookupKey(value));
+    subcategoryKeys.add(catalogLookupKey(String(value).replace(/^SUB-/i, '')));
+    const resolved = resolveStrictCatalogSubcategoryId(value, subcategories, categories, null);
+    if (resolved) subcategoryIds.add(resolved);
+  }
+  for (const category of categories) {
+    if (!categoryIds.has(category.id)) continue;
+    categoryKeys.add(catalogLookupKey(category.name));
+    categoryKeys.add(catalogLookupKey(category.slug));
+    categoryKeys.add(catalogLookupKey(category.categoryCode));
+    categoryKeys.add(catalogLookupKey(category.productPrefix));
+  }
+  for (const subcategory of subcategories) {
+    if (!subcategoryIds.has(subcategory.id)) continue;
+    subcategoryKeys.add(catalogLookupKey(subcategory.name));
+    subcategoryKeys.add(catalogLookupKey(subcategory.slug));
+    subcategoryKeys.add(catalogLookupKey(subcategory.subcategoryCode));
+  }
+  return { categoryIds, categoryKeys, subcategoryIds, subcategoryKeys };
+}
+
+function catalogFilterLookup(
+  categoryTokens: string[],
+  subcategoryTokens: string[],
+  categories: CatalogCategoryRecord[],
+  subcategories: CatalogSubcategoryRecord[]
+): { categoryIds: Set<string>; categoryKeys: Set<string>; subcategoryIds: Set<string>; subcategoryKeys: Set<string> } {
+  const categoryIds = new Set<string>();
+  const categoryKeys = new Set<string>();
+  const subcategoryIds = new Set<string>();
+  const subcategoryKeys = new Set<string>();
+
+  for (const token of categoryTokens) {
+    categoryKeys.add(catalogLookupKey(token));
+    categoryKeys.add(catalogLookupKey(token.replace(/^CAT-/i, '')));
+    const resolved = resolveStrictCatalogCategoryId(token, categories);
+    if (resolved) categoryIds.add(resolved);
+  }
+  for (const token of subcategoryTokens) {
+    subcategoryKeys.add(catalogLookupKey(token));
+    subcategoryKeys.add(catalogLookupKey(token.replace(/^SUB-/i, '')));
+    const resolved = resolveStrictCatalogSubcategoryId(token, subcategories, categories, null);
+    if (resolved) subcategoryIds.add(resolved);
+  }
+  return { categoryIds, categoryKeys, subcategoryIds, subcategoryKeys };
+}
+
+// Import a master catalogue workbook, optionally with its product images.
+// Re-imports are idempotent: rows are matched by Article ID, source URL, then name.
+export const adminImportCatalog = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const uploaded = req.files as Record<string, Express.Multer.File[]> | undefined;
+  const workbookFile = uploaded?.file?.[0];
+  const imageFiles = uploaded?.images || [];
+  if (!workbookFile?.buffer) {
+    res.status(400).json({ success: false, error: 'Catalogue workbook is required (field "file")' });
+    return;
+  }
+  const extension = path.extname(workbookFile.originalname).toLowerCase();
+  if (!['.xlsx', '.xls', '.csv'].includes(extension)) {
+    res.status(400).json({ success: false, error: 'Use an .xlsx, .xls, or .csv catalogue file' });
+    return;
+  }
+  const requestedMode = String(req.body.mode ?? 'import').trim().toLowerCase();
+  const mode: CatalogImportMode = (['dry-run', 'new', 'update', 'import'] as string[]).includes(requestedMode)
+    ? requestedMode as CatalogImportMode
+    : 'import';
+  const dryRun = mode === 'dry-run';
+  const idempotencyKey = String(req.get('Idempotency-Key') || req.body.idempotencyKey || '').trim().slice(0, 200);
+  if (idempotencyKey) {
+    const cached = await query<{ result: unknown }>(
+      `SELECT result FROM mart_catalog_import_results WHERE idempotency_key = $1`,
+      [idempotencyKey]
+    );
+    if (cached.rows[0]?.result) {
+      res.json(cached.rows[0].result);
+      return;
+    }
+  }
+
+  let parsed: ReturnType<typeof parseCatalogWorkbookDetailed>;
+  try {
+    parsed = parseCatalogWorkbookDetailed(workbookFile.buffer);
+  } catch {
+    res.status(400).json({ success: false, error: 'Could not read the catalogue workbook' });
+    return;
+  }
+  const rows: ParsedCatalogRow[] = parsed.products;
+  if (!rows.length) {
+    res.status(400).json({ success: false, error: 'No data rows found in the catalogue' });
+    return;
+  }
+  const MAX_IMPORT_ROWS = 5000;
+  if (rows.length > MAX_IMPORT_ROWS) {
+    res.status(400).json({ success: false, error: `Catalogue has ${rows.length} rows; the maximum is ${MAX_IMPORT_ROWS}` });
+    return;
+  }
+  const parseChunkInt = (value: unknown, fallback: number) => {
+    const parsed = Number.parseInt(String(value ?? ''), 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  };
+  const rowStart = parseChunkInt(req.body.rowStart, 1);
+  const rowCount = Math.min(parseChunkInt(req.body.rowCount, rows.length - rowStart + 1), MAX_IMPORT_ROWS);
+  if (rowStart > rows.length) {
+    res.status(400).json({ success: false, error: 'rowStart is beyond the catalogue row count' });
+    return;
+  }
+  const chunkRows = rows.slice(rowStart - 1, rowStart - 1 + rowCount);
+
+  let categoryMap: Record<string, string> = {};
+  if (typeof req.body.categoryMap === 'string' && req.body.categoryMap.trim()) {
+    try {
+      const parsedMap = JSON.parse(req.body.categoryMap);
+      if (parsedMap && typeof parsedMap === 'object' && !Array.isArray(parsedMap)) categoryMap = parsedMap;
+    } catch {
+      res.status(400).json({ success: false, error: 'categoryMap must be a JSON object' });
+      return;
+    }
+  }
+  const defaultCategoryId = typeof req.body.defaultCategoryId === 'string' && req.body.defaultCategoryId.trim()
+    ? req.body.defaultCategoryId.trim()
+    : null;
+  const imageBaseFolder = typeof req.body.imageBaseFolder === 'string' ? req.body.imageBaseFolder.trim() : '';
+
+  const categoryMasterStats = { created: 0, updated: 0, skipped: 0, failed: 0 };
+  const subcategoryMasterStats = { created: 0, updated: 0, skipped: 0, failed: 0 };
+  const isFirstChunk = rowStart <= 1;
+  if (isFirstChunk && !dryRun && parsed.categories.length) {
+    for (const category of parsed.categories) {
+      try {
+        const name = String(category.categoryName || '').trim();
+        const code = String(category.categoryId || '').trim();
+        if (!name || !code) { categoryMasterStats.skipped++; continue; }
+        const action = await CategoryService.upsertFromImport({
+          categoryId: code,
+          categoryCode: code,
+          name,
+          slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
+          productPrefix: code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6) || undefined,
+          isActive: category.isActive,
+          isVisible: category.isVisible,
+          displayOrder: category.displayOrder,
+        });
+        categoryMasterStats[action]++;
+      } catch {
+        categoryMasterStats.failed++;
+      }
+    }
+  }
+  let categories = await CategoryService.findAll();
+  if (isFirstChunk && !dryRun && parsed.subcategories.length) {
+    for (const subcategory of parsed.subcategories) {
+      try {
+        const name = String(subcategory.subcategoryName || '').trim();
+        const code = String(subcategory.subcategoryId || '').trim();
+        const categoryRef = String(subcategory.categoryId || subcategory.categoryName || '').trim();
+        if (!name || !code || !categoryRef) { subcategoryMasterStats.skipped++; continue; }
+        const categoryId = resolveCatalogCategoryId(categoryRef, categories, {}, null);
+        if (!categoryId) { subcategoryMasterStats.failed++; continue; }
+        const action = await SubcategoryService.upsertFromImport({
+          categoryId,
+          subcategoryCode: code.replace(/^SUB-[A-Z]+-/i, '').toUpperCase(),
+          name,
+          slug: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
+          isActive: subcategory.isActive,
+          isVisible: true,
+          displayOrder: subcategory.displayOrder,
+        });
+        subcategoryMasterStats[action]++;
+      } catch {
+        subcategoryMasterStats.failed++;
+      }
+    }
+  }
+  categories = await CategoryService.findAll();
+  const subcategories = await SubcategoryService.findAll();
+  if (defaultCategoryId && !categories.some(category => category.id === defaultCategoryId)) {
+    res.status(400).json({ success: false, error: 'Default category is not valid' });
+    return;
+  }
+  const categoryFilterValues = catalogFilterValues(req.body.categoryIds);
+  const subcategoryFilterValues = catalogFilterValues(req.body.subcategoryIds);
+  const requestedFilters = catalogFilterLookup(categoryFilterValues, subcategoryFilterValues, categories, subcategories);
+  const selectedRows = chunkRows.filter(row => {
+    if (!requestedFilters.categoryIds.size && !requestedFilters.categoryKeys.size
+      && !requestedFilters.subcategoryIds.size && !requestedFilters.subcategoryKeys.size) return true;
+    const rowLookup = catalogRowLookup(row.values, categories, subcategories);
+    if (requestedFilters.categoryIds.size || requestedFilters.categoryKeys.size) {
+      if (!hasSharedKey(rowLookup.categoryIds, requestedFilters.categoryIds)
+        && !hasSharedKey(rowLookup.categoryKeys, requestedFilters.categoryKeys)) return false;
+    }
+    if (requestedFilters.subcategoryIds.size || requestedFilters.subcategoryKeys.size) {
+      if (!hasSharedKey(rowLookup.subcategoryIds, requestedFilters.subcategoryIds)
+        && !hasSharedKey(rowLookup.subcategoryKeys, requestedFilters.subcategoryKeys)) return false;
+    }
+    return true;
+  });
+  if (imageFiles.length && !dryRun) await assertCatalogImageStorageConfigured();
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const prepareCatalogImages = async (values: Record<string, string>, assetIds: string[]) => {
+    if (dryRun) return { newPhotos: [] as string[], newVariants: [] as ProductImageVariant[] };
+    const newPhotos: string[] = [];
+    const newVariants: ProductImageVariant[] = [];
+    const imagePaths = imagePathsFromRow(values).slice(0, 12);
+    const matches = matchUploadedImages(imagePaths, imageFiles, imageBaseFolder);
+    let hasPrimaryPhoto = false;
+    for (const match of matches) {
+      if (match === null) continue;
+      const file = imageFiles[match];
+      if (!file?.buffer?.length) continue;
+      const source = catalogImageSource(file.originalname, imageBaseFolder);
+      const preparedImages = hasPrimaryPhoto
+        ? await prepareImage(file.buffer, 800)
+        : await prepareProductImages(file.buffer);
+      hasPrimaryPhoto = true;
+      const stored = await storePreparedCatalogImage(
+        preparedImages, source.baseName, req.admin!.id, baseUrl, source.folder
+      );
+      newPhotos.push(stored.photoUrl);
+      newVariants.push(stored.variant);
+      assetIds.push(stored.assetId);
+    }
+    return { newPhotos, newVariants };
+  };
+
+  const results: Array<{ row: number; status: string; name?: string; id?: string; message?: string }> = [];
+  const duplicateReport: Array<Record<string, unknown>> = [];
+  const errorReport: Array<Record<string, unknown>> = [];
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+  let failed = 0;
+  let review = 0;
+  let wouldCreate = 0;
+  let wouldUpdate = 0;
+
+  type DuplicateFinding = { kind: string; message: string; productId?: string; productCode?: string };
+
+  const seenSourceKeys = new Set<string>();
+  for (const row of selectedRows) {
+    const values = row.values;
+    const scrapeStatus = (values.scrapeStatus || '').trim();
+    if (/^(no approved match|error)$/i.test(scrapeStatus)) {
+      skipped++;
+      results.push({ row: row.rowNumber, status: 'skipped', message: scrapeStatus || 'No product selected' });
+      continue;
+    }
+    let newAssetIds: string[] = [];
+    try {
+      const fullName = (values.productName || '').trim();
+      if (!fullName) {
+        failed++;
+        errorReport.push({ row: row.rowNumber, message: 'Product Name is required' });
+        results.push({ row: row.rowNumber, status: 'error', message: 'Product Name is required' });
+        continue;
+      }
+      const name = deriveCatalogDisplayName(fullName, values.targetItem || '');
+      let explicitProductCode: string | null = null;
+      let existingId: string | null = null;
+      if (values.productCode && values.productCode.trim()) {
+        const normalizedCode = normalizeLegacyProductCode(values.productCode);
+        if (!normalizedCode) throw httpError(400, `Invalid Product ID: ${values.productCode.trim()}`);
+        explicitProductCode = normalizedCode;
+        const codeMatch = await query<{ id: string; productCode: string }>(
+          `SELECT id, product_code as "productCode" FROM mart_products WHERE product_code = $1 LIMIT 1`,
+          [normalizedCode]
+        );
+        if (codeMatch.rows[0]) existingId = codeMatch.rows[0].id;
+        else if (mode === 'update') throw httpError(400, `Product ID ${normalizedCode} does not exist`);
+      }
+      const details = normalizeCatalogDetails({ ...values, productName: fullName, rawData: values });
+      const sourceKey = catalogSourceKey({
+        articleId: details?.articleId,
+        productUrl: details?.productUrl,
+        productName: fullName,
+      });
+      if (sourceKey && seenSourceKeys.has(sourceKey)) {
+        skipped++;
+        results.push({ row: row.rowNumber, status: 'skipped', name, message: 'Duplicate product in workbook' });
+        continue;
+      }
+      if (sourceKey) seenSourceKeys.add(sourceKey);
+
+      let categoryId: string | null = defaultCategoryId;
+      if (values.categoryId && values.categoryId.trim()) {
+        categoryId = resolveStrictCatalogCategoryId(values.categoryId, categories);
+      } else {
+        categoryId = resolveCatalogCategoryId(
+          values.category || '', categories, categoryMap, defaultCategoryId, values.subCategory || '',
+          values.targetItem ? [values.targetItem] : []
+        );
+      }
+      let subcategoryId: string | null = null;
+      const rawSubcategoryId = (values.subcategoryId || values.subcategoryName || '').trim();
+      if (rawSubcategoryId) {
+        subcategoryId = resolveStrictCatalogSubcategoryId(rawSubcategoryId, subcategories, categories, categoryId);
+      }
+      if (!categoryId) {
+        const uncategorized = await CategoryService.ensureUncategorized();
+        categoryId = uncategorized.id;
+        categories = await CategoryService.findAll();
+      }
+      if (subcategoryId) {
+        const subcategory = subcategories.find(entry => entry.id === subcategoryId);
+        if (subcategory?.categoryId && categoryId !== subcategory.categoryId) subcategoryId = null;
+      }
+      // Source-identifying fields are intentionally not persisted in catalog master data.
+      const sanitizedDetails = details ? { ...details } : null;
+      if (sanitizedDetails) {
+        delete sanitizedDetails.sourceName;
+        delete sanitizedDetails.productUrl;
+        delete sanitizedDetails.mainImageUrl;
+        delete sanitizedDetails.galleryImageUrls;
+      }
+      const detailsWithKey: CatalogDetails | null = sanitizedDetails || sourceKey || categoryId || subcategoryId
+        ? {
+          ...(sanitizedDetails || {}),
+          ...(sourceKey ? { sourceKey } : {}),
+          ...(categoryId ? { categoryId } : {}),
+          ...(subcategoryId ? { subcategoryId } : {}),
+        }
+        : null;
+      const aliases = [values.targetItem, values.selectedBrand, values.variant, values.brand]
+        .filter((value): value is string => Boolean(value && value.length <= 80))
+        .slice(0, 20);
+
+      let mapping = sourceKey ? await findCatalogSourceKeyMapping(sourceKey) : null;
+      if (!existingId && !explicitProductCode) {
+        existingId = await findCatalogProductBySource({
+          sourceKey,
+          articleId: details?.articleId,
+          name,
+        });
+      }
+      if (!existingId && mapping?.gokezProductId) {
+        const mappedProduct = await query<{ id: string }>(
+          `SELECT id FROM mart_products WHERE product_code = $1 AND is_catalog = true AND is_bundle = false LIMIT 1`,
+          [mapping.gokezProductId]
+        );
+        if (mappedProduct.rows[0]) existingId = mappedProduct.rows[0].id;
+      }
+      const existingCodeResult = existingId
+        ? await query<{ productCode: string }>(`SELECT product_code as "productCode" FROM mart_products WHERE id = $1`, [existingId])
+        : null;
+      const existingProductCode = existingCodeResult?.rows[0]?.productCode || explicitProductCode || null;
+
+      const findings: DuplicateFinding[] = [];
+      if (details?.barcode) {
+        const barcodeMatch = await query<{ id: string; productCode: string; name: string }>(
+          `SELECT p.id, p.product_code as "productCode", p.name
+             FROM mart_catalog_product_details d
+             JOIN mart_products p ON p.id = d.product_id
+            WHERE d.barcode = $1
+              AND ($2::uuid IS NULL OR p.id <> $2::uuid)
+              AND p.is_catalog = true AND p.is_bundle = false
+            LIMIT 1`,
+          [details.barcode, existingId]
+        );
+        if (barcodeMatch.rows[0]) {
+          findings.push({
+            kind: 'barcode',
+            message: `Barcode ${details.barcode} already belongs to ${barcodeMatch.rows[0].productCode}`,
+            productId: barcodeMatch.rows[0].id,
+            productCode: barcodeMatch.rows[0].productCode,
+          });
+        }
+      }
+      const brand = String(details?.brand || values.selectedBrand || '').trim();
+      const variant = String(details?.variant || '').trim();
+      if (fullName.length >= 6 && (brand || variant)) {
+        const closeMatch = await query<{ id: string; productCode: string; name: string }>(
+          `SELECT p.id, p.product_code as "productCode", p.name
+             FROM mart_products p
+             LEFT JOIN mart_catalog_product_details d ON d.product_id = p.id
+            WHERE p.is_catalog = true AND p.is_bundle = false
+              AND ($2::uuid IS NULL OR p.id <> $2::uuid)
+              AND lower(name) ILIKE $1
+              AND ($3::text = '' OR lower(COALESCE(d.brand, '')) = lower($3))
+              AND ($4::text = '' OR lower(COALESCE(d.variant, '')) = lower($4))
+              AND ($3::text <> '' OR $4::text <> '')
+            LIMIT 1`,
+          [`%${fullName.toLowerCase()}%`, existingId, brand, variant]
+        );
+        if (closeMatch.rows[0]) {
+          findings.push({
+            kind: 'brand-name-variant',
+            message: `Close brand/name/variant match with ${closeMatch.rows[0].productCode}`,
+            productId: closeMatch.rows[0].id,
+            productCode: closeMatch.rows[0].productCode,
+          });
+        }
+      }
+      if (mapping) {
+        if (['uncertain', 'manual-review'].includes(String(mapping.reviewStatus).toLowerCase())) {
+          findings.push({ kind: 'uncertain-mapping', message: 'Source mapping needs manual review' });
+        }
+        if (mapping.gokezProductId && existingProductCode
+          && mapping.gokezProductId.toUpperCase() !== existingProductCode.toUpperCase()) {
+          findings.push({
+            kind: 'source-mapping-conflict',
+            message: `Source mapping points to ${mapping.gokezProductId}`,
+            productCode: mapping.gokezProductId,
+          });
+        }
+      }
+
+      if (findings.length) {
+        review++;
+        const duplicateDetails = {
+          reasons: findings.map(finding => finding.kind),
+          findings,
+          productCode: existingProductCode,
+          sourceKey,
+          barcode: details?.barcode || null,
+          brand: brand || null,
+          variant: variant || null,
+        };
+        duplicateReport.push({
+          row: row.rowNumber,
+          name,
+          productId: existingId,
+          productCode: existingProductCode,
+          duplicateDetails,
+        });
+        results.push({
+          row: row.rowNumber,
+          status: 'review',
+          name,
+          id: existingId || undefined,
+          message: findings.map(finding => finding.message).join('; '),
+        });
+        if (!dryRun) {
+          await transaction(async client => {
+            const targets = new Set<string>();
+            if (existingId) targets.add(existingId);
+            for (const finding of findings) if (finding.productId) targets.add(finding.productId);
+            const flags: CatalogDetails = {
+              approvalStatus: 'Pending Review',
+              duplicateReviewStatus: findings.some(finding => finding.kind === 'barcode') ? 'potential' : 'review',
+              duplicateDetails,
+            };
+            for (const target of targets) {
+              await upsertCatalogDetails(client, target, target === existingId ? { ...(detailsWithKey || {}), ...flags } : flags);
+            }
+            if (mapping) await markCatalogSourceMappingNeedsReview(client, mapping.id);
+          });
+        }
+        continue;
+      }
+
+      if (!existingId) {
+        if (mode === 'update') {
+          failed++;
+          const message = 'Product ID or existing catalog product is required for update mode';
+          errorReport.push({ row: row.rowNumber, name, message });
+          results.push({ row: row.rowNumber, status: 'error', name, message });
+          continue;
+        }
+        if (dryRun) {
+          wouldCreate++;
+          results.push({ row: row.rowNumber, status: 'would-create', name, id: explicitProductCode || undefined });
+          continue;
+        }
+        const { newPhotos, newVariants } = await prepareCatalogImages(values, newAssetIds);
+        const normalizedImages = normalizeProductImageSet({ photoUrl: newPhotos[0], photos: newPhotos, photoVariants: newVariants });
+        const foodType = (detailsWithKey?.foodType || (detailsWithKey as any)?.vegNonVeg || 'veg') as any;
+        const product = await transaction<{ id: string; productCode: string; existing?: boolean }>(async client => {
+          const allocatedCode = explicitProductCode || await allocateProductCode(client, categoryId, subcategoryId);
+          const id = uuidv4();
+          let result;
+          try {
+            result = await client.query(
+              `INSERT INTO mart_products
+                 (id, product_code, category_id, subcategory_id, name, local_name, search_aliases, description, photo_url, photos, photo_variants, is_catalog, food_type)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true,$12)
+               RETURNING id, product_code as "productCode"`,
+              [id, allocatedCode, categoryId, subcategoryId, normalizeProductName(name), null, JSON.stringify(aliases),
+               values.showcaseDescription || null, normalizedImages.photoUrl, JSON.stringify(normalizedImages.photos),
+               JSON.stringify(normalizedImages.photoVariants), foodType || 'veg']
+            );
+          } catch (error: any) {
+            if (error?.code === '23505' && sourceKey) {
+              const matched = await client.query(
+                `SELECT p.id, p.product_code as "productCode"
+                   FROM mart_catalog_product_details d
+                   JOIN mart_products p ON p.id = d.product_id
+                  WHERE d.source_key = $1 AND p.is_catalog = true AND p.is_bundle = false
+                  LIMIT 1`,
+                [sourceKey]
+              );
+              if (matched.rows[0]) return { ...(matched.rows[0] as { id: string; productCode: string }), existing: true };
+            }
+            throw error;
+          }
+          if (newAssetIds.length) await ProductImageAssetService.syncProductAssets(client, id, newAssetIds, req.admin!.id);
+          await upsertCatalogDetails(client, id, detailsWithKey);
+          // Source mapping is maintained through explicit source-map APIs, not master Excel rows.
+          return { ...(result.rows[0] as { id: string; productCode: string }), existing: false };
+        });
+        if (product.existing) {
+          await ProductImageAssetService.purgeAssets(newAssetIds);
+          newAssetIds = [];
+          updated++;
+          results.push({ row: row.rowNumber, status: 'updated', name, id: product.id, message: 'Matched an existing product' });
+          continue;
+        }
+        created++;
+        results.push({ row: row.rowNumber, status: 'created', name, id: product.id });
+        continue;
+      }
+
+      if (mode === 'new') {
+        skipped++;
+        results.push({ row: row.rowNumber, status: 'skipped', name, id: existingId, message: 'Existing catalog product; new-import mode only creates new products' });
+        continue;
+      }
+      if (dryRun) {
+        wouldUpdate++;
+        results.push({ row: row.rowNumber, status: 'would-update', name, id: existingId });
+        continue;
+      }
+      const existingProduct = await query<{ photos: unknown }>(
+        `SELECT photos FROM mart_products WHERE id = $1`,
+        [existingId]
+      );
+      const storedPhotos = existingProduct.rows[0]?.photos;
+      let newPhotos: string[] = [];
+      let newVariants: ProductImageVariant[] = [];
+      if (!Array.isArray(storedPhotos) || storedPhotos.length === 0) {
+        ({ newPhotos, newVariants } = await prepareCatalogImages(values, newAssetIds));
+      }
+      await transaction(async client => {
+        const fields: string[] = [];
+        const params: unknown[] = [];
+        const add = (column: string, value: unknown) => { params.push(value); fields.push(`${column} = $${params.length}`); };
+        add('name', name);
+        if (values.showcaseDescription) add('description', values.showcaseDescription);
+        if (categoryId) add('category_id', categoryId);
+        if (subcategoryId) add('subcategory_id', subcategoryId);
+        if (aliases.length) add('search_aliases', aliases);
+        add('food_type', (detailsWithKey?.foodType || (detailsWithKey as any)?.vegNonVeg || 'veg'));
+        if (newPhotos.length) {
+          const normalized = normalizeProductImageSet({ photoUrl: newPhotos[0], photos: newPhotos, photoVariants: newVariants });
+          add('photo_url', normalized.photoUrl);
+          add('photos', JSON.stringify(normalized.photos));
+          add('photo_variants', JSON.stringify(normalized.photoVariants));
+        }
+        fields.push('updated_at = NOW()');
+        params.push(existingId);
+        await client.query(
+          `UPDATE mart_products SET ${fields.join(', ')} WHERE id = $${params.length} AND is_catalog = true AND is_bundle = false`,
+          params
+        );
+        if (newAssetIds.length) await ProductImageAssetService.syncProductAssets(client, existingId, newAssetIds, req.admin!.id);
+        await upsertCatalogDetails(client, existingId, detailsWithKey);
+        // Source mapping is maintained through explicit source-map APIs, not master Excel rows.
+      });
+      updated++;
+      results.push({ row: row.rowNumber, status: 'updated', name, id: existingId });
+    } catch (error: any) {
+      await ProductImageAssetService.purgeAssets(newAssetIds).catch(() => undefined);
+      failed++;
+      const message = error?.expose && error?.message ? String(error.message) : 'Import failed for this row';
+      errorReport.push({ row: row.rowNumber, message });
+      results.push({ row: row.rowNumber, status: 'error', message });
+      console.error(`[catalog import] row ${row.rowNumber} failed:`, error);
+    }
+  }
+
+  if (!dryRun && (parsed.imageAudits.length || parsed.scrapeAudits.length)) {
+    try {
+      await transaction(async client => {
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        for (const audit of parsed.imageAudits) {
+          const imageType = /^main$/i.test(audit.imageType) ? 'Main' : 'Gallery';
+          await client.query(
+            `INSERT INTO mart_catalog_image_audits
+               (product_id, product_code, source_name, source_product_id, source_image_url, image_sequence, image_type,
+                local_image_path, target_storage_path, final_gokez_url, download_status, upload_status, error_details, recorded_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NULLIF($14, '')::timestamptz)`,
+            [uuidPattern.test(audit.productId || '') ? audit.productId : null,
+             normalizeLegacyProductCode(audit.productId) || null,
+             null, null, null,
+             audit.imageSequence, imageType, audit.localImagePath || null, audit.targetStoragePath || null,
+             audit.finalGokezUrl || null, audit.downloadStatus || null, audit.uploadStatus || null,
+             audit.errorDetails || null, audit.timestamp || null]
+          );
+        }
+        for (const audit of parsed.scrapeAudits) {
+          const productMatch = String(audit.productMatch || '').trim();
+          const matchedProductCode = normalizeLegacyProductCode(productMatch);
+          await client.query(
+            `INSERT INTO mart_catalog_scrape_audits
+               (source_name, target_item, source_product_id, source_url, match_status, matched_product_code, status,
+                error_details, attempted_at, completed_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9, '')::timestamptz,NULLIF($10, '')::timestamptz)`,
+            [null, audit.targetItem || null, null,
+             null, matchedProductCode ? null : (productMatch || null), matchedProductCode,
+             audit.status || null, audit.errorDetails || null, audit.attemptedAt || null, audit.completedAt || null]
+          );
+        }
+      });
+    } catch (error) {
+      console.error('[catalog import] audit persistence failed:', error);
+    }
+  }
+
+  const responseBody = {
+    success: true,
+    data: {
+      total: selectedRows.length,
+      workbookTotal: rows.length,
+      rowStart,
+      filteredOut: chunkRows.length - selectedRows.length,
+      mode,
+      created,
+      updated,
+      skipped,
+      failed,
+      review,
+      wouldCreate,
+      wouldUpdate,
+      categoryMaster: categoryMasterStats,
+      subcategoryMaster: subcategoryMasterStats,
+      duplicateReport,
+      errorReport,
+      results,
+      warnings: parsed.warnings,
+    },
+  };
+  if (idempotencyKey) {
+    await query(
+      `INSERT INTO mart_catalog_import_results (idempotency_key, admin_id, result)
+       VALUES ($1, $2, $3::jsonb)
+       ON CONFLICT (idempotency_key) DO NOTHING`,
+      [idempotencyKey, req.admin!.id, JSON.stringify(responseBody)]
+    );
+  }
+  await ComplianceService.logAudit({
+    adminId: req.admin!.id,
+    username: req.admin!.username,
+    role: req.admin!.role,
+    action: 'catalog.master_import',
+    entityType: 'catalog',
+    detail: JSON.stringify({ workbook: workbookFile.originalname, mode, rowStart, total: selectedRows.length, created, updated, skipped, failed, review, wouldCreate, wouldUpdate }),
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+  });
+  res.json(responseBody);
+});
+
+async function resolveCatalogAllocationIds(categoryRef: unknown, subcategoryRef: unknown): Promise<{ categoryId: string | null; subcategoryId: string | null }> {
+  const normalizeRef = (value: string): string =>
+    value.trim().replace(/^(CAT|SUB)-/i, '').replace(/^[A-Z]{2,6}-/i, '').trim();
+  const refs = (value: string): string[] =>
+    Array.from(new Set([value.trim(), normalizeRef(value)].filter(Boolean)));
+  const categoryValues = refs(String(categoryRef ?? ''));
+  const subcategoryValues = refs(String(subcategoryRef ?? ''));
+  const categoryResult = categoryValues.length
+    ? await query<{ id: string }>(
+        `SELECT id::text AS id FROM mart_categories
+          WHERE id::text = ANY($1::text[])
+             OR UPPER(category_code) = ANY($2::text[])
+             OR LOWER(name) = ANY($3::text[])
+          LIMIT 1`,
+        [categoryValues, categoryValues.map(value => value.toUpperCase()), categoryValues.map(value => value.toLowerCase())]
+      )
+    : null;
+  const subcategoryResult = subcategoryValues.length
+    ? await query<{ id: string }>(
+        `SELECT id::text AS id FROM mart_subcategories
+          WHERE id::text = ANY($1::text[])
+             OR UPPER(subcategory_code) = ANY($2::text[])
+             OR LOWER(name) = ANY($3::text[])
+          LIMIT 1`,
+        [subcategoryValues, subcategoryValues.map(value => value.toUpperCase()), subcategoryValues.map(value => value.toLowerCase())]
+      )
+    : null;
+  return {
+    categoryId: categoryResult?.rows[0]?.id ?? null,
+    subcategoryId: subcategoryResult?.rows[0]?.id ?? null,
+  };
+}
+
+export const adminGetCatalogSourceMap = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const sourceName = String(req.query.sourceName || '').trim();
+  const sourceProductId = String(req.query.sourceProductId || '').trim();
+  const sourceKey = String(req.query.sourceKey || '').trim();
+  let mapping = sourceName && sourceProductId ? await findCatalogSourceMapping(sourceName, sourceProductId) : null;
+  if (!mapping && sourceKey) mapping = await findCatalogSourceKeyMapping(sourceKey);
+  res.json({ success: true, data: { mapping, found: Boolean(mapping) } });
+});
+
+export const adminAllocateCatalogSourceCode = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const sourceName = String(req.body.sourceName || '').trim();
+  const sourceProductId = String(req.body.sourceProductId || '').trim();
+  if (!sourceName || !sourceProductId) {
+    res.status(400).json({ success: false, error: 'sourceName and sourceProductId are required' });
+    return;
+  }
+  const sourceUrl = String(req.body.sourceUrl || '').trim() || null;
+  const sourceKey = String(req.body.sourceKey || '').trim() || null;
+  const categoryRef = String(req.body.categoryId || '').trim();
+  const subcategoryRef = String(req.body.subcategoryId || '').trim();
+  const resolvedIds = await resolveCatalogAllocationIds(categoryRef, subcategoryRef);
+  const categoryId = resolvedIds.categoryId;
+  const subcategoryId = resolvedIds.subcategoryId;
+  const uncertain = req.body.uncertain === true || String(req.body.uncertain).toLowerCase() === 'true';
+
+  const existing = await findCatalogSourceMapping(sourceName, sourceProductId)
+    || (sourceKey ? await findCatalogSourceKeyMapping(sourceKey) : null);
+  if (existing?.gokezProductId) {
+    res.json({
+      success: true,
+      data: { productCode: existing.gokezProductId, needsManualReview: false, mapping: existing },
+    });
+    return;
+  }
+
+  if (req.body.productCode !== undefined && String(req.body.productCode).trim()) {
+    const suppliedCode = normalizeLegacyProductCode(req.body.productCode);
+    if (!suppliedCode) {
+      res.status(400).json({ success: false, error: 'productCode is not a valid product code' });
+      return;
+    }
+    const product = await query<{ productCode: string }>(
+      `SELECT product_code as "productCode" FROM mart_products WHERE product_code = $1 LIMIT 1`,
+      [suppliedCode]
+    );
+    if (!product.rows[0]) {
+      res.status(400).json({ success: false, error: `Product code ${suppliedCode} does not exist` });
+      return;
+    }
+    const mapping = await transaction(async client => upsertCatalogSourceMapping(client, {
+      sourceName,
+      sourceProductId,
+      productCode: suppliedCode,
+      productId: null,
+      sourceUrl,
+      sourceKey,
+      reviewStatus: uncertain ? 'manual-review' : 'matched',
+    }));
+    res.json({ success: true, data: { productCode: suppliedCode, needsManualReview: uncertain, mapping } });
+    return;
+  }
+
+  if (uncertain) {
+    const mapping = await transaction(async client => {
+      const result = await client.query(
+        `INSERT INTO mart_catalog_source_mappings
+           (source_name, source_product_id, product_code, product_id, source_url, source_key, review_status)
+         VALUES ($1,$2,'PENDING-REVIEW',NULL,$3,$4,'manual-review')
+         ON CONFLICT (source_name, source_product_id) DO UPDATE SET
+           product_code = CASE WHEN mart_catalog_source_mappings.product_code = 'PENDING-REVIEW'
+             THEN 'PENDING-REVIEW' ELSE mart_catalog_source_mappings.product_code END,
+           source_url = COALESCE(EXCLUDED.source_url, mart_catalog_source_mappings.source_url),
+           source_key = COALESCE(EXCLUDED.source_key, mart_catalog_source_mappings.source_key),
+           review_status = 'manual-review', last_scraped_at = NOW(), updated_at = NOW()
+         RETURNING id, source_name as "sourceName", source_product_id as "sourceProductId",
+                   product_code as "gokezProductId", source_url as "sourceUrl", source_key as "sourceKey",
+                   review_status as "reviewStatus"`,
+        [sourceName, sourceProductId, sourceUrl, sourceKey]
+      );
+      return result.rows[0] || null;
+    });
+    res.json({ success: true, data: { productCode: null, needsManualReview: true, mapping } });
+    return;
+  }
+
+  const productCode = await transaction(async client => {
+    const allocated = await allocateProductCode(client, categoryId, subcategoryId);
+    await upsertCatalogSourceMapping(client, {
+      sourceName,
+      sourceProductId,
+      productCode: allocated,
+      productId: null,
+      sourceUrl,
+      sourceKey,
+      reviewStatus: 'matched',
+    });
+    return allocated;
+  });
+  res.json({ success: true, data: { productCode, needsManualReview: false } });
+});
+
+export const adminGetCatalogSourceMappings = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const limitRaw = Number.parseInt(String(req.query.limit ?? ''), 10);
+  const offsetRaw = Number.parseInt(String(req.query.offset ?? ''), 10);
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 1000) : 100;
+  const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
+  const mappings = await listCatalogSourceMappings(limit, offset);
+  res.json({ success: true, data: { mappings, limit, offset } });
+});
+
+export const adminGetCatalogDuplicates = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const limitRaw = Number.parseInt(String(req.query.limit ?? ''), 10);
+  const offsetRaw = Number.parseInt(String(req.query.offset ?? ''), 10);
+  const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 1000) : 100;
+  const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
+  const result = await query(
+    `SELECT p.id as "productId", p.product_code as "productCode", p.name,
+            d.duplicate_review_status as "duplicateReviewStatus", d.duplicate_details as "duplicateDetails",
+            d.approval_status as "approvalStatus", d.barcode, d.brand, d.variant, d.updated_at as "updatedAt"
+       FROM mart_catalog_product_details d
+       JOIN mart_products p ON p.id = d.product_id
+      WHERE d.duplicate_review_status <> 'none'
+      ORDER BY d.updated_at DESC, p.product_code ASC
+      LIMIT $1 OFFSET $2`,
+    [limit, offset]
+  );
+  res.json({ success: true, data: { duplicates: result.rows, limit, offset } });
+});
+
+export const adminUpdateCatalogReview = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const productId = String(req.body.productId || '').trim();
+  const approvalStatus = String(req.body.approvalStatus || '').trim();
+  const duplicateReviewStatus = String(req.body.duplicateReviewStatus || '').trim();
+  const mappingId = String(req.body.mappingId || '').trim();
+  const mappingReviewStatus = String(req.body.mappingReviewStatus || '').trim();
+  const allowedApproval = ['Draft', 'Pending Review', 'Approved', 'Rejected'];
+  const allowedDuplicate = ['none', 'potential', 'review', 'resolved'];
+  const allowedMapping = ['matched', 'uncertain', 'manual-review', 'rejected'];
+  if (!productId && !mappingId) {
+    res.status(400).json({ success: false, error: 'productId or mappingId is required' });
+    return;
+  }
+  if (approvalStatus && !allowedApproval.includes(approvalStatus)) {
+    res.status(400).json({ success: false, error: 'Invalid approvalStatus' });
+    return;
+  }
+  if (duplicateReviewStatus && !allowedDuplicate.includes(duplicateReviewStatus)) {
+    res.status(400).json({ success: false, error: 'Invalid duplicateReviewStatus' });
+    return;
+  }
+  if (mappingReviewStatus && !allowedMapping.includes(mappingReviewStatus)) {
+    res.status(400).json({ success: false, error: 'Invalid mappingReviewStatus' });
+    return;
+  }
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (productId && !uuidPattern.test(productId)) {
+    res.status(400).json({ success: false, error: 'productId must be a UUID' });
+    return;
+  }
+  await transaction(async client => {
+    if (productId) {
+      const product = await client.query(
+        `SELECT 1 FROM mart_products WHERE id = $1 AND is_catalog = true AND is_bundle = false`,
+        [productId]
+      );
+      if (!product.rows[0]) throw httpError(404, 'Catalog product not found');
+      const details: CatalogDetails = {};
+      if (approvalStatus) details.approvalStatus = approvalStatus;
+      if (duplicateReviewStatus) details.duplicateReviewStatus = duplicateReviewStatus;
+      if (req.body.notes !== undefined) details.notes = String(req.body.notes || '').trim() || null;
+      if (Object.keys(details).length) await upsertCatalogDetails(client, productId, details);
+    }
+    if (mappingId && mappingReviewStatus) {
+      await client.query(
+        `UPDATE mart_catalog_source_mappings SET review_status = $1, updated_at = NOW() WHERE id = $2`,
+        [mappingReviewStatus, mappingId]
+      );
+    }
+  });
+  await ComplianceService.logAudit({
+    adminId: req.admin!.id,
+    username: req.admin!.username,
+    role: req.admin!.role,
+    action: 'catalog.review',
+    entityType: 'catalog',
+    entityId: productId || mappingId,
+    detail: JSON.stringify({ approvalStatus, duplicateReviewStatus, mappingReviewStatus }),
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+  });
+  res.json({ success: true, message: 'Catalog review updated' });
+});
+
 // Update catalog product — super_admin only
 export const adminUpdateCatalogProduct = asyncHandler(async (req: AdminRequest, res: Response) => {
-  const { name, localName, searchAliases, description, photoUrl, photos, photoVariants, imageAssetIds, categoryId } = req.body;
+  const { name, localName, searchAliases, description, photoUrl, photos, photoVariants, imageAssetIds, categoryId, catalogDetails, foodType } = req.body;
+  const resolvedFoodType = foodType ?? catalogDetails?.foodType ?? undefined;
+  const details = normalizeCatalogDetails(catalogDetails ? { ...catalogDetails, foodType: resolvedFoodType } : (resolvedFoodType !== undefined ? { foodType: resolvedFoodType } : null));
   const fields: string[] = [];
   const params: unknown[] = [];
   let i = 1;
@@ -1171,15 +2217,15 @@ export const adminUpdateCatalogProduct = asyncHandler(async (req: AdminRequest, 
   if (localName !== undefined)   { fields.push(`local_name = $${i++}`);  params.push(normalizeLocalName(localName)); }
   if (searchAliases !== undefined) { fields.push(`search_aliases = $${i++}`); params.push(normalizeSearchAliases(searchAliases)); }
   if (description !== undefined) { fields.push(`description = $${i++}`); params.push(description); }
-  if (photos !== undefined) {
-    fields.push(`photos = $${i++}::jsonb`); params.push(JSON.stringify(photos));
-    fields.push(`photo_url = $${i++}`);
-    params.push(photoUrl || (Array.isArray(photos) && photos[0]) || null);
+  if (photos !== undefined || photoUrl !== undefined || photoVariants !== undefined) {
+    const normalized = normalizeProductImageSet({ photoUrl, photos, photoVariants });
+    fields.push(`photo_url = $${i++}`); params.push(normalized.photoUrl);
+    fields.push(`photos = $${i++}::jsonb`); params.push(JSON.stringify(normalized.photos));
+    fields.push(`photo_variants = $${i++}::jsonb`); params.push(JSON.stringify(normalized.photoVariants));
   }
-  else if (photoUrl !== undefined) { fields.push(`photo_url = $${i++}`); params.push(photoUrl); }
-  if (photoVariants !== undefined) { fields.push(`photo_variants = $${i++}::jsonb`); params.push(JSON.stringify(photoVariants)); }
   if (categoryId !== undefined)  { fields.push(`category_id = $${i++}`); params.push(categoryId || null); }
-  if (!fields.length) { res.status(400).json({ success: false, error: 'Nothing to update' }); return; }
+  if (foodType !== undefined)    { fields.push(`food_type = $${i++}`); params.push(foodType || 'veg'); }
+  if (!fields.length && !details) { res.status(400).json({ success: false, error: 'Nothing to update' }); return; }
   fields.push(`updated_at = NOW()`);
   params.push(req.params.id);
   const result = await transaction(async client => {
@@ -1191,6 +2237,7 @@ export const adminUpdateCatalogProduct = asyncHandler(async (req: AdminRequest, 
     if (updated.rows[0] && imageAssetIds !== undefined) {
       await ProductImageAssetService.syncProductAssets(client, req.params.id, imageAssetIds, req.admin!.id);
     }
+    if (updated.rows[0]) await upsertCatalogDetails(client, req.params.id, details);
     return updated;
   });
   if (!result.rows[0]) { res.status(404).json({ success: false, error: 'Catalog product not found' }); return; }
@@ -1198,6 +2245,16 @@ export const adminUpdateCatalogProduct = asyncHandler(async (req: AdminRequest, 
   const normalizedPhotos = Array.isArray(row.photos)
     ? row.photos.map(photo => String(photo))
     : (typeof row.photoUrl === 'string' && row.photoUrl ? [row.photoUrl] : []);
+  await ComplianceService.logAudit({
+    adminId: req.admin!.id,
+    username: req.admin!.username,
+    role: req.admin!.role,
+    action: 'catalog.update',
+    entityType: 'catalog_product',
+    entityId: String(row.id),
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+  });
   res.json({ success: true, data: { ...row, photos: normalizedPhotos } });
 });
 
@@ -1214,6 +2271,16 @@ export const adminDeleteCatalogProduct = asyncHandler(async (req: AdminRequest, 
     await ProductImageAssetService.queueProductAssets(client, req.params.id);
     await client.query(`DELETE FROM mart_products WHERE id = $1 AND is_catalog = true`, [req.params.id]);
   });
+  await ComplianceService.logAudit({
+    adminId: req.admin!.id,
+    username: req.admin!.username,
+    role: req.admin!.role,
+    action: 'catalog.delete',
+    entityType: 'catalog_product',
+    entityId: req.params.id,
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+  });
   res.json({ success: true, message: 'Catalog product deleted' });
 });
 
@@ -1224,35 +2291,39 @@ export const adminDeleteCatalogProduct = asyncHandler(async (req: AdminRequest, 
 export const adminBulkAddFromCatalog = asyncHandler(async (req: AdminRequest, res: Response) => {
   await assertCanManageProductSettings(req);
   const storeId = await resolveManagedStoreId(req);
-  const { productIds } = req.body; // array of catalog product IDs
+  const { productIds } = req.body;
   if (!Array.isArray(productIds) || productIds.length === 0) {
     res.status(400).json({ success: false, error: 'productIds array required' }); return;
   }
+  if (productIds.some(id => typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
+    throw badRequest('productIds must be valid UUIDs');
+  }
+  const ids = [...new Set(productIds as string[])];
   const catalogRows = await query<{ id: string }>(
     `SELECT id FROM mart_products
       WHERE id = ANY($1::uuid[]) AND is_catalog = true AND is_bundle = false`,
-    [productIds]
+    [ids]
   );
-  if (catalogRows.rows.length !== new Set(productIds).size) {
+  if (catalogRows.rows.length !== ids.length) {
     throw badRequest('Only master catalog products can be added to a store');
   }
-  const zoneRows = await query<{ primary_store_id: string }>(
-    `SELECT z.primary_store_id
-       FROM mart_zone_stores zs
-       JOIN mart_zones z ON z.id = zs.zone_id
-      WHERE zs.store_id = $1 AND z.is_active = true
-      ORDER BY z.primary_store_id ASC
-      LIMIT 1`,
-    [storeId]
-  );
-  const headStoreId = zoneRows.rows[0]?.primary_store_id || null;
 
-  const conflicts: Array<{ productId: string; storeId: string; storeName: string }> = [];
-  const seenConflicts = new Set<string>();
-  for (const productId of productIds) {
-    let conflict: { store_id: string; name: string } | undefined;
-    if (headStoreId) {
-      const conflictRows = await query<{ store_id: string; name: string }>(
+  const result = await transaction(async client => {
+    const zoneRows = await client.query(
+      `SELECT z.primary_store_id
+         FROM mart_zone_stores zs
+         JOIN mart_zones z ON z.id = zs.zone_id
+        WHERE zs.store_id = $1 AND z.is_active = true
+        ORDER BY z.primary_store_id ASC
+        LIMIT 1`,
+      [storeId]
+    );
+    const zoneRecords = zoneRows.rows as Array<{ primary_store_id: string }>;
+    const headStoreId = zoneRecords[0]?.primary_store_id || null;
+    const conflicts: Array<{ productId: string; storeId: string; storeName: string }> = [];
+    for (const productId of ids) {
+      if (!headStoreId) continue;
+      const conflictRows = await client.query(
         `SELECT sp.store_id, s.name
            FROM mart_store_products sp
            JOIN mart_stores s ON s.id = sp.store_id
@@ -1266,36 +2337,54 @@ export const adminBulkAddFromCatalog = asyncHandler(async (req: AdminRequest, re
           LIMIT 1`,
         [productId, storeId, headStoreId]
       );
-      conflict = conflictRows.rows[0];
+      const conflict = (conflictRows.rows as Array<{ store_id: string; name: string }>)[0];
+      if (conflict) conflicts.push({ productId, storeId: conflict.store_id, storeName: conflict.name });
     }
-    if (conflict && !seenConflicts.has(productId)) {
-      seenConflicts.add(productId);
-      conflicts.push({ productId, storeId: conflict.store_id, storeName: conflict.name });
-    }
-  }
+    if (conflicts.length) return { conflicts, added: 0, products: [] as Array<{ id: string; productCode: string }> };
 
-  if (conflicts.length) {
-    res.status(409).json({ success: false, error: 'PRODUCT_ALREADY_ADDED_IN_ZONE', conflicts });
+    const inserted = await client.query(
+      `INSERT INTO mart_store_products (store_id, product_id, price, unit, discount_percent, availability_status, is_available)
+       SELECT $1, product_id, 0, '1 kg', 0, 'hidden', false
+         FROM unnest($2::uuid[]) AS product_id
+       ON CONFLICT (store_id, product_id) DO NOTHING
+       RETURNING product_id`,
+      [storeId, ids]
+    );
+    const products = await client.query(
+      `SELECT p.id, p.product_code as "productCode"
+         FROM mart_products p
+         JOIN mart_store_products sp ON sp.product_id = p.id
+        WHERE sp.store_id = $1 AND p.id = ANY($2::uuid[])
+        ORDER BY p.name ASC`,
+      [storeId, ids]
+    );
+    return {
+      conflicts: [] as Array<{ productId: string; storeId: string; storeName: string }>,
+      added: inserted.rowCount || 0,
+      products: products.rows as Array<{ id: string; productCode: string }>,
+    };
+  });
+
+  if (result.conflicts.length) {
+    res.status(409).json({ success: false, error: 'PRODUCT_ALREADY_ADDED_IN_ZONE', conflicts: result.conflicts });
     return;
   }
-
-  for (const productId of productIds) {
-    await query(
-      `INSERT INTO mart_store_products (store_id, product_id, price, unit, discount_percent, availability_status, is_available)
-       VALUES ($1, $2, 0, '1 kg', 0, 'hidden', false)
-       ON CONFLICT (store_id, product_id) DO NOTHING`,
-      [storeId, productId]
-    );
-  }
-  const products = await query<{ id: string; productCode: string }>(
-    `SELECT p.id, p.product_code as "productCode"
-       FROM mart_products p
-       JOIN mart_store_products sp ON sp.product_id = p.id
-      WHERE sp.store_id = $1 AND p.id = ANY($2::uuid[])
-      ORDER BY p.name ASC`,
-    [storeId, productIds]
-  );
-  res.json({ success: true, data: { added: productIds.length, conflicts, products: products.rows }, message: `${productIds.length} product(s) added to store. Set price and availability to make them live.` });
+  await ComplianceService.logAudit({
+    adminId: req.admin!.id,
+    username: req.admin!.username,
+    role: req.admin!.role,
+    action: 'catalog.bulk_add_to_store',
+    entityType: 'store',
+    entityId: storeId,
+    detail: JSON.stringify({ requested: ids.length, added: result.added, skipped: ids.length - result.added }),
+    ipAddress: req.ip,
+    userAgent: req.get('user-agent'),
+  });
+  res.json({
+    success: true,
+    data: { added: result.added, skipped: ids.length - result.added, conflicts: [], products: result.products },
+    message: `${result.added} product(s) added to store. Set price and availability to make them live.`,
+  });
 });
 
 // ── Admin category controllers ────────────────────────────────────────────────
@@ -1319,6 +2408,31 @@ export const adminUpdateCategory = asyncHandler(async (req: AdminRequest, res: R
 export const adminDeleteCategory = asyncHandler(async (req: AdminRequest, res: Response) => {
   await CategoryService.delete(req.params.id);
   res.json({ success: true, message: 'Category deleted' });
+});
+
+export const adminGetSubcategories = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const categoryId = typeof req.query.categoryId === 'string' && req.query.categoryId.trim()
+    ? req.query.categoryId.trim()
+    : undefined;
+  const activeOnly = String(req.query.activeOnly).toLowerCase() === 'true';
+  const subcategories = await SubcategoryService.findAll(categoryId, activeOnly);
+  res.json({ success: true, data: subcategories });
+});
+
+export const adminCreateSubcategory = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const subcategory = await SubcategoryService.create(req.body);
+  res.status(201).json({ success: true, data: subcategory });
+});
+
+export const adminUpdateSubcategory = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const subcategory = await SubcategoryService.update(req.params.id, req.body);
+  if (!subcategory) { res.status(404).json({ success: false, error: 'Subcategory not found' }); return; }
+  res.json({ success: true, data: subcategory });
+});
+
+export const adminDeleteSubcategory = asyncHandler(async (req: AdminRequest, res: Response) => {
+  await SubcategoryService.delete(req.params.id);
+  res.json({ success: true, message: 'Subcategory deleted' });
 });
 
 // ── Admin order controllers ───────────────────────────────────────────────────
@@ -3524,22 +4638,18 @@ export const adminUploadPhoto = asyncHandler(async (req: AdminRequest, res: Resp
       for (const [name, variant] of entries) {
         if (!filenames.has(variant)) filenames.set(variant, `${assetId}-${baseName || 'product'}-${name}.${variant.extension}`);
       }
-      await mkdir(path.join(storageRoot, 'catalog'), { recursive: true });
-      const originalExt = path.extname(req.file.originalname) || '.bin';
-      const originalLocalPath = `originals/${assetId}-${baseName || 'product'}${originalExt}`;
       const uploadsDir = path.resolve(__dirname, '../../uploads');
-      await mkdir(path.join(uploadsDir, 'originals'), { recursive: true });
-      await writeFile(path.join(uploadsDir, originalLocalPath), req.file.buffer);
+      await mkdir(path.join(uploadsDir, 'products'), { recursive: true });
       const urls = new Map<PreparedImage, string>();
       for (const [variant, variantFilename] of filenames) {
-        await writeFile(path.join(storageRoot, 'catalog', variantFilename), variant.buffer);
-        urls.set(variant, `${req.protocol}://${req.get('host')}/storage/catalog/${variantFilename}`);
+        await writeFile(path.join(uploadsDir, 'products', variantFilename), variant.buffer);
+        urls.set(variant, `${req.protocol}://${req.get('host')}/uploads/products/${variantFilename}`);
       }
       const photoVariants = { assetId, smallUrl: urls.get(images.small)!, thumbnailUrl: urls.get(images.thumbnail)!, largeUrl: urls.get(images.large)! };
       await ProductImageAssetService.createPending({
         id: assetId, uploadedBy: req.admin!.id, smallUrl: photoVariants.smallUrl, thumbnailUrl: photoVariants.thumbnailUrl, largeUrl: photoVariants.largeUrl,
-        smallKey: filenames.get(images.small)!, thumbnailKey: filenames.get(images.thumbnail)!, largeKey: filenames.get(images.large)!,
-        originalLocalPath, storageDriver: 'local',
+        smallKey: `products/${filenames.get(images.small)!}`, thumbnailKey: `products/${filenames.get(images.thumbnail)!}`, largeKey: `products/${filenames.get(images.large)!}`,
+        originalLocalPath: null, storageDriver: 'local',
       });
       res.json({ success: true, data: { url: photoVariants.largeUrl, ...photoVariants, photoVariants } });
       return;
@@ -3580,14 +4690,8 @@ export const adminUploadPhoto = asyncHandler(async (req: AdminRequest, res: Resp
         }
       }
 
-      const uploadsDir = path.resolve(__dirname, '../../uploads');
-      await mkdir(path.join(uploadsDir, 'originals'), { recursive: true });
-      const originalExt = path.extname(req.file.originalname) || '.bin';
-      const originalLocalPath = `originals/${assetId}-${baseName || 'product'}${originalExt}`;
-      await writeFile(path.join(uploadsDir, originalLocalPath), req.file.buffer);
-
       const uploaded = await Promise.all([...filenames].map(async ([variant, variantFilename]) => {
-        const up = await HostingerStorageService.upload('catalog', variant.buffer, variantFilename);
+        const up = await HostingerStorageService.upload('catalog', variant.buffer, variantFilename, variantFilename, true);
         return [variant, up.url, up.id] as const;
       }));
       const urls = new Map(uploaded.map(([v, u]) => [v, u]));
@@ -3601,7 +4705,7 @@ export const adminUploadPhoto = asyncHandler(async (req: AdminRequest, res: Resp
       await ProductImageAssetService.createPending({
         id: assetId, uploadedBy: req.admin!.id, smallUrl: photoVariants.smallUrl, thumbnailUrl: photoVariants.thumbnailUrl, largeUrl: photoVariants.largeUrl,
         smallKey: filenames.get(images.small)!, thumbnailKey: filenames.get(images.thumbnail)!, largeKey: filenames.get(images.large)!,
-        originalLocalPath, storageDriver: 'hostinger', storageId: JSON.stringify(ids),
+        originalLocalPath: null, storageDriver: 'hostinger', storageId: JSON.stringify(ids),
       });
       res.json({ success: true, data: { url: photoVariants.largeUrl, ...photoVariants, photoVariants } });
       return;
@@ -3611,7 +4715,7 @@ export const adminUploadPhoto = asyncHandler(async (req: AdminRequest, res: Resp
     const maxDimension = Number.isFinite(requested) ? Math.min(Math.max(Math.round(requested), 64), 1600) : undefined;
     const image = await prepareImage(req.file.buffer, maxDimension);
     const filename = `${Date.now()}-${baseName || 'image'}.${image.extension}`;
-    const up = await HostingerStorageService.upload(folder, image.buffer, filename);
+    const up = await HostingerStorageService.upload(folder, image.buffer, filename, filename, true);
     res.json({ success: true, data: { url: up.url } });
     return;
   }
@@ -3647,10 +4751,6 @@ export const adminUploadPhoto = asyncHandler(async (req: AdminRequest, res: Resp
     }
 
     const uploadsDir = path.resolve(__dirname, '../../uploads');
-    await mkdir(path.join(uploadsDir, 'originals'), { recursive: true });
-    const originalExt = path.extname(req.file.originalname) || '.bin';
-    const originalLocalPath = `originals/${assetId}-${baseName || 'product'}${originalExt}`;
-    await writeFile(path.join(uploadsDir, originalLocalPath), req.file.buffer);
 
     if (config.env !== 'production') {
       await mkdir(path.join(uploadsDir, 'products'), { recursive: true });
@@ -3660,7 +4760,7 @@ export const adminUploadPhoto = asyncHandler(async (req: AdminRequest, res: Resp
       await ProductImageAssetService.createPending({
         id: assetId, uploadedBy: req.admin!.id, smallUrl: photoVariants.smallUrl, thumbnailUrl: photoVariants.thumbnailUrl, largeUrl: photoVariants.largeUrl,
         smallKey: filenames.get(images.small)!, thumbnailKey: filenames.get(images.thumbnail)!, largeKey: filenames.get(images.large)!,
-        originalLocalPath, storageDriver: 'local',
+        originalLocalPath: null, storageDriver: 'local',
       });
       res.json({ success: true, data: { url: photoVariants.largeUrl, ...photoVariants, photoVariants } });
       return;
@@ -3696,7 +4796,7 @@ export const adminUploadPhoto = asyncHandler(async (req: AdminRequest, res: Resp
     await ProductImageAssetService.createPending({
       id: assetId, uploadedBy: req.admin!.id, smallUrl: photoVariants.smallUrl, thumbnailUrl: photoVariants.thumbnailUrl, largeUrl: photoVariants.largeUrl,
       smallKey: filenames.get(images.small)!, thumbnailKey: filenames.get(images.thumbnail)!, largeKey: filenames.get(images.large)!,
-      originalLocalPath, storageDriver: 'supabase',
+      originalLocalPath: null, storageDriver: 'supabase',
     });
     res.json({ success: true, data: { url: photoVariants.largeUrl, ...photoVariants, photoVariants } });
     return;
@@ -4306,6 +5406,8 @@ export const adminCleanStorage = asyncHandler(async (req: AdminRequest, res: Res
     if (uploadMatch) return uploadMatch[1];
     const supabaseMatch = value.match(/\/object\/public\/[^/]+\/(.+)$/);
     if (supabaseMatch) return decodeURIComponent(supabaseMatch[1]);
+    const hostingerMatch = value.match(/\/catalog\/(.+)$/);
+    if (hostingerMatch) return decodeURIComponent(hostingerMatch[1]);
     if (/^products\//.test(value)) return value;
     return null;
   };

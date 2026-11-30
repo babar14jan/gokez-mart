@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Plus, Trash2, Loader2, X, Package,
   Percent, GripVertical, Check, ArrowUp, ArrowDown,
-  Camera, BookOpen, Search, ChevronDown, ChevronLeft, ChevronRight, Info,
+  Camera, BookOpen, Search, ChevronDown, ChevronLeft, ChevronRight, Info, Download,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { productsApi, categoriesApi, inventoryApi, catalogApi, zonesApi, settingsApi } from '../services/api';
 import {
   combineProductOrders, getDiscountedPrice, getProductStatus, getStockState,
@@ -171,11 +172,12 @@ export default function ProductsPage() {
   const { role, storeId: adminStoreId, canAccessDailySales } = useAuthStore();
   // Zone selection is shared with the header dropdown (Layout) through
   // zoneSelectionStore — it is deliberately not kept in the URL, so raw store
-  // ids stay out of the address bar. Falls back to the active store until the
-  // manageable-store list resolves the default (head store first).
+  // ids stay out of the address bar. Super admins always use the header store;
+  // zone heads fall back to the active store until the manageable-store list
+  // resolves the default (head store first).
   const zoneProductsStore = useZoneSelectionStore(s => s.productsStore);
   const setZoneProductsStore = useZoneSelectionStore(s => s.setProductsStore);
-  const selectedStoreId = zoneProductsStore || getActiveStoreId();
+  const selectedStoreId = role === 'super_admin' ? getActiveStoreId() : (zoneProductsStore || getActiveStoreId());
   const [searchParams, setSearchParams] = useSearchParams();
   const initialCategory = searchParams.get('category') || 'all';
   const [products, setProducts] = useState<Product[]>([]);
@@ -183,7 +185,7 @@ export default function ProductsPage() {
   const [zones, setZones] = useState<ZoneScope[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [showModal, setShowModal] = useState(false);
+  const [editorMode, setEditorMode] = useState<'list' | 'edit'>('list');
   const [showComboModal, setShowComboModal] = useState(false);
   const [comboSaving, setComboSaving] = useState(false);
   const [comboName, setComboName] = useState('');
@@ -286,23 +288,55 @@ export default function ProductsPage() {
     setShowCatalogBrowser(false);
   };
 
+  const handleDownloadExcel = () => {
+    const statusLabel = (p: Product) => {
+      const s = p.availabilityStatus || (p.isAvailable ? 'available' : 'out_of_stock');
+      return s === 'available' ? 'Active' : s === 'hidden' ? 'Hidden' : 'Out of stock';
+    };
+    const rows = displayProducts.map((p: Product) => ({
+      'Product Code': p.productCode || '',
+      'Product Name': p.name || '',
+      'Local Name': p.localName || '',
+      'Category': categories.find(c => c.id === p.categoryId)?.name || p.categoryName || '',
+      'Unit': p.unit || '',
+      'MRP / Price (₹)': p.price ?? '',
+      'Discount %': p.discountPercent ?? 0,
+      'Selling Price (₹)': getDiscountedPrice(p),
+      'Status': statusLabel(p),
+      'Stock': p.stockQuantity === null || p.stockQuantity === undefined ? ('Not tracked') : `${p.stockQuantity} ${p.stockUnit || ''}`.trim(),
+      'Notes': '',
+      'Manual Check': '',
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [
+      { wch: 16 }, { wch: 28 }, { wch: 20 }, { wch: 18 }, { wch: 10 },
+      { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 24 }, { wch: 24 },
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Products');
+    const date = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `store-products-${date}.xlsx`);
+  };
+
   const handleBulkAddFromCatalog = async () => {
     if (!canManageProductSettings || catalogSelected.size === 0) return;
     setBulkAdding(true);
     try {
       const res = await catalogApi.bulkAddToStore([...catalogSelected], storeId);
-      const payload = res.data?.data as { added?: number; conflicts?: Array<{ productId: string; storeId: string; storeName: string }> } | undefined;
+      const payload = res.data?.data as { added?: number; skipped?: number; conflicts?: Array<{ productId: string; storeId: string; storeName: string }> } | undefined;
       if (payload?.conflicts?.length) {
         setCatalogConflicts(payload.conflicts);
         return;
       }
       setShowCatalogBrowser(false);
-      showToast(`${catalogSelected.size} product(s) added — set price & availability to make them live`);
+      const added = payload?.added ?? catalogSelected.size;
+      const skipped = payload?.skipped ?? 0;
+      showToast(`${added} product(s) added${skipped ? `, ${skipped} already present` : ''} — set price & availability to make them live`);
       await load();
     } catch (e: any) {
-      const payload = e?.response?.data?.data as { conflicts?: Array<{ productId: string; storeId: string; storeName: string }> } | undefined;
-      if (e?.response?.status === 409 && payload?.conflicts?.length) {
-        setCatalogConflicts(payload.conflicts);
+      const conflicts = e?.response?.data?.conflicts as Array<{ productId: string; storeId: string; storeName: string }> | undefined;
+      if (e?.response?.status === 409 && conflicts?.length) {
+        setCatalogConflicts(conflicts);
         return;
       }
       alert(e?.response?.data?.error || 'Failed to add products');
@@ -377,7 +411,7 @@ export default function ProductsPage() {
       didInitStoreReset.current = true;
       return;
     }
-    setShowModal(false);
+    setEditorMode('list');
     setShowComboModal(false);
     setReorderMode(false);
     setEditing(null);
@@ -546,7 +580,7 @@ export default function ProductsPage() {
       description: p.description || '',
       availabilityStatus: p.availabilityStatus || (p.isAvailable ? 'available' : 'out_of_stock'),
     });
-    setShowModal(true);
+    setEditorMode('edit');
   };
 
   const handleComboPhoto = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -603,7 +637,7 @@ export default function ProductsPage() {
         isAvailable: form.availabilityStatus === 'available',
       };
       if (editing) await productsApi.update(editing.id, { ...data, storeId });
-      setShowModal(false); await load();
+      setEditorMode('list'); setEditing(null); await load();
     } catch (err: any) {
       alert(`Failed to save: ${err?.response?.data?.error || err?.message}`);
     } finally { setSaving(false); }
@@ -615,7 +649,7 @@ export default function ProductsPage() {
       await productsApi.delete(id, storeId);
       setConfirmDeleteId(null);
       setConfirmDeleteProduct(null);
-      setShowModal(false);
+      setEditorMode('list');
       setShowComboModal(false);
       setEditingCombo(null);
       showToast('Product removed from this store');
@@ -816,6 +850,7 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-4">
+      {editorMode === 'list' && (<>
 
       {/* The zone-head store picker lives in the app header now, next to the
            page title — same place as the Inventory picker. */}
@@ -909,13 +944,21 @@ export default function ProductsPage() {
           className="hidden lg:flex flex-shrink-0 items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold rounded-xl transition-colors">
           <Plus className="w-3.5 h-3.5" /> Combo
         </button>
+        <button onClick={handleDownloadExcel}
+          className="hidden lg:flex flex-shrink-0 items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-400 hover:border-emerald-400 hover:text-emerald-600 text-xs font-semibold rounded-xl transition-colors">
+          <Download className="w-3.5 h-3.5" /> Download Excel
+        </button>
         <button onClick={() => openCatalogBrowser('bulk')} disabled={!canManageProductSettings}
           className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-          <BookOpen className="w-3.5 h-3.5" /> Bulk Upload
+          <BookOpen className="w-3.5 h-3.5" /> Bulk from Catalog
         </button>
         <button onClick={openCombo} disabled={!canManageProductSettings}
           className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
           <Plus className="w-3.5 h-3.5" /> Combo
+        </button>
+        <button onClick={handleDownloadExcel}
+          className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-600 dark:text-slate-400 hover:border-emerald-400 hover:text-emerald-600 transition-colors">
+          <Download className="w-3.5 h-3.5" /> Excel
         </button>
       </div>
 
@@ -1106,59 +1149,45 @@ export default function ProductsPage() {
         </div>
       )}
 
-      {/* Add / Edit modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-slate-700">
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-gray-900 dark:text-white">Edit Product</h2>
-                {editing && (
-                  <button onClick={() => setConfirmDeleteProduct(editing)}
-                    className="ml-6 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 border border-red-200 dark:border-red-800 transition-colors">
-                    <X className="w-3 h-3" /> Remove from Store
-                  </button>
-                )}
+      </>)}
+
+      {editorMode === 'edit' && editing && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <button onClick={() => { setEditorMode('list'); setEditing(null); }} className="px-3 py-2 text-xs font-semibold rounded-xl border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800">Back</button>
+              <div>
+                <p className="text-sm font-bold text-gray-900 dark:text-white">Edit Product</p>
+                <p className="text-[11px] text-gray-500 font-mono">{editing.productCode || '—'}</p>
               </div>
-              <button onClick={() => setShowModal(false)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700">
-                <X className="w-4 h-4 text-gray-500 dark:text-slate-400" />
-              </button>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5">
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/20 dark:text-indigo-300">
-                Catalog details are view-only here. Ask a super admin to change them in Catalog.
+            <div className="flex gap-2">
+              {editing && <button onClick={() => setConfirmDeleteProduct(editing)} className="px-3 py-2 text-xs font-semibold rounded-xl border border-red-200 text-red-500 hover:bg-red-50 dark:border-red-800 dark:hover:bg-red-900/20">Remove from Store</button>}
+              <button onClick={() => { setEditorMode('list'); setEditing(null); }} className="px-3 py-2 text-xs font-semibold rounded-xl bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-slate-200">Cancel</button>
+              <button onClick={handleSave} disabled={saving || !form.weightOptions.some(option => isOptionPriceValid(option) && isOptionQtyValid(option) && option.unit.trim())} className="px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-500 text-white disabled:opacity-50 flex items-center gap-2">{saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}{saving ? 'Saving...' : 'Save Product'}</button>
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 p-5 space-y-5">
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-[11px] text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/20 dark:text-indigo-300">
+              Catalog details are view-only here. Ask a super admin to change them in Catalog.
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-[280px_1fr] gap-5">
+              <div className="space-y-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Product</p>
+                <div className="w-full aspect-square max-w-[280px] rounded-2xl overflow-hidden bg-gray-100 dark:bg-slate-700 border border-gray-200 dark:border-slate-600">
+                  {editing.photoUrl ? <img src={editing.photoUrl} alt={editing.name} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-gray-400"><Camera className="w-8 h-8" /></div>}
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-gray-900 dark:text-white">{editing.name}</p>
+                  <p className="text-[11px] font-mono text-gray-500">{editing.productCode || '—'}</p>
+                </div>
+                <a href="/inventory" className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">Manage stock in Inventory</a>
               </div>
 
-              {/* Catalog image + inventory actions */}
-              <div className="flex items-center gap-3">
-                <div className="relative flex-shrink-0">
-                  {editing?.photoUrl ? (
-                    <img src={editing.photoUrl} alt={editing.name} className="w-20 h-20 rounded-2xl object-cover border-2 border-indigo-200 dark:border-indigo-800 shadow-sm" />
-                  ) : (
-                    <div className="w-20 h-20 rounded-2xl bg-gray-100 dark:bg-slate-700 border-2 border-dashed border-gray-300 dark:border-slate-500 flex flex-col items-center justify-center gap-1">
-                      <Camera className="w-6 h-6 text-gray-500" />
-                      <span className="text-[10px] text-gray-500">No image</span>
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-gray-900 dark:text-white">{editing?.name || form.name || 'Product'}</p>
-                  <p className="mt-0.5 truncate font-mono text-[11px] text-gray-500 dark:text-slate-400">{editing?.productCode || '—'}</p>
-                  {editing && (
-                    <a href="/inventory" className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline">
-                      Manage stock in Inventory
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-700">
-                <div className="mb-2">
-                  <p className="text-xs font-bold text-gray-800 dark:text-slate-200">Pricing &amp; sizes</p>
-                  <p className="mt-0.5 text-[10px] leading-4 text-gray-500 dark:text-slate-400">
-                    The default option is shown on product cards. Add more sizes to let customers choose.
-                  </p>
-                </div>
+              <div className="space-y-4">
+                <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Pricing &amp; Sizes</p>
                 <div className="space-y-2">
                   {form.weightOptions.map((option, index) => {
                     const price = parseFloat(option.price);
@@ -1166,175 +1195,51 @@ export default function ProductsPage() {
                     const after = optionSellingPrice(option);
                     const label = optionLabel(option);
                     const units = UNITS.includes(option.unit) ? UNITS : [option.unit, ...UNITS];
-                    const update = (patch: Partial<OptionRow>) => setForm(f => ({
-                      ...f,
-                      weightOptions: f.weightOptions.map((row, i) => i === index ? { ...row, ...patch } : row),
-                    }));
+                    const update = (patch: Partial<OptionRow>) => setForm(f => ({ ...f, weightOptions: f.weightOptions.map((row, i) => i === index ? { ...row, ...patch } : row) }));
                     return (
-                      <div
-                        key={index}
-                        className={`rounded-xl border p-3 transition-colors ${
-                          option.isDefault
-                            ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/20'
-                            : 'border-gray-200 dark:border-slate-700'
-                        }`}
-                      >
+                      <div key={index} className={`rounded-xl border p-3 ${option.isDefault ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/20' : 'border-gray-200 dark:border-slate-700'}`}>
                         <div className="mb-2 flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex items-center gap-2">
                             <span className="text-[11px] font-bold text-gray-700 dark:text-slate-200">Option {index + 1}</span>
-                            {option.isDefault ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                                <Check className="h-2.5 w-2.5" /> Default
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setForm(f => ({
-                                  ...f,
-                                  weightOptions: f.weightOptions.map((row, i) => ({ ...row, isDefault: i === index })),
-                                }))}
-                                className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:text-emerald-400 dark:hover:bg-emerald-900/40"
-                              >
-                                Set as default
-                              </button>
-                            )}
+                            {option.isDefault ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"><Check className="h-2.5 w-2.5" /> Default</span> : <button type="button" onClick={() => setForm(f => ({ ...f, weightOptions: f.weightOptions.map((row, i) => ({ ...row, isDefault: i === index })) }))} className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 dark:text-emerald-400">Set as default</button>}
                           </div>
-                          {form.weightOptions.length > 1 && (
-                            <button
-                              type="button"
-                              aria-label={`Remove option ${index + 1}`}
-                              onClick={() => setForm(f => {
-                                const next = f.weightOptions.filter((_, i) => i !== index);
-                                if (next.length && !next.some(row => row.isDefault)) next[0] = { ...next[0], isDefault: true };
-                                return { ...f, weightOptions: next };
-                              })}
-                              className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
+                          {form.weightOptions.length > 1 && <button type="button" aria-label={`Remove option ${index + 1}`} onClick={() => setForm(f => { const next = f.weightOptions.filter((_, i) => i !== index); if (next.length && !next.some(row => row.isDefault)) next[0] = { ...next[0], isDefault: true }; return { ...f, weightOptions: next }; })} className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-3.5 w-3.5" /></button>}
                         </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Quantity</label>
-                            <input type="number" min="0" step="0.5" value={option.qty} onChange={e => update({ qty: e.target.value })} className={inp} placeholder="1" />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Unit</label>
-                            <select value={option.unit} onChange={e => update({ unit: e.target.value })} className={inp}>
-                              {units.map(u => <option key={u} value={u}>{u}</option>)}
-                            </select>
-                          </div>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                          <div><label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Quantity</label><input type="number" min="0" step="0.5" value={option.qty} onChange={e => update({ qty: e.target.value })} className={inp} /></div>
+                          <div><label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Unit</label><select value={option.unit} onChange={e => update({ unit: e.target.value })} className={inp}>{units.map(u => <option key={u} value={u}>{u}</option>)}</select></div>
+                          <div><label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Price (₹)</label><input type="number" min="0" step="0.5" value={option.price} onChange={e => update({ price: e.target.value })} className={inp} /></div>
+                          <div><label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Discount %</label><input type="number" min="0" max="100" step="1" value={option.discountPercent} onChange={e => update({ discountPercent: e.target.value })} className={inp} /></div>
                         </div>
-
-                        <div className="mt-2 grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Price (₹)</label>
-                            <input type="number" min="0" step="0.5" value={option.price} onChange={e => update({ price: e.target.value })} className={inp} placeholder="0" />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Discount %</label>
-                            <input type="number" min="0" max="100" step="1" value={option.discountPercent} onChange={e => update({ discountPercent: e.target.value })} className={inp} placeholder="0" />
-                          </div>
-                        </div>
-
-                        <div className="mt-2">
-                          <label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Approx. weight <span className="font-normal">(optional)</span></label>
-                          <input value={option.approxWeight} onChange={e => update({ approxWeight: e.target.value })} className={inp} placeholder="e.g. 200-300 g" />
-                        </div>
-
-                        <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-white/70 px-2 py-1.5 text-[11px] dark:bg-slate-800/60">
-                          <span className="truncate text-gray-500 dark:text-slate-400">
-                            Shown as <span className="font-semibold text-gray-800 dark:text-slate-200">{label}</span>
-                          </span>
-                          <span className="flex shrink-0 items-baseline gap-1.5">
-                            {discount > 0 && Number.isFinite(price) && (
-                              <span className="text-gray-400 line-through dark:text-slate-500">₹{price}</span>
-                            )}
-                            <span className="font-bold text-gray-900 dark:text-white">₹{after}</span>
-                            {discount > 0 && (
-                              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">{discount}% off</span>
-                            )}
-                          </span>
+                        <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2">
+                          <div><label className="block text-[10px] font-medium text-gray-500 dark:text-slate-400 mb-1">Approx. weight (optional)</label><input value={option.approxWeight} onChange={e => update({ approxWeight: e.target.value })} className={inp} placeholder="e.g. 200-300 g" /></div>
+                          <div className="flex items-end justify-between gap-2 rounded-lg bg-white/70 px-2 py-2 text-[11px] dark:bg-slate-800/60"><span className="truncate text-gray-500 dark:text-slate-400">Shown as <span className="font-semibold text-gray-800 dark:text-slate-200">{label}</span></span><span className="flex shrink-0 items-baseline gap-1.5">{discount > 0 && Number.isFinite(price) && <span className="text-gray-400 line-through dark:text-slate-500">₹{price}</span>}<span className="font-bold text-gray-900 dark:text-white">₹{after}</span>{discount > 0 && <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">{discount}% off</span>}</span></div>
                         </div>
                       </div>
                     );
                   })}
-                  <button
-                    type="button"
-                    onClick={() => setForm(f => ({
-                      ...f,
-                      weightOptions: [...f.weightOptions, { qty: '1', unit: f.weightOptions[0]?.unit || 'kg', price: '', discountPercent: '0', approxWeight: '', isDefault: false }],
-                    }))}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-emerald-300 px-3 py-2 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/20"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add another size / option
-                  </button>
+                  <button type="button" onClick={() => setForm(f => ({ ...f, weightOptions: [...f.weightOptions, { qty: '1', unit: f.weightOptions[0]?.unit || 'kg', price: '', discountPercent: '0', approxWeight: '', isDefault: false }] }))} className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-emerald-300 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400"><Plus className="h-3.5 w-3.5" /> Add another size / option</button>
+                </div>
+                <div className="max-w-xs">
+                  <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Availability</label>
+                  <select value={form.availabilityStatus} onChange={e => setForm(f => ({ ...f, availabilityStatus: e.target.value as any }))} className={inp}><option value="available">✅ Available</option><option value="out_of_stock">⚠️ Out of Stock</option><option value="hidden">👁 Hide</option></select>
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Availability</label>
-                <select value={form.availabilityStatus} onChange={e => setForm(f => ({ ...f, availabilityStatus: e.target.value as any }))} className={inp}>
-                  <option value="available">✅ Available</option>
-                  <option value="out_of_stock">⚠️ Out of Stock</option>
-                  <option value="hidden">👁 Hide</option>
-                </select>
-              </div>
+            </div>
 
-              <details className="group rounded-xl border border-gray-200 dark:border-slate-700">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
-                  <span className="text-xs font-semibold text-gray-700 dark:text-slate-300">
-                    Catalog details <span className="font-normal text-gray-400 dark:text-slate-500">(read-only)</span>
-                  </span>
-                  <ChevronDown className="w-4 h-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180" />
-                </summary>
-                <div className="space-y-2 border-t border-gray-100 px-3 py-3 dark:border-slate-700">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Product Code</label>
-                    <input type="text" value={editing?.productCode || ''} readOnly className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60 font-mono`} />
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-medium text-gray-700 dark:text-slate-300">Name *</label>
-                      <span className={`text-[10px] font-semibold ${form.name.length >= 26 ? 'text-red-500 dark:text-red-400' : 'text-gray-400 dark:text-slate-500'}`}>{form.name.length}/26</span>
-                    </div>
-                    <input type="text" value={form.name} readOnly className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`} />
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-medium text-gray-700 dark:text-slate-300">
-                        Hindi Name <span className="text-gray-500 font-normal">(in English)</span>
-                      </label>
-                      <span className={`text-[10px] font-semibold ${form.localName.length >= 30 ? 'text-red-500 dark:text-red-400' : 'text-gray-400 dark:text-slate-500'}`}>{form.localName.length}/30</span>
-                    </div>
-                    <input type="text" value={form.localName} readOnly className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`} />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Search aliases <span className="text-gray-500 font-normal">(hidden from customers)</span></label>
-                    <input type="text" value={form.searchAliases} readOnly className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`} />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Category</label>
-                    <select value={form.categoryId} disabled className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`}>
-                      <option value="">Uncategorised</option>
-                      {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Description</label>
-                    <textarea value={form.description} readOnly className={`${inp} resize-none cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`} rows={2} />
-                  </div>
+            <details className="group rounded-xl border border-gray-200 dark:border-slate-700">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 [&::-webkit-details-marker]:hidden"><span className="text-xs font-semibold text-gray-700 dark:text-slate-300">Catalog details <span className="font-normal text-gray-400 dark:text-slate-500">(read-only)</span></span><ChevronDown className="w-4 h-4 shrink-0 text-gray-400 transition-transform group-open:rotate-180" /></summary>
+              <div className="space-y-2 border-t border-gray-100 px-3 py-3 dark:border-slate-700">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div><label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Product Code</label><input type="text" value={editing.productCode || ''} readOnly className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60 font-mono`} /></div>
+                  <div><label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Name</label><input type="text" value={form.name} readOnly className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`} /></div>
+                  <div><label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Hindi Name</label><input type="text" value={form.localName} readOnly className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`} /></div>
+                  <div><label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Category</label><select value={form.categoryId} disabled className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`}><option value="">Uncategorised</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
                 </div>
-              </details>
-            </div>
-            <div className="shrink-0 px-5 py-4 border-t border-gray-100 dark:border-slate-700 flex gap-3 bg-white dark:bg-slate-800">
-              <button onClick={() => setShowModal(false)} className="flex-1 py-2.5 text-sm font-semibold text-gray-600 dark:text-slate-300 bg-gray-50 dark:bg-slate-700 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-600 transition-colors">Cancel</button>
-              <button onClick={handleSave} disabled={saving || !form.weightOptions.some(option => isOptionPriceValid(option) && isOptionQtyValid(option) && option.unit.trim())}
-                className="flex-1 py-2.5 text-sm font-semibold text-white bg-emerald-500 rounded-xl hover:bg-emerald-600 disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
-                {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : 'Save Product'}
-              </button>
-            </div>
+                <div><label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Search aliases</label><input type="text" value={form.searchAliases} readOnly className={`${inp} cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`} /></div>
+                <div><label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Description</label><textarea value={form.description} readOnly className={`${inp} resize-none cursor-not-allowed bg-gray-100 dark:bg-slate-700/60`} rows={2} /></div>
+              </div>
+            </details>
           </div>
         </div>
       )}

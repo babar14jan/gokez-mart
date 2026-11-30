@@ -1,7 +1,7 @@
 import fetch from 'node-fetch';
 import { unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { query } from '../database/db';
+import { query, transaction } from '../database/db';
 import { config } from '../config';
 import { badRequest } from '../utils/apiError';
 import { OUTBOUND_TIMEOUTS, timeoutSignal } from '../utils/timeouts';
@@ -38,12 +38,28 @@ export class ProductImageAssetService {
     );
   }
 
+  static async purgeAssets(ids: string[]): Promise<void> {
+    if (!ids.length) return;
+    const result = await query<ProductImageAsset>(
+      `SELECT id, product_id as "productId", uploaded_by as "uploadedBy", small_url as "smallUrl", thumbnail_url as "thumbnailUrl", large_url as "largeUrl",
+              small_key as "smallKey", thumbnail_key as "thumbnailKey", large_key as "largeKey", original_local_path as "originalLocalPath",
+              storage_driver as "storageDriver", storage_id as "storageId", status
+         FROM mart_product_image_assets
+        WHERE id = ANY($1::uuid[])`,
+      [ids]
+    );
+    for (const asset of result.rows) {
+      await this.deleteStoragePair(asset);
+      await query(`DELETE FROM mart_product_image_assets WHERE id = $1`, [asset.id]);
+    }
+  }
+
   static async syncProductAssets(client: any, productId: string, assetIds: unknown, adminId: string): Promise<void> {
     if (!Array.isArray(assetIds) || assetIds.some(id => typeof id !== 'string')) {
       throw badRequest('imageAssetIds must be an array of uploaded image IDs');
     }
     const ids = [...new Set(assetIds)];
-    if (ids.length > 4) throw badRequest('A product can have at most four images');
+    if (ids.length > 12) throw badRequest('A product can have at most 12 images');
 
     const existing = await client.query(
       `SELECT id, product_id as "productId", uploaded_by as "uploadedBy", status
@@ -118,15 +134,19 @@ export class ProductImageAssetService {
   }
 
   static async cleanupDue(): Promise<void> {
-    const due = await query<ProductImageAsset>(
-      `SELECT id, product_id as "productId", uploaded_by as "uploadedBy", small_url as "smallUrl", thumbnail_url as "thumbnailUrl", large_url as "largeUrl",
-              small_key as "smallKey", thumbnail_key as "thumbnailKey", large_key as "largeKey", original_local_path as "originalLocalPath", storage_driver as "storageDriver", storage_id as "storageId", status
-         FROM mart_product_image_assets
-        WHERE (status = 'pending' AND created_at <= NOW() - INTERVAL '${PENDING_UPLOAD_TTL}')
-           OR (status = 'cleanup_queued' AND cleanup_after <= NOW())
-        ORDER BY created_at
-        LIMIT 20`
-    );
+    const due = await transaction(async client => {
+      const result = await client.query(
+        `SELECT id, product_id as "productId", uploaded_by as "uploadedBy", small_url as "smallUrl", thumbnail_url as "thumbnailUrl", large_url as "largeUrl",
+                small_key as "smallKey", thumbnail_key as "thumbnailKey", large_key as "largeKey", original_local_path as "originalLocalPath", storage_driver as "storageDriver", storage_id as "storageId", status
+           FROM mart_product_image_assets
+           WHERE (status = 'pending' AND created_at <= NOW() - INTERVAL '${PENDING_UPLOAD_TTL}')
+              OR (status = 'cleanup_queued' AND cleanup_after <= NOW())
+           ORDER BY created_at
+           LIMIT 20
+           FOR UPDATE SKIP LOCKED`
+      );
+      return result as { rows: ProductImageAsset[] };
+    });
     for (const asset of due.rows) {
       try {
         await this.deleteStoragePair(asset);
@@ -146,11 +166,18 @@ export class ProductImageAssetService {
   private static async deleteStoragePair(asset: ProductImageAsset): Promise<void> {
     if (asset.storageDriver === 'local') {
       const uploadsDir = path.resolve(__dirname, '../../uploads');
-      await Promise.all([asset.thumbnailKey, asset.largeKey].map(async key => {
+      const keys = [...new Set([asset.smallKey, asset.thumbnailKey, asset.largeKey].filter(Boolean))];
+      await Promise.all(keys.map(async key => {
         const target = path.resolve(uploadsDir, key);
         if (!target.startsWith(`${uploadsDir}${path.sep}`)) throw new Error('Invalid local image path');
         try { await unlink(target); } catch (error: any) { if (error?.code !== 'ENOENT') throw error; }
       }));
+      if (asset.originalLocalPath) {
+        const original = path.resolve(asset.originalLocalPath);
+        if (original.startsWith(`${uploadsDir}${path.sep}`)) {
+          try { await unlink(original); } catch (error: any) { if (error?.code !== 'ENOENT') throw error; }
+        }
+      }
       return;
     }
 
@@ -162,7 +189,7 @@ export class ProductImageAssetService {
       }
       if (!Array.isArray(ids)) ids = [String(ids)];
       for (const id of ids) {
-        if (id) await HostingerStorageService.delete(id);
+        if (id) await HostingerStorageService.deleteVerified(id);
       }
       return;
     }
