@@ -237,8 +237,8 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
                 <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold leading-tight text-amber-950 dark:text-amber-50">Trusted Local Shop</p>
-                <p className="mt-0.5 text-[11px] leading-snug text-amber-800/80 dark:text-amber-200/80">Fresh from your neighbourhood</p>
+                <p className="text-sm font-bold leading-tight text-amber-950 dark:text-amber-50">From Trusted Local Shop</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-amber-800/80 dark:text-amber-200/80">Nearby You.</p>
               </div>
             </div>
           </div>
