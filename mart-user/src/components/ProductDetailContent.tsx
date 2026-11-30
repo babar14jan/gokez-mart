@@ -118,10 +118,10 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
 
   const bottomBar = (
     <div className={variant === 'page'
-      ? 'fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/95 backdrop-blur px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800/95'
-      : 'shrink-0 border-t border-gray-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800'}>
-      {addNotice && <p className="mb-2 text-xs font-semibold text-amber-700 dark:text-amber-400" role="status">{addNotice}</p>}
-      <div className="mx-auto flex max-w-3xl items-center gap-3">
+      ? 'fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/95 backdrop-blur px-4 pb-[env(safe-area-inset-bottom,0px)] dark:border-slate-700 dark:bg-slate-800/95'
+      : 'relative shrink-0 border-t border-gray-100 bg-white px-4 pb-[env(safe-area-inset-bottom,0px)] dark:border-slate-700 dark:bg-slate-800'}>
+      {addNotice && <p className="absolute bottom-full left-4 right-4 mb-1 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 shadow-sm dark:bg-amber-950/80 dark:text-amber-300" role="status">{addNotice}</p>}
+      <div className="mx-auto flex h-16 max-w-3xl items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-medium text-gray-900 dark:text-slate-100">{selectedWeightOption.label}</p>
           <p className="text-lg font-extrabold text-gray-900 dark:text-white">₹{discountedPrice}{savings > 0 && <span className="ml-2 text-sm font-semibold text-gray-400 line-through">₹{selectedBasePrice}</span>}</p>
@@ -249,7 +249,7 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
   );
 
   if (variant === 'page') {
-    return <div className="pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">{content}{bottomBar}</div>;
+    return <div className="pb-[calc(4rem+env(safe-area-inset-bottom,0px))]">{content}{bottomBar}</div>;
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
