@@ -152,9 +152,11 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
               <button type="button" onClick={handleShare} aria-label="Share product" className={iconBtn}>
                 <Share className="h-5 w-5" />
               </button>
+              {/* Search hidden for now; re-enable when PDP search UX is finalized.
               <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('open-catalog-search'))} aria-label="Search products" className={iconBtn}>
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
               </button>
+              */}
             </div>
           </div>
           <div className="relative">
