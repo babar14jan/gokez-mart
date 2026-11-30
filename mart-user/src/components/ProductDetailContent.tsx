@@ -75,8 +75,8 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
   const isProduce = /vegetable|fruit|fresh/.test(category);
   const mock = isProduce ? {
     brand: 'Fresh Farm', shelfLife: '2-3 days', countryOfOrigin: 'India',
-    manufacturerName: 'Gokez Mart Local Sourcing', manufacturerAddress: 'Local market sourcing, Bengaluru, Karnataka',
-    soldBy: 'Gokez Mart', ingredients: 'Fresh produce. No added ingredients.',
+    manufacturerName: 'Everyday Store Local Sourcing', manufacturerAddress: 'Shapoorji, New Town - Kolkata',
+    soldBy: 'Everyday Store', ingredients: 'Fresh produce. No added ingredients.',
     nutritionalInformation: 'Naturally rich in vitamins, minerals, and dietary fiber. Values vary by produce.',
     allergenInformation: 'No known allergens. Packed in a facility that may handle other produce.',
     disclaimer: 'Image shown is for representation. Actual product may vary in size, shape, and color.',
