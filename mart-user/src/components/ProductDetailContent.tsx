@@ -26,9 +26,9 @@ function DetailBlock({ title, text }: { title: string; text: string }) {
   );
 }
 
-type Props = { product: Product; variant: 'sheet' | 'page'; onClose?: () => void; scrollRef?: React.Ref<HTMLDivElement>; onTouchStart?: React.TouchEventHandler<HTMLDivElement>; onTouchMove?: React.TouchEventHandler<HTMLDivElement>; onTouchEnd?: React.TouchEventHandler<HTMLDivElement> };
+type Props = { product: Product; variant: 'sheet' | 'page'; onClose?: () => void };
 
-export default function ProductDetailContent({ product, variant, onClose, scrollRef, onTouchStart, onTouchMove, onTouchEnd }: Props) {
+export default function ProductDetailContent({ product, variant, onClose }: Props) {
   const { items, addItem, updateQty } = useCartStore();
   const [showFullDetails, setShowFullDetails] = useState(false);
   const [shareMsg, setShareMsg] = useState('');
@@ -251,7 +251,7 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={scrollRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} className="min-h-0 flex-1 overflow-y-auto">{content}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto">{content}</div>
       {bottomBar}
     </div>
   );
