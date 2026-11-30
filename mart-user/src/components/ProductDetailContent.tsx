@@ -222,7 +222,7 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
             </div>
           )}
 
-          <div className="mt-12 grid grid-cols-2 gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="flex items-center gap-3 rounded-2xl bg-emerald-100 px-3.5 py-4 dark:bg-emerald-950/40">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
                 <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
