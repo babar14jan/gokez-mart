@@ -8,6 +8,7 @@ dist/
 .expo/
 
 # Research/scraping files
+*_40_Targeted_Mac_Scraper/
 muktifresh_images/
 muktifresh_organic_vegetables.xlsx
 scrape_muktifresh.py
@@ -17,3 +18,6 @@ mart-backend/storage/
 
 # Local deployment helper
 docs/hostinger_deploy_command
+
+# Local catalog scraper/assets (do not push)
+Catalog_Targeted_Scraper/
