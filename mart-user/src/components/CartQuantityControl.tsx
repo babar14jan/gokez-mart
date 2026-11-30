@@ -49,14 +49,14 @@ export default function CartQuantityControl({ quantity, onAdd, onDecrease, varia
 
   if (quantity === 0) {
     return (
-      <button type="button" onClick={handle(onAdd)} disabled={disabled} className="flex h-10 w-24 items-center justify-center gap-1.5 rounded-xl border-2 border-gokez-600 bg-white px-3 text-sm font-extrabold tracking-wide text-gokez-700 transition-colors hover:bg-gokez-50 disabled:opacity-40" aria-label="Add to cart">
+      <button type="button" onClick={handle(onAdd)} disabled={disabled} className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border-2 border-gokez-600 bg-white px-3 text-sm font-extrabold tracking-wide text-gokez-700 transition-colors hover:bg-gokez-50 disabled:opacity-40" aria-label="Add to cart">
         ADD
       </button>
     );
   }
 
   return (
-    <div className={`flex h-10 w-24 items-center justify-between rounded-xl border border-gokez-700 bg-gradient-to-r from-gokez-700 to-gokez-800 p-0.5 ${disabled ? 'opacity-40' : ''}`}>
+    <div className={`flex h-10 w-full items-center justify-between rounded-xl border border-gokez-700 bg-gradient-to-r from-gokez-700 to-gokez-800 p-0.5 ${disabled ? 'opacity-40' : ''}`}>
       <button type="button" onClick={handle(onDecrease)} disabled={disabled} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-colors hover:bg-gokez-800 active:bg-gokez-900" aria-label="Remove one from cart">
         <Minus className="h-4 w-4" strokeWidth={2.5} />
       </button>
