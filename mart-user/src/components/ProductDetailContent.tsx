@@ -26,9 +26,9 @@ function DetailBlock({ title, text }: { title: string; text: string }) {
   );
 }
 
-type Props = { product: Product; variant: 'sheet' | 'page'; onClose?: () => void; scrollRef?: React.Ref<HTMLDivElement>; onTouchStart?: React.TouchEventHandler<HTMLDivElement>; onTouchMove?: React.TouchEventHandler<HTMLDivElement>; onTouchEnd?: React.TouchEventHandler<HTMLDivElement> };
+type Props = { product: Product; variant: 'sheet' | 'page'; onClose?: () => void };
 
-export default function ProductDetailContent({ product, variant, onClose, scrollRef, onTouchStart, onTouchMove, onTouchEnd }: Props) {
+export default function ProductDetailContent({ product, variant, onClose }: Props) {
   const { items, addItem, updateQty } = useCartStore();
   const [showFullDetails, setShowFullDetails] = useState(false);
   const [shareMsg, setShareMsg] = useState('');
@@ -118,8 +118,8 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
 
   const bottomBar = (
     <div className={variant === 'page'
-      ? 'fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/95 backdrop-blur px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800/95'
-      : 'shrink-0 border-t border-gray-100 bg-white px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800'}>
+      ? 'fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/95 backdrop-blur px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800/95'
+      : 'shrink-0 border-t border-gray-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] dark:border-slate-700 dark:bg-slate-800'}>
       {addNotice && <p className="mb-2 text-xs font-semibold text-amber-700 dark:text-amber-400" role="status">{addNotice}</p>}
       <div className="mx-auto flex max-w-3xl items-center gap-3">
         <div className="min-w-0 flex-1">
@@ -139,7 +139,7 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
   const content = (
     <>
         <div className="bg-white dark:bg-slate-800">
-          <div className="flex items-center justify-between px-3 pb-2 pt-3">
+          <div className="flex items-center justify-between px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))]">
             {onClose ? (
               <button type="button" onClick={onClose} aria-label="Close" className={iconBtn}>
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
@@ -152,9 +152,11 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
               <button type="button" onClick={handleShare} aria-label="Share product" className={iconBtn}>
                 <Share className="h-5 w-5" />
               </button>
+              {/* Search hidden for now; re-enable when PDP search UX is finalized.
               <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('open-catalog-search'))} aria-label="Search products" className={iconBtn}>
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
               </button>
+              */}
             </div>
           </div>
           <div className="relative">
@@ -222,23 +224,23 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
             </div>
           )}
 
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="flex items-center gap-3 rounded-2xl bg-emerald-100 px-3.5 py-4 dark:bg-emerald-950/40">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
-                <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 rounded-xl bg-emerald-100 px-2.5 py-2.5 dark:bg-emerald-950/40 sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-4">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 sm:h-11 sm:w-11">
+                <svg className="h-4 w-4 sm:h-7 sm:w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold leading-tight text-emerald-950 dark:text-emerald-50">Easy Return or Replacement</p>
-                <p className="mt-0.5 text-[11px] leading-snug text-emerald-800/80 dark:text-emerald-200/80">Quick & hassle-free</p>
+                <p className="line-clamp-2 text-[11px] font-bold leading-tight text-emerald-950 dark:text-emerald-50 sm:text-sm">Easy Return or Replacement</p>
+                <p className="mt-0.5 line-clamp-1 text-[10px] leading-snug text-emerald-800/80 dark:text-emerald-200/80 sm:text-[11px]">Quick &amp; hassle-free</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl bg-amber-100 px-3.5 py-4 dark:bg-amber-950/40">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">
-                <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
+            <div className="flex items-center gap-2 rounded-xl bg-amber-100 px-2.5 py-2.5 dark:bg-amber-950/40 sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-4">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300 sm:h-11 sm:w-11">
+                <svg className="h-4 w-4 sm:h-7 sm:w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold leading-tight text-amber-950 dark:text-amber-50">From Trusted Local Shop</p>
-                <p className="mt-0.5 text-[11px] leading-snug text-amber-800/80 dark:text-amber-200/80">Nearby You.</p>
+                <p className="line-clamp-2 text-[11px] font-bold leading-tight text-amber-950 dark:text-amber-50 sm:text-sm">From Trusted Local Shop</p>
+                <p className="mt-0.5 line-clamp-1 text-[10px] leading-snug text-amber-800/80 dark:text-amber-200/80 sm:text-[11px]">Nearby You.</p>
               </div>
             </div>
           </div>
@@ -251,7 +253,7 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={scrollRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} className="min-h-0 flex-1 overflow-y-auto">{content}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto">{content}</div>
       {bottomBar}
     </div>
   );
