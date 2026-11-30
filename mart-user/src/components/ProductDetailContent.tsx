@@ -138,15 +138,8 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
   const iconBtn = 'flex h-10 w-10 items-center justify-center rounded-full bg-gray-100/95 text-gray-800 shadow-sm backdrop-blur hover:bg-gray-200 dark:bg-slate-700/95 dark:text-slate-100 dark:hover:bg-slate-600';
   const content = (
     <>
-        <div className="relative bg-white dark:bg-slate-800">
-          <div ref={galleryRef} onScroll={onGalleryScroll} className="flex snap-x snap-mandatory overflow-x-auto scrollbar-hide">
-            {(photos.length ? photos : [{ thumbnailUrl: product.photoUrl || '', largeUrl: product.photoUrl || '' }]).map((photo, idx) => (
-              <div key={`${photo.largeUrl}-${idx}`} className="relative w-full shrink-0 snap-center bg-white dark:bg-slate-800">
-                <SmartImage src={photo.largeUrl || photo.thumbnailUrl || undefined} alt={product.name} className="h-[min(42dvh,360px)] w-full bg-white dark:bg-slate-800" imgClassName={`object-contain ${isOutOfStock ? 'opacity-50' : ''}`} loading={idx === 0 ? 'eager' : 'lazy'} fetchPriority={idx === 0 ? 'high' : 'auto'} fallback={<div className="flex h-full w-full items-center justify-center text-7xl">🥦</div>} />
-              </div>
-            ))}
-          </div>
-          <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-3 pt-3">
+        <div className="bg-white dark:bg-slate-800">
+          <div className="flex items-center justify-between px-3 pb-2 pt-3">
             {onClose ? (
               <button type="button" onClick={onClose} aria-label="Close" className={iconBtn}>
                 <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
@@ -164,8 +157,17 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
               </button>
             </div>
           </div>
-          {shareMsg && <span className="absolute right-3 top-14 z-20 rounded-md bg-black/75 px-2 py-1 text-[11px] text-white">{shareMsg}</span>}
-          {photos.length > 1 && <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">{photos.map((_, i) => <span key={i} className={`h-1.5 rounded-full ${i === activePhoto ? 'w-4 bg-gokez-700' : 'w-1.5 bg-gray-300 dark:bg-slate-500'}`} />)}</div>}
+          <div className="relative">
+            <div ref={galleryRef} onScroll={onGalleryScroll} className="flex snap-x snap-mandatory overflow-x-auto scrollbar-hide">
+              {(photos.length ? photos : [{ thumbnailUrl: product.photoUrl || '', largeUrl: product.photoUrl || '' }]).map((photo, idx) => (
+                <div key={`${photo.largeUrl}-${idx}`} className="relative w-full shrink-0 snap-center bg-white dark:bg-slate-800">
+                  <SmartImage src={photo.largeUrl || photo.thumbnailUrl || undefined} alt={product.name} className="h-[min(42dvh,360px)] w-full bg-white dark:bg-slate-800" imgClassName={`object-contain ${isOutOfStock ? 'opacity-50' : ''}`} loading={idx === 0 ? 'eager' : 'lazy'} fetchPriority={idx === 0 ? 'high' : 'auto'} fallback={<div className="flex h-full w-full items-center justify-center text-7xl">🥦</div>} />
+                </div>
+              ))}
+            </div>
+            {shareMsg && <span className="absolute right-3 top-3 z-20 rounded-md bg-black/75 px-2 py-1 text-[11px] text-white">{shareMsg}</span>}
+            {photos.length > 1 && <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">{photos.map((_, i) => <span key={i} className={`h-1.5 rounded-full ${i === activePhoto ? 'w-4 bg-gokez-700' : 'w-1.5 bg-gray-300 dark:bg-slate-500'}`} />)}</div>}
+          </div>
         </div>
 
         <div className="bg-white px-4 pb-3 pt-4 dark:bg-slate-800">
