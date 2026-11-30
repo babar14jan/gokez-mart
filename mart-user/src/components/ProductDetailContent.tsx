@@ -123,7 +123,7 @@ export default function ProductDetailContent({ product, variant, onClose, scroll
       {addNotice && <p className="mb-2 text-xs font-semibold text-amber-700 dark:text-amber-400" role="status">{addNotice}</p>}
       <div className="mx-auto flex max-w-3xl items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs text-gray-500 dark:text-slate-400">{selectedWeightOption.label}</p>
+          <p className="truncate text-xs font-medium text-gray-900 dark:text-slate-100">{selectedWeightOption.label}</p>
           <p className="text-lg font-extrabold text-gray-900 dark:text-white">₹{discountedPrice}{savings > 0 && <span className="ml-2 text-sm font-semibold text-gray-400 line-through">₹{selectedBasePrice}</span>}</p>
         </div>
         <div className="w-40 shrink-0">
