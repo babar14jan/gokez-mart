@@ -224,23 +224,23 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
             </div>
           )}
 
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="flex items-center gap-3 rounded-2xl bg-emerald-100 px-3.5 py-4 dark:bg-emerald-950/40">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
-                <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 rounded-xl bg-emerald-100 px-2.5 py-2.5 dark:bg-emerald-950/40 sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-4">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 sm:h-11 sm:w-11">
+                <svg className="h-4 w-4 sm:h-7 sm:w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold leading-tight text-emerald-950 dark:text-emerald-50">Easy Return or Replacement</p>
-                <p className="mt-0.5 text-[11px] leading-snug text-emerald-800/80 dark:text-emerald-200/80">Quick & hassle-free</p>
+                <p className="line-clamp-2 text-[11px] font-bold leading-tight text-emerald-950 dark:text-emerald-50 sm:text-sm">Easy Return or Replacement</p>
+                <p className="mt-0.5 line-clamp-1 text-[10px] leading-snug text-emerald-800/80 dark:text-emerald-200/80 sm:text-[11px]">Quick &amp; hassle-free</p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl bg-amber-100 px-3.5 py-4 dark:bg-amber-950/40">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/80 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">
-                <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
+            <div className="flex items-center gap-2 rounded-xl bg-amber-100 px-2.5 py-2.5 dark:bg-amber-950/40 sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-4">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/80 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300 sm:h-11 sm:w-11">
+                <svg className="h-4 w-4 sm:h-7 sm:w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold leading-tight text-amber-950 dark:text-amber-50">From Trusted Local Shop</p>
-                <p className="mt-0.5 text-[11px] leading-snug text-amber-800/80 dark:text-amber-200/80">Nearby You.</p>
+                <p className="line-clamp-2 text-[11px] font-bold leading-tight text-amber-950 dark:text-amber-50 sm:text-sm">From Trusted Local Shop</p>
+                <p className="mt-0.5 line-clamp-1 text-[10px] leading-snug text-amber-800/80 dark:text-amber-200/80 sm:text-[11px]">Nearby You.</p>
               </div>
             </div>
           </div>
