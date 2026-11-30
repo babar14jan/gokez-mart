@@ -118,7 +118,7 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
 
   const bottomBar = (
     <div className={variant === 'page'
-      ? 'fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/95 backdrop-blur px-4 pb-[env(safe-area-inset-bottom,0px)] dark:border-slate-700 dark:bg-slate-800/95'
+      ? 'pdp-bottom-bar-page fixed inset-x-0 bottom-0 z-30 border-t border-gray-100 bg-white/95 backdrop-blur px-4 pb-[env(safe-area-inset-bottom,0px)] dark:border-slate-700 dark:bg-slate-800/95'
       : 'relative shrink-0 border-t border-gray-100 bg-white px-4 pb-[env(safe-area-inset-bottom,0px)] dark:border-slate-700 dark:bg-slate-800'}>
       {addNotice && <p className="absolute bottom-full left-4 right-4 mb-1 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 shadow-sm dark:bg-amber-950/80 dark:text-amber-300" role="status">{addNotice}</p>}
       <div className="mx-auto flex h-16 max-w-3xl items-center gap-3">
@@ -249,7 +249,7 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
   );
 
   if (variant === 'page') {
-    return <div className="pb-[calc(4rem+env(safe-area-inset-bottom,0px))]">{content}{bottomBar}</div>;
+    return <div className="pb-[4.75rem]">{content}{bottomBar}</div>;
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
