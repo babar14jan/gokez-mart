@@ -664,6 +664,8 @@ export default function CatalogPage() {
       photos.push(upload.url);
       photoVariants.push(upload.photoVariants);
       if (upload.photoVariants?.assetId) imageAssetIds.push(upload.photoVariants.assetId);
+      // Throttle uploads to avoid storage rate limits (Hostinger 429).
+      await new Promise(resolve => setTimeout(resolve, 150));
     }
     return { photoUrl: photos[0], photos, photoVariants, imageAssetIds };
   };
