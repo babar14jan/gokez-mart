@@ -1153,7 +1153,7 @@ export const adminGetCatalog = asyncHandler(async (req: AdminRequest, res: Respo
   const result = await query(
     `SELECT p.id, p.product_code as "productCode", p.name, p.local_name as "localName", p.search_aliases as "searchAliases", p.description,
             p.photo_url as "photoUrl", p.photos as "photos", p.photo_variants as "photoVariants", p.category_id as "categoryId",
-            p.food_type as "foodType", c.name as "categoryName", c.icon as "categoryIcon"
+            p.subcategory_id as "subcategoryId", p.food_type as "foodType", c.name as "categoryName", c.icon as "categoryIcon"
      FROM mart_products p
      LEFT JOIN mart_categories c ON c.id = p.category_id
      LEFT JOIN mart_catalog_product_details d ON d.product_id = p.id
@@ -1598,10 +1598,9 @@ export const adminImportCatalog = asyncHandler(async (req: AdminRequest, res: Re
         if (codeMatch.rows[0]) existingId = codeMatch.rows[0].id;
         else if (mode === 'update') throw httpError(400, `Product ID ${normalizedCode} does not exist`);
       }
-      const details = normalizeCatalogDetails({ ...values, productName: fullName, rawData: values });
+      const details = normalizeCatalogDetails({ ...values, productName: fullName });
       const sourceKey = catalogSourceKey({
         articleId: details?.articleId,
-        productUrl: details?.productUrl,
         productName: fullName,
       });
       if (sourceKey && seenSourceKeys.has(sourceKey)) {
@@ -1634,17 +1633,9 @@ export const adminImportCatalog = asyncHandler(async (req: AdminRequest, res: Re
         const subcategory = subcategories.find(entry => entry.id === subcategoryId);
         if (subcategory?.categoryId && categoryId !== subcategory.categoryId) subcategoryId = null;
       }
-      // Source-identifying fields are intentionally not persisted in catalog master data.
-      const sanitizedDetails = details ? { ...details } : null;
-      if (sanitizedDetails) {
-        delete sanitizedDetails.sourceName;
-        delete sanitizedDetails.productUrl;
-        delete sanitizedDetails.mainImageUrl;
-        delete sanitizedDetails.galleryImageUrls;
-      }
-      const detailsWithKey: CatalogDetails | null = sanitizedDetails || sourceKey || categoryId || subcategoryId
+      const detailsWithKey: CatalogDetails | null = details || sourceKey || categoryId || subcategoryId
         ? {
-          ...(sanitizedDetails || {}),
+          ...(details || {}),
           ...(sourceKey ? { sourceKey } : {}),
           ...(categoryId ? { categoryId } : {}),
           ...(subcategoryId ? { subcategoryId } : {}),
@@ -2207,7 +2198,7 @@ export const adminUpdateCatalogReview = asyncHandler(async (req: AdminRequest, r
 
 // Update catalog product — super_admin only
 export const adminUpdateCatalogProduct = asyncHandler(async (req: AdminRequest, res: Response) => {
-  const { name, localName, searchAliases, description, photoUrl, photos, photoVariants, imageAssetIds, categoryId, catalogDetails, foodType } = req.body;
+  const { name, localName, searchAliases, description, photoUrl, photos, photoVariants, imageAssetIds, categoryId, subcategoryId, catalogDetails, foodType } = req.body;
   const resolvedFoodType = foodType ?? catalogDetails?.foodType ?? undefined;
   const details = normalizeCatalogDetails(catalogDetails ? { ...catalogDetails, foodType: resolvedFoodType } : (resolvedFoodType !== undefined ? { foodType: resolvedFoodType } : null));
   const fields: string[] = [];
@@ -2224,6 +2215,7 @@ export const adminUpdateCatalogProduct = asyncHandler(async (req: AdminRequest, 
     fields.push(`photo_variants = $${i++}::jsonb`); params.push(JSON.stringify(normalized.photoVariants));
   }
   if (categoryId !== undefined)  { fields.push(`category_id = $${i++}`); params.push(categoryId || null); }
+  if (subcategoryId !== undefined) { fields.push(`subcategory_id = $${i++}`); params.push(subcategoryId || null); }
   if (foodType !== undefined)    { fields.push(`food_type = $${i++}`); params.push(foodType || 'veg'); }
   if (!fields.length && !details) { res.status(400).json({ success: false, error: 'Nothing to update' }); return; }
   fields.push(`updated_at = NOW()`);
@@ -2268,7 +2260,8 @@ export const adminDeleteCatalogProduct = asyncHandler(async (req: AdminRequest, 
     return;
   }
   await transaction(async client => {
-    await ProductImageAssetService.queueProductAssets(client, req.params.id);
+    const assetRows = await client.query(`SELECT id FROM mart_product_image_assets WHERE product_id = $1`, [req.params.id]);
+    await ProductImageAssetService.purgeAssets(assetRows.rows.map((row: { id: string }) => row.id));
     await client.query(`DELETE FROM mart_products WHERE id = $1 AND is_catalog = true`, [req.params.id]);
   });
   await ComplianceService.logAudit({

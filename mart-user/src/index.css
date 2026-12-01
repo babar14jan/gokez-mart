@@ -94,7 +94,7 @@ html, body { overscroll-behavior-y: none; }
 }
 
 .pdp-bottom-bar-page {
-  margin-bottom: calc(-1 * max(0px, env(safe-area-inset-bottom, 0px) - 0.75rem));
+  margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
 }
 
 /* The centre Fresh icon stays fully contained inside the fixed-height
