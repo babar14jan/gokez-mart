@@ -11,7 +11,7 @@ export default function ProductDetailPage({ productId, onBack }: { productId: st
   useEffect(() => {
     let cancelled = false;
     setLoading(true); setError('');
-    storeApi.getProduct(productId)
+    storeApi.getProduct(productId, undefined, { fresh: true })
       .then(res => { if (!cancelled) setProduct(res.data.data || null); })
       .catch(() => { if (!cancelled) setError('Could not load product.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
