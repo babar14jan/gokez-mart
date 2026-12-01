@@ -667,9 +667,9 @@ export const complianceApi = {
 export const catalogApi = {
   getAll: (params?: { categoryId?: string; search?: string }) =>
     api.get('/admin/catalog', { params }),
-  create: (data: { name: string; localName?: string; searchAliases?: string[]; description?: string; photoUrl?: string; photos?: string[]; photoVariants?: Array<{ assetId?: string; thumbnailUrl: string; largeUrl: string }>; imageAssetIds?: string[]; categoryId?: string; catalogDetails?: unknown }) =>
+  create: (data: { name: string; localName?: string; searchAliases?: string[]; description?: string; photoUrl?: string; photos?: string[]; photoVariants?: Array<{ assetId?: string; thumbnailUrl: string; largeUrl: string }>; imageAssetIds?: string[]; categoryId?: string; subcategoryId?: string; catalogDetails?: unknown }) =>
     api.post('/admin/catalog', data),
-  update: (id: string, data: { name?: string; localName?: string; searchAliases?: string[]; description?: string; photoUrl?: string; photos?: string[]; photoVariants?: Array<{ assetId?: string; thumbnailUrl: string; largeUrl: string }>; imageAssetIds?: string[]; categoryId?: string; catalogDetails?: unknown }) =>
+  update: (id: string, data: { name?: string; localName?: string; searchAliases?: string[]; description?: string; photoUrl?: string; photos?: string[]; photoVariants?: Array<{ assetId?: string; thumbnailUrl: string; largeUrl: string }>; imageAssetIds?: string[]; categoryId?: string; subcategoryId?: string; catalogDetails?: unknown }) =>
     api.put(`/admin/catalog/${id}`, data),
   importMaster: (form: FormData) =>
     api.post('/admin/catalog/import', form, { headers: { 'Content-Type': 'multipart/form-data' } }),
@@ -683,8 +683,8 @@ export const catalogApi = {
     api.get('/admin/catalog/duplicates', { params }),
   updateReview: (data: { productId?: string; approvalStatus?: string; duplicateReviewStatus?: string; mappingId?: string; mappingReviewStatus?: string; notes?: string }) =>
     api.post('/admin/catalog/review', data),
-  getSubcategories: (params?: { categoryId?: string; activeOnly?: boolean }) =>
-    api.get('/admin/subcategories', { params }),
+  getSubcategories: (params?: { categoryId?: string; activeOnly?: boolean }, opts?: FetchOpts) =>
+    api.get('/admin/subcategories', { params, fresh: opts?.fresh }),
   createSubcategory: (data: any) => api.post('/admin/subcategories', data),
   updateSubcategory: (id: string, data: any) => api.put(`/admin/subcategories/${id}`, data),
   deleteSubcategory: (id: string) => api.delete(`/admin/subcategories/${id}`),

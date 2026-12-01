@@ -9,7 +9,7 @@ process.env.DATABASE_URL = process.env.DATABASE_URL
 process.env.MART_JWT_SECRET = 'catalog-import-test-secret';
 process.env.IMAGE_STORAGE_DRIVER = 'hostinger';
 
-import { normalizeCatalogDetails } from '../src/services/catalogDetails.service';
+import { normalizeCatalogDetails, upsertCatalogDetails } from '../src/services/catalogDetails.service';
 import {
   catalogImageSource,
   catalogSourceKey,
@@ -35,9 +35,29 @@ describe('Master catalogue import', () => {
     assert.equal(rows[0].values.productName, 'Amul Taaza Milk 500 ml');
     assert.equal(rows[0].values.category, 'Dairy');
     assert.equal(rows[0].values.subCategory, 'Toned Milk');
-    assert.equal(rows[0].values.discountText, '5% OFF');
     assert.equal(rows[0].values.articleId, '491022104');
     assert.ok(rows[0].values.allImagePaths.includes('milk_02.jpg'));
+  });
+
+  test('parses normalized snake_case headers from the master workbook', () => {
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['target_item', 'product_name', 'category', 'sub_category', 'mrp', 'showcase_description', 'full_description', 'veg_nonveg', 'all_image_paths'],
+      ['Milk 500 ml', 'Amul Taaza Milk 500 ml', 'Dairy', 'Toned Milk', '40', 'Fresh milk', 'Full milk description', 'Veg', 'Products/GM_001/milk_01.jpg'],
+    ]);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, sheet, 'Master Catalogue');
+    const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+
+    const rows = parseCatalogWorkbook(buffer);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].values.productName, 'Amul Taaza Milk 500 ml');
+    assert.equal(rows[0].values.category, 'Dairy');
+    assert.equal(rows[0].values.subCategory, 'Toned Milk');
+    assert.equal(rows[0].values.mrp, '40');
+    assert.equal(rows[0].values.showcaseDescription, 'Fresh milk');
+    assert.equal(rows[0].values.fullDescription, 'Full milk description');
+    assert.equal(rows[0].values.vegNonVeg, 'Veg');
+    assert.ok(rows[0].values.allImagePaths.includes('milk_01.jpg'));
   });
 
   test('parses workbooks that omit category and sub category columns', () => {
@@ -57,32 +77,48 @@ describe('Master catalogue import', () => {
     assert.equal(rows[0].values.subCategory, undefined);
   });
 
-  test('normalises source numbers and keeps the raw discount text', () => {
+  test('normalises source numbers and ignores removed scraper fields', () => {
     const details = normalizeCatalogDetails({
       category: 'Dairy', subCategory: 'Toned Milk',
-      mrp: '40', sellingPrice: '38', discount: '5% OFF',
+      mrp: '40', sellingPrice: '38', referenceSellingPrice: '39',
       rating: '3.7', ratingCount: '27,535', imageCount: '7', shelfLife: 'None',
-      rawData: { anything: true },
+      productUrl: 'https://example.com/product', rawData: { anything: true },
     });
     assert.ok(details);
     assert.equal(details.category, 'Dairy');
     assert.equal(details.subCategory, 'Toned Milk');
     assert.equal(details.mrp, 40);
-    assert.equal(details.sellingPrice, 38);
-    assert.equal(details.discountText, '5% OFF');
-    assert.equal(details.discountPercent, 5);
-    assert.equal(details.rating, 3.7);
-    assert.equal(details.ratingCount, 27535);
-    assert.equal(details.imageCount, 7);
+    assert.equal((details as unknown as Record<string, unknown>).sellingPrice, undefined);
+    assert.equal((details as unknown as Record<string, unknown>).referenceSellingPrice, undefined);
+    assert.equal((details as unknown as Record<string, unknown>).rating, undefined);
+    assert.equal((details as unknown as Record<string, unknown>).ratingCount, undefined);
+    assert.equal((details as unknown as Record<string, unknown>).imageCount, undefined);
+    assert.equal((details as unknown as Record<string, unknown>).productUrl, undefined);
+    assert.equal((details as unknown as Record<string, unknown>).rawData, undefined);
     assert.equal(details.shelfLife, null);
-    assert.deepEqual(details.rawData, { anything: true });
   });
 
-  test('keeps the store-facing name within the storefront limit', () => {
+  test('upsert catalog details binds the product id and every detail value', async () => {
+    let sql = '';
+    let params: unknown[] = [];
+    const client = {
+      query: async (statement: string, values: unknown[]) => {
+        sql = statement;
+        params = values;
+      },
+    };
+    const productId = '0f0e0d0c-0b0a-4908-8706-050403020100';
+
+    await upsertCatalogDetails(client, productId, { brand: 'Amul', mrp: 40, foodType: 'veg' });
+
+    assert.match(sql, /VALUES \(\$1, \$2, \$3, \$4\)/);
+    assert.deepEqual(params, [productId, 40, 'Amul', 'veg']);
+  });
+
+  test('keeps the full store-facing name', () => {
     const title = 'A very long master catalogue product title that must not overflow the product card layout';
     const name = deriveCatalogDisplayName(title, 'Milk 500 ml');
-    assert.ok(name.length <= 40);
-    assert.equal(name, 'A very long master catalogue product');
+    assert.equal(name, title);
   });
 
   test('keeps development image storage local when a remote driver is configured', async () => {
@@ -184,7 +220,6 @@ describe('Master catalogue import', () => {
 
   test('builds stable source keys for import idempotency', () => {
     assert.equal(catalogSourceKey({ articleId: ' 491022104 ', productName: 'Amul Milk' }), '491022104');
-    assert.equal(catalogSourceKey({ productUrl: ' HTTPS://Example.com/Product ', productName: 'Amul Milk' }), 'https://example.com/product');
     assert.equal(catalogSourceKey({ productName: '  Amul   Taaza   Milk  ' }), 'amul taaza milk');
     assert.equal(catalogSourceKey({}), null);
   });

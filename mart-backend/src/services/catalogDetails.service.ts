@@ -9,7 +9,6 @@ import { query } from '../database/db';
 
 export interface CatalogDetails {
   sourceKey?: string | null;
-  sourceName?: string | null;
   targetItem?: string | null;
   tier?: string | null;
   selectedBrand?: string | null;
@@ -20,12 +19,6 @@ export interface CatalogDetails {
   subcategoryId?: string | null;
   variant?: string | null;
   mrp?: number | null;
-  sellingPrice?: number | null;
-  referenceSellingPrice?: number | null;
-  discountText?: string | null;
-  discountPercent?: number | null;
-  rating?: number | null;
-  ratingCount?: number | null;
   showcaseDescription?: string | null;
   fullDescription?: string | null;
   disclaimer?: string | null;
@@ -48,22 +41,10 @@ export interface CatalogDetails {
   ingredients?: string | null;
   nutritionalInformation?: string | null;
   allergenInformation?: string | null;
-  mainImageUrl?: string | null;
-  galleryImageUrls?: string | null;
   approvalStatus?: string | null;
   duplicateReviewStatus?: string | null;
   duplicateDetails?: Record<string, unknown> | null;
-  productUrl?: string | null;
-  imageCount?: number | null;
-  mainImageFilename?: string | null;
-  imageFilenames?: string | null;
-  imageFolder?: string | null;
-  mainImagePath?: string | null;
-  allImagePaths?: string | null;
-  imageDownloadStatus?: string | null;
-  scrapeStatus?: string | null;
   notes?: string | null;
-  rawData?: Record<string, unknown> | null;
 }
 
 type FieldKind = 'text' | 'number' | 'json';
@@ -71,7 +52,6 @@ type Field = { key: keyof CatalogDetails; column: string; kind: FieldKind };
 
 const FIELDS: Field[] = [
   { key: 'sourceKey', column: 'source_key', kind: 'text' },
-  { key: 'sourceName', column: 'source_name', kind: 'text' },
   { key: 'targetItem', column: 'target_item', kind: 'text' },
   { key: 'tier', column: 'tier', kind: 'text' },
   { key: 'selectedBrand', column: 'selected_brand', kind: 'text' },
@@ -82,11 +62,6 @@ const FIELDS: Field[] = [
   { key: 'subcategoryId', column: 'subcategory_id', kind: 'text' },
   { key: 'variant', column: 'variant', kind: 'text' },
   { key: 'mrp', column: 'mrp', kind: 'number' },
-  { key: 'sellingPrice', column: 'selling_price', kind: 'number' },
-  { key: 'discountText', column: 'discount_text', kind: 'text' },
-  { key: 'discountPercent', column: 'discount_percent', kind: 'number' },
-  { key: 'rating', column: 'rating', kind: 'number' },
-  { key: 'ratingCount', column: 'rating_count', kind: 'number' },
   { key: 'showcaseDescription', column: 'showcase_description', kind: 'text' },
   { key: 'fullDescription', column: 'full_description', kind: 'text' },
   { key: 'disclaimer', column: 'disclaimer', kind: 'text' },
@@ -109,20 +84,9 @@ const FIELDS: Field[] = [
   { key: 'ingredients', column: 'ingredients', kind: 'text' },
   { key: 'nutritionalInformation', column: 'nutritional_information', kind: 'text' },
   { key: 'allergenInformation', column: 'allergen_information', kind: 'text' },
-  { key: 'mainImageUrl', column: 'main_image_url', kind: 'text' },
-  { key: 'galleryImageUrls', column: 'gallery_image_urls', kind: 'text' },
   { key: 'approvalStatus', column: 'approval_status', kind: 'text' },
   { key: 'duplicateReviewStatus', column: 'duplicate_review_status', kind: 'text' },
   { key: 'duplicateDetails', column: 'duplicate_details', kind: 'json' },
-  { key: 'productUrl', column: 'product_url', kind: 'text' },
-  { key: 'imageCount', column: 'image_count', kind: 'number' },
-  { key: 'mainImageFilename', column: 'main_image_filename', kind: 'text' },
-  { key: 'imageFilenames', column: 'image_filenames', kind: 'text' },
-  { key: 'imageFolder', column: 'image_folder', kind: 'text' },
-  { key: 'mainImagePath', column: 'main_image_path', kind: 'text' },
-  { key: 'allImagePaths', column: 'all_image_paths', kind: 'text' },
-  { key: 'imageDownloadStatus', column: 'image_download_status', kind: 'text' },
-  { key: 'scrapeStatus', column: 'scrape_status', kind: 'text' },
   { key: 'notes', column: 'notes', kind: 'text' },
 ];
 
@@ -194,23 +158,6 @@ export function normalizeCatalogDetails(value: unknown): CatalogDetails | null {
     if (normalized !== null) filled = true;
   }
   if (!details.foodType) { details.foodType = 'veg'; filled = true; }
-  if (details.sellingPrice == null && source.referenceSellingPrice !== undefined) {
-    details.sellingPrice = asNumber(source.referenceSellingPrice);
-    if (details.sellingPrice !== null) filled = true;
-  }
-  // Accept the shorter "discount" alias used by some hand-written sheets.
-  if (details.discountText === undefined && source.discount !== undefined) {
-    details.discountText = asText(source.discount);
-    if (details.discountText) filled = true;
-  }
-  if (details.discountPercent === undefined && details.discountText) {
-    const parsed = asNumber(details.discountText);
-    if (parsed !== null) details.discountPercent = parsed;
-  }
-  if (source.rawData && typeof source.rawData === 'object' && !Array.isArray(source.rawData)) {
-    details.rawData = source.rawData as Record<string, unknown>;
-    filled = true;
-  }
   return filled ? details : null;
 }
 
@@ -233,17 +180,11 @@ export async function upsertCatalogDetails(
     insertValues.push(`$${values.length}${field.kind === 'json' ? '::jsonb' : ''}`);
     columns.push(`${field.column} = $${values.length}${field.kind === 'json' ? '::jsonb' : ''}`);
   }
-  if (details.rawData !== undefined) {
-    values.push(JSON.stringify(details.rawData || {}));
-    insertColumns.push('raw_data');
-    insertValues.push(`$${values.length}::jsonb`);
-    columns.push(`raw_data = $${values.length}::jsonb`);
-  }
   if (!columns.length) return;
   columns.push('updated_at = NOW()');
   await client.query(
     `INSERT INTO mart_catalog_product_details (product_id, ${insertColumns.join(', ')})
-     VALUES (${insertValues.join(', ')})
+     VALUES ($1, ${insertValues.join(', ')})
      ON CONFLICT (product_id) DO UPDATE SET ${columns.join(', ')}`,
     values
   );
@@ -253,7 +194,7 @@ export async function getCatalogDetailsMap(productIds: string[]): Promise<Map<st
   if (!productIds.length) return new Map();
   const select = FIELDS.map(field => `d.${field.column} as "${field.key}"`).join(', ');
   const result = await query<CatalogDetails & { productId: string }>(
-    `SELECT d.product_id as "productId", ${select}, d.raw_data as "rawData"
+    `SELECT d.product_id as "productId", ${select}
        FROM mart_catalog_product_details d
       WHERE d.product_id = ANY($1::uuid[])`,
     [productIds]
@@ -309,7 +250,6 @@ export async function getPublicCatalogDetailsMap(productIds: string[]): Promise<
 export async function findCatalogProductBySource(source: {
   sourceKey?: string | null;
   articleId?: string | null;
-  productUrl?: string | null;
   name?: string | null;
 }): Promise<string | null> {
   if (source.sourceKey) {
@@ -327,15 +267,6 @@ export async function findCatalogProductBySource(source: {
          JOIN mart_catalog_product_details d ON d.product_id = p.id
         WHERE p.is_catalog = true AND p.is_bundle = false AND d.article_id = $1 LIMIT 1`,
       [source.articleId]
-    );
-    if (result.rows[0]) return result.rows[0].id;
-  }
-  if (source.productUrl) {
-    const result = await query<{ id: string }>(
-      `SELECT p.id FROM mart_products p
-         JOIN mart_catalog_product_details d ON d.product_id = p.id
-        WHERE p.is_catalog = true AND p.is_bundle = false AND d.product_url = $1 LIMIT 1`,
-      [source.productUrl]
     );
     if (result.rows[0]) return result.rows[0].id;
   }

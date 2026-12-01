@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Pencil, Trash2, X, Loader2, Tag, Upload, GripVertical } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Loader2, Tag, Upload, GripVertical, ChevronDown, ChevronRight } from 'lucide-react';
 import { categoriesApi, productsApi, catalogApi } from '../services/api';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { useToast, ToastContainer } from '../hooks/useToast';
@@ -39,6 +39,10 @@ export default function CategoriesPage() {
   const [subForm, setSubForm] = useState({ name: '', categoryId: '', subcategoryCode: '', slug: '', displayOrder: '0', isActive: true });
   const [subSaving, setSubSaving] = useState(false);
   const [confirmDeleteSubId, setConfirmDeleteSubId] = useState<string | null>(null);
+  const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
+  const [arranging, setArranging] = useState(false);
+  const [categoryOrderDraft, setCategoryOrderDraft] = useState<Record<string, string>>({});
+  const [subcategoryOrderDraft, setSubcategoryOrderDraft] = useState<Record<string, string>>({});
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -114,6 +118,32 @@ export default function CategoriesPage() {
     await load();
   };
 
+  const startArrange = () => {
+    setCategoryOrderDraft(Object.fromEntries(categories.map(category => [category.id, String(category.sortOrder)])));
+    setSubcategoryOrderDraft(Object.fromEntries(subcategories.map(subcategory => [subcategory.id, String(subcategory.displayOrder)])));
+    setArranging(true);
+  };
+  const cancelArrange = () => setArranging(false);
+  const saveArrange = async () => {
+    try {
+      await Promise.all([
+        ...categories.map(category => {
+          const value = Number.parseInt(categoryOrderDraft[category.id] ?? '', 10);
+          if (!Number.isFinite(value) || value < 1 || value === category.sortOrder) return null;
+          return categoriesApi.update(category.id, { sortOrder: value });
+        }),
+        ...subcategories.map(subcategory => {
+          const value = Number.parseInt(subcategoryOrderDraft[subcategory.id] ?? '', 10);
+          if (!Number.isFinite(value) || value < 1 || value === subcategory.displayOrder) return null;
+          return catalogApi.updateSubcategory(subcategory.id, { displayOrder: value });
+        }),
+      ].filter(Boolean) as Promise<any>[]);
+      setArranging(false);
+      await load();
+      showToast('Order saved');
+    } catch (e: any) { showToast(e?.response?.data?.error || 'Failed to save order', 'error'); }
+  };
+
   const openSubCreate = (categoryId?: string) => {
     setEditingSub(null);
     setSubForm({ name: '', categoryId: categoryId || categories[0]?.id || '', subcategoryCode: '', slug: '', displayOrder: '0', isActive: true });
@@ -167,6 +197,14 @@ export default function CategoriesPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-bold text-gray-900 dark:text-white">Categories</h1>
         <div className="flex gap-2">
+          {arranging ? (
+            <>
+              <button onClick={saveArrange} className="flex items-center gap-1.5 px-3 py-2 bg-emerald-500 text-white text-sm font-semibold rounded-xl hover:bg-emerald-600 transition-colors">Save Order</button>
+              <button onClick={cancelArrange} className="flex items-center gap-1.5 px-3 py-2 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 text-sm font-semibold rounded-xl hover:bg-gray-200 dark:hover:bg-slate-600 transition-colors">Cancel</button>
+            </>
+          ) : (
+            <button onClick={startArrange} className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700 transition-colors">Arrange Order</button>
+          )}
           <button onClick={() => openSubCreate()} className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-xl hover:bg-indigo-700 transition-colors">
             <Plus className="w-4 h-4" /> Add Subcategory
           </button>
@@ -187,26 +225,38 @@ export default function CategoriesPage() {
               <div key={c.id} className="px-4 py-3 space-y-2">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 flex items-center justify-center flex-shrink-0"><CategoryIcon icon={c.icon} /></div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-gray-900 dark:text-white">{c.name}</p>
+                  <button type="button" onClick={() => setExpandedCategoryId(current => current === c.id ? null : c.id)} className="flex-1 min-w-0 text-left">
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-1.5">{expandedCategoryId === c.id ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}{c.name}</p>
                     <p className="text-xs text-gray-500 dark:text-slate-400">{c.productCount} products · {c.productPrefix}{c.categoryCode ? ` · ${c.categoryCode}` : ''} · /{c.slug} · order {c.displayOrder ?? c.sortOrder}{c.isVisible ? '' : ' · hidden'}</p>
-                  </div>
+                  </button>
                   <div className="flex items-center gap-1.5">
                     <button onClick={() => openSubCreate(c.id)} title="Add subcategory" className="p-1.5 rounded-lg text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"><Plus className="w-4 h-4" /></button>
                     <button onClick={() => navigate(`/products?category=${encodeURIComponent(c.id)}&arrange=1`)} title="Arrange product order" className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"><GripVertical className="w-4 h-4" /></button>
+                    {arranging ? (
+                      <input type="number" min="1" value={categoryOrderDraft[c.id] ?? String(c.sortOrder)} onChange={e => setCategoryOrderDraft(prev => ({ ...prev, [c.id]: e.target.value }))} className="w-14 px-1 py-1 text-xs border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white" title="Category order" />
+                    ) : (
+                      <span className="w-14 text-center text-xs font-semibold text-gray-500 dark:text-slate-400">{c.sortOrder}</span>
+                    )}
                     <button onClick={() => openEdit(c)} className="p-1.5 rounded-lg text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"><Pencil className="w-4 h-4" /></button>
                     <button onClick={() => setConfirmDeleteId(c.id)} className="p-1.5 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-50 transition-colors"><Trash2 className="w-4 h-4" /></button>
                   </div>
                 </div>
+                {expandedCategoryId === c.id && (
                 <div className="pl-13 space-y-1">
                   {subcategories.filter(s => s.categoryId === c.id).map(s => (
                     <div key={s.id} className="flex items-center gap-2 rounded-lg bg-gray-50 dark:bg-slate-700/40 px-3 py-1.5 text-xs">
                       <span className="flex-1 min-w-0 truncate text-gray-700 dark:text-slate-200">{s.name} <span className="font-mono text-[10px] text-indigo-500">{s.subcategoryCode}</span>{s.isActive ? '' : ' · inactive'}</span>
+                      {arranging ? (
+                        <input type="number" min="1" value={subcategoryOrderDraft[s.id] ?? String(s.displayOrder)} onChange={e => setSubcategoryOrderDraft(prev => ({ ...prev, [s.id]: e.target.value }))} className="w-12 px-1 py-0.5 text-[10px] border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white" title="Subcategory order" />
+                      ) : (
+                        <span className="w-12 text-center text-[10px] font-semibold text-gray-500 dark:text-slate-400">{s.displayOrder}</span>
+                      )}
                       <button onClick={() => openSubEdit(s)} className="p-1 rounded text-gray-400 hover:text-indigo-600"><Pencil className="w-3.5 h-3.5" /></button>
                       <button onClick={() => setConfirmDeleteSubId(s.id)} className="p-1 rounded text-gray-400 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
                     </div>
                   ))}
                 </div>
+                )}
               </div>
             ))}
           </div>

@@ -80,16 +80,11 @@ const HEADERS: Record<string, string> = {
   variant: 'variant',
   packsize: 'variant',
   mrp: 'mrp',
-  sellingprice: 'sellingPrice',
-  price: 'sellingPrice',
-  discount: 'discountText',
-  discountrate: 'discountText',
-  rating: 'rating',
-  ratingcount: 'ratingCount',
   productshowcasedescription: 'showcaseDescription',
   description: 'showcaseDescription',
   showcasedescription: 'showcaseDescription',
   fullproductdescription: 'fullDescription',
+  fulldescription: 'fullDescription',
   disclaimer: 'disclaimer',
   brand: 'brand',
   soldby: 'soldBy',
@@ -98,30 +93,25 @@ const HEADERS: Record<string, string> = {
   manufactureraddress: 'manufacturerAddress',
   articleid: 'articleId',
   shelflife: 'shelfLife',
-  vegnonveg: 'foodType',
-  veg: 'foodType',
+  vegnonveg: 'vegNonVeg',
+  veg: 'vegNonVeg',
   foodtype: 'foodType',
   food: 'foodType',
   dimensions: 'dimensions',
   netweight: 'netWeight',
-  producturl: 'productUrl',
-  imagecount: 'imageCount',
   mainimagefilename: 'mainImageFilename',
   imagefilenames: 'imageFilenames',
   imagefolder: 'imageFolder',
   mainimagepath: 'mainImagePath',
   allimagepaths: 'allImagePaths',
-  imagedownloadstatus: 'imageDownloadStatus',
   scrapestatus: 'scrapeStatus',
-  notes: 'notes',
 };
 
 const MASTER_HEADER_ORDER = [
-  'targetItem', 'tier', 'selectedBrand', 'productName', 'category', 'subCategory', 'variant', 'mrp', 'sellingPrice', 'discountText',
-  'rating', 'ratingCount', 'showcaseDescription', 'fullDescription', 'disclaimer', 'brand', 'soldBy',
-  'countryOfOrigin', 'manufacturerName', 'manufacturerAddress', 'articleId', 'shelfLife', 'foodType', 'vegNonVeg',
-  'dimensions', 'netWeight', 'productUrl', 'imageCount', 'mainImageFilename', 'imageFilenames',
-  'imageFolder', 'mainImagePath', 'allImagePaths', 'imageDownloadStatus', 'scrapeStatus', 'notes',
+  'targetItem', 'tier', 'selectedBrand', 'productName', 'category', 'subCategory', 'variant', 'mrp',
+  'showcaseDescription', 'fullDescription', 'disclaimer', 'brand', 'soldBy', 'countryOfOrigin', 'manufacturerName',
+  'manufacturerAddress', 'articleId', 'shelfLife', 'vegNonVeg', 'dimensions', 'netWeight', 'mainImageFilename',
+  'imageFilenames', 'imageFolder', 'mainImagePath', 'allImagePaths', 'scrapeStatus',
 ];
 
 const PRODUCT_MASTER_HEADERS: Array<[string, string]> = [
@@ -140,7 +130,6 @@ const PRODUCT_MASTER_HEADERS: Array<[string, string]> = [
   ['Net Weight / Net Quantity', 'netQuantity'],
   ['Unit', 'unit'],
   ['MRP', 'mrp'],
-  ['Reference Selling Price', 'sellingPrice'],
   ['Short Description', 'showcaseDescription'],
   ['Full Description', 'fullDescription'],
   ['Food Type', 'foodType'],
@@ -434,13 +423,9 @@ export function parseCatalogWorkbookDetailed(buffer: Buffer): ParsedCatalogWorkb
   return { products, categories, subcategories, imageAudits, scrapeAudits, warnings };
 }
 
-/** Storefront names are bounded, so keep the scraped title in the details table. */
-export function deriveCatalogDisplayName(title: string, targetItem: string, maxLength = 40): string {
-  const full = (title || targetItem || '').trim();
-  if (full.length <= maxLength) return full;
-  const cut = full.slice(0, maxLength);
-  const lastSpace = cut.lastIndexOf(' ');
-  return (lastSpace > maxLength / 2 ? cut.slice(0, lastSpace) : cut).trim();
+/** Keep the full scraped product title for the storefront name. */
+export function deriveCatalogDisplayName(title: string, targetItem: string): string {
+  return (title || targetItem || '').trim();
 }
 
 export function normalizeImagePath(value: string): string {
@@ -449,10 +434,9 @@ export function normalizeImagePath(value: string): string {
 
 export function catalogSourceKey(source: {
   articleId?: string | null;
-  productUrl?: string | null;
   productName?: string | null;
 }): string | null {
-  const raw = source.articleId || source.productUrl || source.productName;
+  const raw = source.articleId || source.productName;
   if (!raw) return null;
   return String(raw).trim().replace(/\s+/g, ' ').toLowerCase() || null;
 }
