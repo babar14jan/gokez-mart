@@ -105,7 +105,7 @@ function gridCols(section: HomeSection): string {
 const productGridCols = 'grid-cols-3 sm:grid-cols-5 md:grid-cols-6';
 // Slightly wider than the catalogue grid so the next card remains visible as a
 // natural cue that this row continues horizontally.
-const homeRowCardWidth = 'w-[150px] min-w-[150px] snap-start';
+const homeRowCardWidth = 'w-[calc((100%-1.25rem)/2.85)] min-w-[calc((100%-1.25rem)/2.85)]';
 
 export interface ResolvedSection {
   section: HomeSection;
@@ -119,30 +119,10 @@ interface HomeSectionsProps {
   onSelectCategory: (slug: string) => void;
 }
 
-const SECTION_PRIORITY: Record<string, number> = {
-  banner: 0, referral_banner: 1, category_tiles: 2, top_picks: 3, manual: 3,
-  deals: 4, below_30: 4, fresh_vegetables: 5, new_arrivals: 6, bestsellers: 7,
-};
-
 export default function HomeSections({ entries, categories, onViewAll, onSelectCategory }: HomeSectionsProps) {
-  const seen = new Set<string>();
-  const prepared = [...entries]
-    .sort((a, b) => (SECTION_PRIORITY[getKind(a.section)] ?? 99) - (SECTION_PRIORITY[getKind(b.section)] ?? 99))
-    .slice(0, 6)
-    .map(({ section, items }) => {
-      const deduped = items.filter(item => {
-        const id = String((item as any)?.id ?? '');
-        if (!id || seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      });
-      return { section, items: deduped };
-    })
-    .filter(({ items }) => items.length > 0);
-
   return (
-    <div className="space-y-6">
-      {prepared.map(({ section, items }) => {
+    <div className="space-y-8">
+      {entries.map(({ section, items }) => {
         const kind = getKind(section);
         const layout = sectionLayout(section);
         const isBanner = kind === 'banner' || layout === 'hero';
@@ -232,7 +212,7 @@ export default function HomeSections({ entries, categories, onViewAll, onSelectC
                 })}
               </div>
             ) : layout === 'row' ? (
-              <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1 scrollbar-hide md:mx-0 md:grid md:grid-cols-6 md:gap-2.5 md:overflow-visible md:px-0 md:pb-0">
+              <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-hide md:mx-0 md:grid md:grid-cols-6 md:gap-2.5 md:overflow-visible md:px-0 md:pb-0">
                 {visibleItems.map((p: any) => (
                   <div key={p.id} className={`${homeRowCardWidth} flex-shrink-0 md:w-auto md:min-w-0 md:shrink`}>
                     <ProductCard product={p} />
