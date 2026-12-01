@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Heart, Share } from 'lucide-react';
-import type { Product } from '../services/api';
+import { storeApi, type Product } from '../services/api';
 import { useCartStore } from '../store/cartStore';
 import { trackOnce } from '../utils/track';
 import { recordRecentlyViewed } from '../utils/recentlyViewed';
@@ -70,7 +70,14 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
   const [activePhoto, setActivePhoto] = useState(0);
   useEffect(() => { setActivePhoto(0); setShowFullDetails(false); }, [product.id]);
 
-  const d = product.catalogDetails;
+  const [catalogDetails, setCatalogDetails] = useState<Product['catalogDetails']>(product.catalogDetails);
+  useEffect(() => {
+    if (product.catalogDetails) { setCatalogDetails(product.catalogDetails); return; }
+    let cancelled = false;
+    storeApi.getProduct(product.id).then(res => { if (!cancelled) setCatalogDetails(res.data.data?.catalogDetails || null); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [product.id, product.catalogDetails]);
+  const d = catalogDetails;
   const category = (product.categoryName || '').toLowerCase();
   const isProduce = /vegetable|fruit|fresh/.test(category);
   const mock = isProduce ? {
@@ -176,8 +183,14 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
           <div>
             <h2 className="text-xl font-bold leading-snug text-gray-900 dark:text-white">{displayName(product)}</h2>
             {!isProduce && (product.foodType || 'veg') !== 'na' && (
-              <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${(product.foodType || 'veg') === 'veg' ? 'border-green-200 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300' : product.foodType === 'egg' ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300' : 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300'}`}>
-                <span className="text-[11px] leading-none">{(product.foodType || 'veg') === 'veg' ? '🟢' : product.foodType === 'egg' ? '🟤' : '🔴'}</span>
+              <span className="mt-2 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-gray-800 shadow-sm ring-1 ring-gray-200 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700">
+                <span className={`h-3 w-3 rounded-full ${
+                  (product.foodType || 'veg') === 'veg'
+                    ? 'bg-green-600'
+                    : product.foodType === 'egg'
+                      ? 'bg-amber-500'
+                      : 'bg-red-600'
+                }`} />
                 <span>{(product.foodType || 'veg') === 'veg' ? 'Veg' : product.foodType === 'egg' ? 'Egg' : 'Non-Veg'}</span>
               </span>
             )}
