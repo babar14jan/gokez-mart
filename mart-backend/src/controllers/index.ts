@@ -1532,7 +1532,36 @@ export const adminImportCatalog = asyncHandler(async (req: AdminRequest, res: Re
     const newPhotos: string[] = [];
     const newVariants: ProductImageVariant[] = [];
     const imagePaths = imagePathsFromRow(values).slice(0, 12);
-    const matches = matchUploadedImages(imagePaths, imageFiles, imageBaseFolder);
+    const pathMatches = matchUploadedImages(imagePaths, imageFiles, imageBaseFolder);
+    const hasPathMatches = (pathMatches || []).some(match => match !== null);
+    let matches: Array<number | null> = pathMatches;
+    if (imageFiles.length && !hasPathMatches) {
+      const normalizeFolderKey = (value: unknown) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const productKeys = [values.productName, values.targetItem].map(value => normalizeFolderKey(value)).filter(value => value.length >= 4);
+      const parents = new Map<string, number[]>();
+      for (let index = 0; index < imageFiles.length; index++) {
+        const parts = String(imageFiles[index]?.originalname || '').replace(/\\/g, '/').split('/').filter(Boolean);
+        const parent = parts.length > 1 ? parts[parts.length - 2] : '';
+        const key = normalizeFolderKey(parent);
+        if (!key) continue;
+        if (!parents.has(key)) parents.set(key, []);
+        parents.get(key)!.push(index);
+      }
+      let matchedParent: string | null = null;
+      for (const key of productKeys) {
+        for (const parent of parents.keys()) {
+          if (parent === key || parent.includes(key) || key.includes(parent)) {
+            matchedParent = parent;
+            break;
+          }
+        }
+        if (matchedParent) break;
+      }
+      if (matchedParent) {
+        const matchedIndices = (parents.get(matchedParent) || []).filter(index => imageFiles[index]?.buffer?.length).slice(0, 12);
+        if (matchedIndices.length) matches = matchedIndices;
+      }
+    }
     let hasPrimaryPhoto = false;
     for (const match of matches) {
       if (match === null) continue;
