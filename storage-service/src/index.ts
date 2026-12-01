@@ -8,6 +8,7 @@ import healthRouter from './routes/health';
 import filesRouter from './routes/files';
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors({
@@ -25,6 +26,11 @@ app.use('/', express.static(config.storageRoot, {
   dotfiles: 'ignore',
   maxAge: '30d',
   immutable: true,
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.index.json') || filePath.endsWith('.tmp')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+  },
 }));
 
 app.use('/api/v1', healthRouter);
