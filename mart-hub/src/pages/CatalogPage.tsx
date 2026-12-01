@@ -257,6 +257,46 @@ const matchExcelImages = (paths: string[], index: ReturnType<typeof buildExcelIm
   return matched;
 };
 
+const normalizeFolderKey = (value: unknown) => normalizeMatchText(value);
+
+const buildProductFolderIndex = (files: File[]) => {
+  const byParent = new Map<string, File[]>();
+  for (const file of files) {
+    const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+    const parts = String(relativePath).replace(/\\/g, '/').split('/').filter(Boolean);
+    const parent = parts.length > 1 ? parts[parts.length - 2] : '';
+    const key = normalizeFolderKey(parent);
+    if (!key) continue;
+    byParent.set(key, [...(byParent.get(key) || []), file]);
+  }
+  return byParent;
+};
+
+const matchProductFolderFiles = (row: { name?: string; targetItem?: string }, files: File[]) => {
+  if (!files.length) return [];
+  const index = buildProductFolderIndex(files);
+  const keys = [row.name, row.targetItem].map(value => normalizeFolderKey(value)).filter(Boolean);
+  let matchedKey: string | null = null;
+  for (const key of keys) {
+    if (index.has(key)) { matchedKey = key; break; }
+  }
+  if (!matchedKey) {
+    for (const key of keys) {
+      if (!key || key.length < 3) continue;
+      for (const parent of index.keys()) {
+        if (parent.length < 3) continue;
+        if (parent === key || parent.includes(key) || key.includes(parent)) {
+          matchedKey = parent;
+          break;
+        }
+      }
+      if (matchedKey) break;
+    }
+  }
+  if (!matchedKey) return [];
+  return [...(index.get(matchedKey) || [])].sort((a, b) => a.name.localeCompare(b.name));
+};
+
 const emptyProductFields = (categoryId = ''): ProductFields => ({
   name: '', localName: '', searchAliases: '', description: '', categoryId, subcategoryId: '', foodType: '',
   targetItem: '', tier: '', selectedBrand: '', brand: '', subCategory: '', variant: '', mrp: '',
@@ -384,10 +424,13 @@ export default function CatalogPage() {
   const [excelImageFiles, setExcelImageFiles] = useState<File[]>([]);
   const [excelImageRoot, setExcelImageRoot] = useState('');
   const excelImageIndex = useMemo(() => buildExcelImageIndex(excelImageFiles), [excelImageFiles]);
-  const excelMatchedImageCount = useMemo(() => excelRows.reduce(
-    (count, row) => count + matchExcelImages(excelRowImagePaths(row), excelImageIndex).length,
-    0
-  ), [excelRows, excelImageFiles, excelImageIndex]);
+  const excelMatchedImageCount = useMemo(() => excelRows.reduce((count, row) => {
+    const pathFiles = matchExcelImages(excelRowImagePaths(row), excelImageIndex);
+    const files = pathFiles.length
+      ? pathFiles
+      : (excelImageFiles.length ? matchProductFolderFiles(row, excelImageFiles) : []);
+    return count + files.length;
+  }, 0), [excelRows, excelImageFiles, excelImageIndex]);
 
   const findCategory = (raw: string, list = categories) => {
     const value = raw.trim();
@@ -653,7 +696,11 @@ export default function CatalogPage() {
 
   const uploadExcelRowImages = async (row: ExcelRow): Promise<ProductPhotoData | undefined> => {
     if (!excelImageFiles.length) return undefined;
-    const files = matchExcelImages(excelRowImagePaths(row), excelImageIndex).slice(0, 12);
+    let files = matchExcelImages(excelRowImagePaths(row), excelImageIndex);
+    if (!files.length && excelImageFiles.length) {
+      files = matchProductFolderFiles(row, excelImageFiles);
+    }
+    files = files.slice(0, 12);
     if (!files.length) return undefined;
     const photos: string[] = [];
     const photoVariants: ProductImageVariant[] = [];
@@ -1314,7 +1361,7 @@ export default function CatalogPage() {
                     <button type="button" onClick={() => { setExcelImageFiles([]); setExcelImageRoot(''); }} className="font-semibold text-red-500">Clear</button>
                   </div>
                 )}
-                <p className="text-[10px] text-gray-500">Matches Main Image Path, All Image Paths, Image Folder and Image Filenames. The selected root folder is ignored.</p>
+                <p className="text-[10px] text-gray-500">Matches Main Image Path, All Image Paths, Image Folder and Image Filenames. If those are empty, images are discovered from a subfolder named after the product. The selected root folder is ignored.</p>
               </div>
             )}
 
