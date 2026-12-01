@@ -210,7 +210,7 @@ export default function HomeSections({ entries, categories, onViewAll, onSelectC
 
             {isTiles ? (
               <div className={`grid ${gridCols(section)} gap-2.5`}>
-                {(section.config.categorySlugs && section.config.categorySlugs.length ? section.config.categorySlugs : categories.slice(0, 6).map(c => c.slug)).map((slug: string) => {
+                {(section.config?.categorySlugs && section.config.categorySlugs.length ? section.config.categorySlugs : categories.slice(0, 6).map(c => c.slug)).map((slug: string) => {
                   const cat = categories.find(c => String(c.slug).toLowerCase() === String(slug).toLowerCase());
                   if (!cat) return null;
                   const imageUrl = cat.icon?.startsWith('/') || cat.icon?.startsWith('http') ? cat.icon : null;
