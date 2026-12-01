@@ -6,10 +6,9 @@
  *
  *   "Organic Tejaswini Green Chilli   Tejaswini Kancha Lanka   Te"
  *
- * The extra names were meant to be search aliases. Left alone they break two
- * things: the product displays with a run of spaces and a chopped-off tail,
- * and the name exceeds MAX_PRODUCT_NAME_LENGTH, so editing the product in the
- * hub is rejected by the API.
+ * The extra names were meant to be search aliases. Left alone the product
+ * displays with a run of spaces and a chopped-off tail, so the migration
+ * splits the first name from the aliases.
  *
  * The migration is SQL, so the rule is asserted here against the same
  * expression it uses, plus a check that the file still contains it -- so a
@@ -19,7 +18,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_PRODUCT_NAME_LENGTH } from '../src/services/product.service';
 
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = process.env.DATABASE_URL
@@ -67,17 +65,17 @@ describe('Migration 095 — split mangled product names', () => {
     ]);
   });
 
-  test('the first part of a split name fits the product name limit', () => {
+  test('the first part of a split name is the clean product name', () => {
     const parts = (name: string) =>
       name.trim().split(/\s{2,}/).map(p => p.trim()).filter(Boolean);
-    // The rows that motivated the migration all have a first part well inside
-    // the limit, which is what makes the migration safe to apply.
     for (const name of [
       'Organic Tejaswini Green Chilli   Tejaswini Kancha Lanka   Te',
       'Organic Bullet Green Chilli   Kancha Lanka   Bullet Hari Mir',
       'Fresh Coriander Leaves   Dhonepata   Hara Dhaniya',
     ]) {
-      assert.ok(parts(name)[0].length <= MAX_PRODUCT_NAME_LENGTH, name);
+      const first = parts(name)[0];
+      assert.ok(first.length > 0, name);
+      assert.ok(first.length < name.length, name);
     }
   });
 });

@@ -260,6 +260,7 @@ export default function ProductsPage() {
   const [catalogSearch, setCatalogSearch] = useState('');
   const [catalogCat, setCatalogCat] = useState('all');
   const [catalogSelected, setCatalogSelected] = useState<Set<string>>(new Set());
+  const [zoneAddedCatalogIds, setZoneAddedCatalogIds] = useState<Set<string>>(new Set());
   const [bulkAdding, setBulkAdding] = useState(false);
   const [catalogConflicts, setCatalogConflicts] = useState<Array<{ productId: string; storeId: string; storeName: string }>>([]);
 
@@ -267,21 +268,36 @@ export default function ProductsPage() {
     if (!canManageProductSettings) return;
     setCatalogBrowserMode(mode);
     setCatalogSearch(''); setCatalogCat('all'); setCatalogSelected(new Set());
+    setZoneAddedCatalogIds(new Set());
     setShowCatalogBrowser(true);
-    if (catalogItems.length === 0) {
-      setCatalogLoading(true);
-      try { const res = await catalogApi.getAll(); setCatalogItems(res.data.data || []); }
-      catch {} finally { setCatalogLoading(false); }
-    }
+    setCatalogLoading(true);
+    try {
+      const storeIds = activeZone
+        ? [activeZone.primaryStoreId, ...(activeZone.stores || []).map(store => store.id)].filter(Boolean) as string[]
+        : [storeId];
+      const [catalogRes, ...storeResults] = await Promise.all([
+        catalogItems.length === 0 ? catalogApi.getAll() : Promise.resolve({ data: { data: catalogItems } }),
+        ...storeIds.map(id => productsApi.getAll(id)),
+      ]);
+      if (catalogItems.length === 0) setCatalogItems(catalogRes.data.data || []);
+      const added = new Set<string>();
+      storeResults.forEach(result => {
+        (result.data.data || []).forEach((product: any) => {
+          if (product.id) added.add(product.id);
+        });
+      });
+      setZoneAddedCatalogIds(added);
+    } catch {} finally { setCatalogLoading(false); }
   };
 
   const catalogFiltered = useMemo(() => catalogItems.filter(p => {
+    if (zoneAddedCatalogIds.has(p.id)) return false;
     const matchCat = catalogCat === 'all' || p.categoryId === catalogCat;
     const query = catalogSearch.trim().toLowerCase();
     const matchSearch = !query || p.productCode.toLowerCase().includes(query) || p.name.toLowerCase().includes(query) || (p.localName || '').toLowerCase().includes(query)
       || (p.searchAliases ?? []).some(alias => alias.toLowerCase().includes(query));
     return matchCat && matchSearch;
-  }), [catalogItems, catalogCat, catalogSearch]);
+  }), [catalogItems, catalogCat, catalogSearch, zoneAddedCatalogIds]);
 
   const pickFromCatalog = (item: CatalogItem) => {
     setForm(f => ({ ...f, name: item.name, localName: item.localName || '' }));
@@ -734,6 +750,14 @@ export default function ProductsPage() {
     await productsApi.update(p.id, { availabilityStatus: status, storeId } as any); await load();
   };
 
+  const setCategoryAvailability = async (status: 'available' | 'out_of_stock' | 'hidden') => {
+    if (!canManageProductSettings || filterCategory === 'all' || filterCategory === '__uncat__') return;
+    const targets = products.filter(product => product.categoryId === filterCategory);
+    if (!targets.length) return;
+    await Promise.all(targets.map(product => productsApi.update(product.id, { availabilityStatus: status, storeId } as any)));
+    await load();
+  };
+
   // ── Restock (standalone sheet — kept for bulk restock from inventory page) ──
   const handleRestock = async () => {
     if (!restocking || !restockQty) return;
@@ -914,6 +938,17 @@ export default function ProductsPage() {
           </button>
         ))}
       </div>
+
+      {canManageProductSettings && filterCategory !== 'all' && filterCategory !== '__uncat__' && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
+          <span className="text-xs font-semibold text-gray-600 dark:text-slate-300">
+            {categories.find(category => category.id === filterCategory)?.name || 'Category'}:
+          </span>
+          <button type="button" onClick={() => setCategoryAvailability('available')} className="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:text-emerald-300">Make all available</button>
+          <button type="button" onClick={() => setCategoryAvailability('hidden')} className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-200 dark:bg-slate-700 dark:text-slate-200">Hide all</button>
+          <button type="button" onClick={() => setCategoryAvailability('out_of_stock')} className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 dark:bg-amber-900/20 dark:text-amber-300">Mark all out of stock</button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         {canManageProductSettings && (
@@ -1267,7 +1302,7 @@ export default function ProductsPage() {
                 </label>
                 <p className="text-[11px] text-gray-500 dark:text-slate-400">Add a separate combo image.</p>
               </div>
-              <input value={comboName} onChange={event => setComboName(event.target.value)} className={inp} placeholder="Combo name" maxLength={40} />
+              <input value={comboName} onChange={event => setComboName(event.target.value)} className={inp} placeholder="Combo name" />
               <input value={comboLocalName} onChange={event => setComboLocalName(event.target.value)} className={inp} placeholder="Hindi / local name (optional)" maxLength={30} />
               <input value={comboSearchAliases} onChange={event => setComboSearchAliases(event.target.value)} className={inp} placeholder="Search aliases, separated by commas (optional)" />
               <select value={comboCategoryId} onChange={event => setComboCategoryId(event.target.value)} className={inp}><option value="">Choose a category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
@@ -1335,6 +1370,21 @@ export default function ProductsPage() {
                 ))}
               </div>
             </div>
+
+            {catalogBrowserMode === 'bulk' && (
+              <div className="px-4 pb-2 flex gap-2">
+                <button type="button"
+                  onClick={() => setCatalogSelected(new Set(catalogFiltered.map(item => item.id)))}
+                  className="px-3 py-1 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600">
+                  Select all{catalogCat !== 'all' ? ' in category' : ''}
+                </button>
+                <button type="button"
+                  onClick={() => setCatalogSelected(new Set())}
+                  className="px-3 py-1 rounded-xl text-xs font-semibold bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600">
+                  Clear
+                </button>
+              </div>
+            )}
 
             {/* Product list */}
             <div className="overflow-y-auto flex-1 px-4 pb-4">

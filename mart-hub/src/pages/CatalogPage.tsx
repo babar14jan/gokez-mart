@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Package, Plus, Search, Loader2, X, Pencil, Trash2, Camera, Upload, FileSpreadsheet, Download, RotateCcw } from 'lucide-react';
+import { Package, Plus, Search, Loader2, X, Pencil, Trash2, Camera, Upload, FileSpreadsheet, Download, RotateCcw, FolderOpen } from 'lucide-react';
 import { categoriesApi, catalogApi, productsApi } from '../services/api';
 import * as XLSX from 'xlsx';
 import CategoryIcon from '../components/CategoryIcon';
@@ -10,20 +10,16 @@ import PageSkeleton from '../components/PageSkeleton';
 interface ProductImageVariant { assetId?: string; smallUrl?: string; thumbnailUrl: string; largeUrl: string; }
 
 interface CatalogDetails {
-  sourceKey?: string | null; sourceName?: string | null; targetItem?: string | null; tier?: string | null;
+  sourceKey?: string | null; targetItem?: string | null; tier?: string | null;
   selectedBrand?: string | null; productName?: string | null; category?: string | null; subCategory?: string | null;
   categoryId?: string | null; subcategoryId?: string | null; variant?: string | null; mrp?: number | null;
-  sellingPrice?: number | null; discountText?: string | null; discountPercent?: number | null; rating?: number | null;
-  ratingCount?: number | null; showcaseDescription?: string | null; fullDescription?: string | null;
+  showcaseDescription?: string | null; fullDescription?: string | null;
   disclaimer?: string | null; brand?: string | null; soldBy?: string | null; countryOfOrigin?: string | null;
   manufacturerName?: string | null; manufacturerAddress?: string | null; articleId?: string | null; shelfLife?: string | null;
   vegNonVeg?: string | null; foodType?: 'veg' | 'non_veg' | 'egg' | 'na' | null; dimensions?: string | null;
   netWeight?: string | null; quantityValue?: number | null; quantityUnit?: string | null; netQuantity?: string | null;
   unit?: string | null; barcode?: string | null; ingredients?: string | null; nutritionalInformation?: string | null;
-  allergenInformation?: string | null; mainImageUrl?: string | null; galleryImageUrls?: string | null;
-  approvalStatus?: string | null; duplicateReviewStatus?: string | null; productUrl?: string | null;
-  imageCount?: number | null; mainImageFilename?: string | null; imageFilenames?: string | null; imageFolder?: string | null;
-  mainImagePath?: string | null; allImagePaths?: string | null; imageDownloadStatus?: string | null; scrapeStatus?: string | null;
+  allergenInformation?: string | null; approvalStatus?: string | null; duplicateReviewStatus?: string | null;
   notes?: string | null;
 }
 
@@ -40,11 +36,13 @@ interface CatalogProduct {
   categoryId: string | null;
   categoryName: string | null;
   categoryIcon: string | null;
+  subcategoryId?: string | null;
   foodType?: 'veg' | 'non_veg' | 'egg' | 'na' | null;
   catalogDetails?: CatalogDetails | null;
 }
 
-interface Category { id: string; name: string; slug?: string; icon: string; }
+interface Category { id: string; name: string; slug?: string; icon: string; productPrefix?: string | null; categoryCode?: string | null; }
+interface Subcategory { id: string; categoryId: string; name: string; slug?: string; subcategoryCode?: string | null; }
 
 const inp = 'w-full px-3 py-2 text-sm border border-gray-200 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white dark:bg-slate-700 text-gray-900 dark:text-white placeholder:text-gray-400';
 
@@ -60,45 +58,223 @@ const PRODUCT_COLUMNS = [
 
 const FIELD_LABELS = PRODUCT_COLUMNS.reduce((labels, column) => ({ ...labels, [column.key]: column.label }), {} as Record<(typeof PRODUCT_COLUMNS)[number]['key'], string>);
 
-const TEMPLATE_SAMPLE = ['Fresh Tomatoes', 'Tamatar', 'Tomato, Tamatar', 'Fresh Vegetables', 'veg', 'Fresh red tomatoes', 'uploads/products/tomato.jpg'];
+const MASTER_TEMPLATE_HEADERS = [
+  'target_item', 'tier', 'selected_brand', 'product_name', 'category', 'sub_category', 'variant',
+  'mrp', 'showcase_description',
+  'full_description', 'disclaimer', 'brand', 'sold_by', 'country_of_origin', 'manufacturer_name',
+  'manufacturer_address', 'article_id', 'shelf_life', 'veg_nonveg', 'dimensions', 'net_weight',
+  'main_image_filename', 'image_filenames', 'image_folder', 'main_image_path',
+  'all_image_paths', 'scrape_status',
+];
+
+const MASTER_TEMPLATE_SAMPLE = [
+  'Milk 500 ml', 'Tier A', 'Amul', 'Amul Taaza Toned Milk 500 ml', 'Dairy, Bread & Eggs', 'Dairy', '500 ml',
+  '40', 'Fresh toned milk for everyday use',
+  'Amul Taaza Toned Milk is fresh, pure and nutritious milk with a rich, creamy taste.', '', 'Amul', '', 'India', 'Amul', '', '', '180 days', 'Veg', '', '500 ml',
+  'milk-500ml.jpg', 'milk-500ml.jpg', 'Products/sample-milk', 'Products/sample-milk/milk-500ml.jpg',
+  'Products/sample-milk/milk-500ml.jpg', 'Success',
+];
+
+const EXCEL_PREVIEW_COLUMNS = [
+  { key: 'name', label: 'Product Name *' },
+  { key: 'category', label: 'Category *' },
+  { key: 'subCategory', label: 'Sub Category' },
+  { key: 'brand', label: 'Brand' },
+  { key: 'variant', label: 'Variant / Pack Size' },
+  { key: 'mrp', label: 'MRP' },
+  { key: 'foodType', label: 'Veg / Non-Veg' },
+  { key: 'description', label: 'Full Product Description' },
+  { key: 'photoPath', label: 'Main Image Path' },
+] as const;
+
+const normalizeExcelHeader = (value: unknown) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const normalizeMatchText = (value: unknown) => String(value ?? '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '');
+const slugifyLabel = (value: string) => String(value ?? '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const MATCH_STOP_WORDS = new Set(['and', 'the', 'of', 'for', 'with']);
+const makeUniqueSlug = (value: string, used: Set<string>) => {
+  const base = slugifyLabel(value) || 'item';
+  let candidate = base;
+  let suffix = 2;
+  while (used.has(candidate)) candidate = `${base}-${suffix++}`;
+  used.add(candidate);
+  return candidate;
+};
+const makeUniqueShortCode = (value: string, used: Set<string>, maxLength = 3) => {
+  const words = slugifyLabel(value).split('-').filter(word => word && !MATCH_STOP_WORDS.has(word));
+  let base = words.map(word => word[0]).join('').toUpperCase();
+  if (base.length < 3) base = words.join('').toUpperCase();
+  base = (base || 'CAT').slice(0, maxLength);
+  if (!used.has(base)) { used.add(base); return base; }
+  for (let index = 0; index < 26; index++) {
+    const candidate = `${base.slice(0, Math.max(0, maxLength - 1))}${String.fromCharCode(65 + index)}`;
+    if (!used.has(candidate)) { used.add(candidate); return candidate; }
+  }
+  let index = 0;
+  while (used.has(`C${index.toString(36).toUpperCase()}`)) index++;
+  const fallback = `C${index.toString(36).toUpperCase()}`.slice(0, maxLength);
+  used.add(fallback);
+  return fallback;
+};
+
+const EXCEL_FIELD_HEADERS: Record<string, string[]> = {
+  name: ['productname', 'product', 'name'],
+  localName: ['localname', 'local', 'hindi'],
+  searchAliases: ['searchaliases', 'searchaliaseshiddenfromcustomers', 'alias', 'search'],
+  category: ['category', 'categories', 'categoryname', 'categoryoptional', 'catagory', 'catgeory', 'cat'],
+  foodType: ['foodtype', 'vegnonveg', 'vegnonvegvegnonvegeggna', 'veg', 'food'],
+  description: ['description'],
+  targetItem: ['targetitem'],
+  tier: ['tier'],
+  selectedBrand: ['selectedbrand'],
+  brand: ['brand'],
+  subCategory: ['subcategory', 'subcategories', 'subcategoryname', 'subcategoryoptional', 'subcat'],
+  variant: ['variantpacksize', 'variant', 'packsize'],
+  mrp: ['mrp'],
+  showcaseDescription: ['productshowcasedescription', 'showcasedescription'],
+  fullDescription: ['fullproductdescription', 'fulldescription'],
+  disclaimer: ['disclaimer'],
+  soldBy: ['soldby'],
+  countryOfOrigin: ['countryoforigin'],
+  manufacturerName: ['manufacturername'],
+  manufacturerAddress: ['manufactureraddress'],
+  articleId: ['articleid'],
+  shelfLife: ['shelflife'],
+  dimensions: ['dimensions'],
+  netWeight: ['netweight'],
+  quantityValue: ['quantityvalue'],
+  quantityUnit: ['quantityunit'],
+  netQuantity: ['netquantity', 'netweightnetquantity'],
+  unit: ['unit'],
+  barcode: ['barcode', 'barcodeean'],
+  ingredients: ['ingredients'],
+  nutritionalInformation: ['nutritionalinformation'],
+  allergenInformation: ['allergeninformation'],
+  approvalStatus: ['approvalstatus'],
+  mainImageFilename: ['mainimagefilename'],
+  imageFilenames: ['imagefilenames'],
+  imageFolder: ['imagefolder'],
+  mainImagePath: ['mainimagepath', 'photopath', 'photopathoptional'],
+  allImagePaths: ['allimagepaths', 'galleryimageurls', 'photopaths'],
+  scrapeStatus: ['scrapestatus'],
+  photoPath: ['mainimagepath', 'photopath', 'photopathoptional', 'mainimagefilename'],
+};
+
+const POSITIONAL_EXCEL_FIELDS = ['name', 'localName', 'searchAliases', 'category', 'foodType', 'description', 'photoPath'];
 
 interface ProductFields {
-  name: string; localName: string; searchAliases: string; description: string; categoryId: string;
+  name: string; localName: string; searchAliases: string; description: string; categoryId: string; subcategoryId: string;
   foodType: '' | 'veg' | 'non_veg' | 'egg' | 'na';
   targetItem: string; tier: string; selectedBrand: string; brand: string; subCategory: string;
-  variant: string; mrp: string; sellingPrice: string; discountText: string; rating: string; ratingCount: string;
+  variant: string; mrp: string;
   showcaseDescription: string; fullDescription: string; disclaimer: string; soldBy: string;
   countryOfOrigin: string; manufacturerName: string; manufacturerAddress: string; articleId: string;
   shelfLife: string; dimensions: string; netWeight: string; quantityValue: string; quantityUnit: string;
   netQuantity: string; unit: string; barcode: string; ingredients: string; nutritionalInformation: string;
   allergenInformation: string; approvalStatus: string; notes: string;
+  mainImageFilename: string; imageFilenames: string; imageFolder: string;
+  mainImagePath: string; allImagePaths: string; scrapeStatus: string;
 }
 
 interface ProductPhotoData { photoUrl?: string; photos?: string[]; photoVariants?: ProductImageVariant[]; imageAssetIds?: string[]; }
-type ProductSource = { kind: 'single'; photos: ProductPhotoData } | { kind: 'image'; file: File } | { kind: 'excel'; photoLocalPath?: string };
+type ProductSource = { kind: 'single'; photos: ProductPhotoData } | { kind: 'image'; file: File } | { kind: 'excel'; photos?: ProductPhotoData };
 
 const parseSearchAliases = (value: string) => value.split(',').map(alias => alias.trim()).filter(Boolean);
 const asText = (v: unknown) => (v === undefined || v === null ? '' : String(v).trim());
 const asNumStr = (v: unknown) => (v === undefined || v === null || v === '' ? '' : String(v));
 const toNum = (v: string) => { const n = Number(String(v).replace(/,/g,'').trim()); return Number.isFinite(n) ? n : undefined; };
+const normalizeFoodType = (value: unknown): ProductFields['foodType'] => {
+  const key = String(value ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  if (['veg', 'vegetarian', 'green'].includes(key)) return 'veg';
+  if (['nonveg', 'nonvegetarian', 'red'].includes(key)) return 'non_veg';
+  if (['egg', 'eggetarian', 'brown'].includes(key)) return 'egg';
+  if (['na', 'notapplicable', 'none'].includes(key)) return 'na';
+  return 'veg';
+};
+const normalizeLocalImagePath = (value: unknown) => String(value ?? '').replace(/\\/g, '/').replace(/^\.?\//, '').trim().toLowerCase();
+const splitImagePathList = (value: string) => String(value || '').split(/[;,\n\r|]/).map(item => item.trim()).filter(Boolean);
+
+const excelRowImagePaths = (row: Pick<ProductFields, 'mainImagePath' | 'allImagePaths' | 'imageFolder' | 'imageFilenames' | 'mainImageFilename'>) => {
+  const folder = String(row.imageFolder || '').replace(/\\/g, '/').replace(/\/$/, '').trim();
+  const withFolder = (name: string) => name.includes('/') || !folder ? name : `${folder}/${name}`;
+  const paths = [
+    ...splitImagePathList(row.mainImagePath),
+    ...splitImagePathList(row.mainImageFilename).map(withFolder),
+    ...splitImagePathList(row.allImagePaths),
+    ...splitImagePathList(row.imageFilenames).map(withFolder),
+  ].filter(path => path && !/^https?:\/\//i.test(path));
+  const seen = new Set<string>();
+  return paths.filter(path => {
+    const key = normalizeLocalImagePath(path);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+const buildExcelImageIndex = (files: File[]) => {
+  const byPath = new Map<string, File>();
+  const bySuffix = new Map<string, File | null>();
+  const byName = new Map<string, File[]>();
+  for (const file of files) {
+    const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+    const path = normalizeLocalImagePath(relativePath);
+    byPath.set(path, file);
+    const parts = path.split('/').filter(Boolean);
+    for (let i = 0; i < parts.length; i++) {
+      const suffix = parts.slice(i).join('/');
+      const existing = bySuffix.get(suffix);
+      bySuffix.set(suffix, existing === undefined || existing === file ? file : null);
+    }
+    const name = parts[parts.length - 1] || path;
+    byName.set(name, [...(byName.get(name) || []), file]);
+  }
+  return { byPath, bySuffix, byName };
+};
+
+const matchExcelImages = (paths: string[], index: ReturnType<typeof buildExcelImageIndex>) => {
+  const matched: File[] = [];
+  const used = new Set<File>();
+  const lookup = (key: string): File | undefined => index.byPath.get(key) || index.bySuffix.get(key) || undefined;
+  for (const path of paths) {
+    const wanted = normalizeLocalImagePath(path);
+    if (!wanted) continue;
+    let file = lookup(wanted);
+    let tail = wanted;
+    while (!file && tail.includes('/')) {
+      tail = tail.split('/').slice(1).join('/');
+      file = lookup(tail);
+    }
+    if (!file) {
+      const name = wanted.split('/').pop() || wanted;
+      const candidates = index.byName.get(name) || [];
+      if (candidates.length === 1) file = candidates[0];
+    }
+    if (file && !used.has(file)) {
+      used.add(file);
+      matched.push(file);
+    }
+  }
+  return matched;
+};
 
 const emptyProductFields = (categoryId = ''): ProductFields => ({
-  name: '', localName: '', searchAliases: '', description: '', categoryId, foodType: '',
-  targetItem: '', tier: '', selectedBrand: '', brand: '', subCategory: '', variant: '', mrp: '', sellingPrice: '',
-  discountText: '', rating: '', ratingCount: '', showcaseDescription: '', fullDescription: '', disclaimer: '',
+  name: '', localName: '', searchAliases: '', description: '', categoryId, subcategoryId: '', foodType: '',
+  targetItem: '', tier: '', selectedBrand: '', brand: '', subCategory: '', variant: '', mrp: '',
+  showcaseDescription: '', fullDescription: '', disclaimer: '',
   soldBy: '', countryOfOrigin: '', manufacturerName: '', manufacturerAddress: '', articleId: '', shelfLife: '',
   dimensions: '', netWeight: '', quantityValue: '', quantityUnit: '', netQuantity: '', unit: '', barcode: '',
   ingredients: '', nutritionalInformation: '', allergenInformation: '', approvalStatus: '', notes: '',
+  mainImageFilename: '', imageFilenames: '', imageFolder: '', mainImagePath: '',
+  allImagePaths: '', scrapeStatus: '',
 });
 
 const productFieldsFromCatalog = (p: CatalogProduct): ProductFields => {
   const d = p.catalogDetails || {};
   return {
     name: p.name, localName: p.localName || '', searchAliases: (p.searchAliases || []).join(', '),
-    description: p.description || '', categoryId: p.categoryId || '', foodType: p.foodType || (d.foodType as any) || '',
+    description: p.description || '', categoryId: p.categoryId || '', subcategoryId: asText(p.subcategoryId || d.subcategoryId), foodType: p.foodType || (d.foodType as any) || '',
     targetItem: asText(d.targetItem), tier: asText(d.tier), selectedBrand: asText(d.selectedBrand), brand: asText(d.brand),
-    subCategory: asText(d.subCategory), variant: asText(d.variant), mrp: asNumStr(d.mrp), sellingPrice: asNumStr(d.sellingPrice),
-    discountText: asText(d.discountText), rating: asNumStr(d.rating), ratingCount: asNumStr(d.ratingCount),
+    subCategory: asText(d.subCategory), variant: asText(d.variant), mrp: asNumStr(d.mrp),
     showcaseDescription: asText(d.showcaseDescription), fullDescription: asText(d.fullDescription), disclaimer: asText(d.disclaimer),
     soldBy: asText(d.soldBy), countryOfOrigin: asText(d.countryOfOrigin), manufacturerName: asText(d.manufacturerName),
     manufacturerAddress: asText(d.manufacturerAddress), articleId: asText(d.articleId), shelfLife: asText(d.shelfLife),
@@ -106,6 +282,9 @@ const productFieldsFromCatalog = (p: CatalogProduct): ProductFields => {
     quantityUnit: asText(d.quantityUnit), netQuantity: asText(d.netQuantity), unit: asText(d.unit), barcode: asText(d.barcode),
     ingredients: asText(d.ingredients), nutritionalInformation: asText(d.nutritionalInformation),
     allergenInformation: asText(d.allergenInformation), approvalStatus: asText(d.approvalStatus), notes: asText(d.notes),
+    mainImageFilename: '', imageFilenames: '',
+    imageFolder: '', mainImagePath: '', allImagePaths: '',
+    scrapeStatus: '',
   };
 };
 
@@ -115,15 +294,18 @@ const validateProductFields = (fields: ProductFields, requireCategory = false) =
   return '';
 };
 
-const buildCatalogDetails = (fields: ProductFields) => {
+const buildCatalogDetails = (fields: ProductFields, categoryName?: string) => {
   const d: Record<string, unknown> = {};
   const set = (k: string, v: unknown) => { if (v !== undefined && v !== '') d[k] = v; };
+  const sourceKey = (fields.articleId.trim() || fields.name.trim()).replace(/\s+/g, ' ').toLowerCase();
+  if (sourceKey) d.sourceKey = sourceKey;
+  set('productName', fields.name.trim() || undefined); set('category', categoryName || undefined);
+  set('categoryId', fields.categoryId || undefined); set('subcategoryId', fields.subcategoryId || undefined);
   set('targetItem', fields.targetItem.trim() || undefined); set('tier', fields.tier.trim() || undefined);
   set('selectedBrand', fields.selectedBrand.trim() || undefined); set('brand', fields.brand.trim() || undefined);
   set('subCategory', fields.subCategory.trim() || undefined); set('variant', fields.variant.trim() || undefined);
-  set('mrp', toNum(fields.mrp)); set('sellingPrice', toNum(fields.sellingPrice));
-  set('discountText', fields.discountText.trim() || undefined); set('rating', toNum(fields.rating));
-  set('ratingCount', toNum(fields.ratingCount)); set('showcaseDescription', fields.showcaseDescription.trim() || undefined);
+  set('mrp', toNum(fields.mrp));
+  set('showcaseDescription', fields.showcaseDescription.trim() || undefined);
   set('fullDescription', fields.fullDescription.trim() || undefined); set('disclaimer', fields.disclaimer.trim() || undefined);
   set('soldBy', fields.soldBy.trim() || undefined); set('countryOfOrigin', fields.countryOfOrigin.trim() || undefined);
   set('manufacturerName', fields.manufacturerName.trim() || undefined); set('manufacturerAddress', fields.manufacturerAddress.trim() || undefined);
@@ -135,37 +317,40 @@ const buildCatalogDetails = (fields: ProductFields) => {
   set('nutritionalInformation', fields.nutritionalInformation.trim() || undefined);
   set('allergenInformation', fields.allergenInformation.trim() || undefined);
   set('approvalStatus', fields.approvalStatus.trim() || undefined); set('notes', fields.notes.trim() || undefined);
-  if (fields.foodType) d.foodType = fields.foodType;
+  if (fields.foodType) { d.foodType = fields.foodType; d.vegNonVeg = fields.foodType; }
   return d;
 };
 
-const buildCatalogPayload = (fields: ProductFields, source: ProductSource) => {
+const buildCatalogPayload = (fields: ProductFields, source: ProductSource, _uploadedPhotos?: ProductPhotoData, categoryName?: string) => {
   const common = {
     name: fields.name.trim(), localName: fields.localName.trim() || undefined,
     searchAliases: parseSearchAliases(fields.searchAliases), description: fields.description.trim() || undefined,
-    categoryId: fields.categoryId || undefined, foodType: fields.foodType || undefined,
-    catalogDetails: buildCatalogDetails(fields),
+    categoryId: fields.categoryId || undefined, subcategoryId: fields.subcategoryId || undefined,
+    foodType: fields.foodType || undefined, catalogDetails: buildCatalogDetails(fields, categoryName),
   };
   if (source.kind === 'single') return { ...common, ...source.photos };
-  if (source.kind === 'excel') return { ...common, photoLocalPath: source.photoLocalPath?.trim() || undefined };
+  if (source.kind === 'excel') return { ...common, ...(source.photos || {}) };
   return common;
 };
 
-const persistCatalogProduct = async (fields: ProductFields, source: ProductSource, editingId?: string) => {
+const persistCatalogProduct = async (fields: ProductFields, source: ProductSource, editingId?: string, categoryOptions: Category[] = []) => {
+  const categoryName = categoryOptions.find(category => category.id === fields.categoryId)?.name;
   if (source.kind === 'image') {
     const uploadRes = await productsApi.uploadPhoto(source.file, undefined, 'product');
     const upload = uploadRes.data.data;
     const photoUrl = upload.url;
-    const payload = { ...buildCatalogPayload(fields, source), photoUrl, photos: [photoUrl], photoVariants: [upload.photoVariants], imageAssetIds: [upload.photoVariants.assetId] };
+    const uploadedPhotos = { photoUrl, photos: [photoUrl], photoVariants: [upload.photoVariants], imageAssetIds: [upload.photoVariants.assetId] };
+    const payload = { ...buildCatalogPayload(fields, source, uploadedPhotos, categoryName), ...uploadedPhotos };
     return editingId ? catalogApi.update(editingId, payload) : catalogApi.create(payload);
   }
-  const payload = buildCatalogPayload(fields, source);
+  const payload = buildCatalogPayload(fields, source, undefined, categoryName);
   return editingId ? catalogApi.update(editingId, payload) : catalogApi.create(payload);
 };
 
 export default function CatalogPage() {
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeCat, setActiveCat] = useState('all');
@@ -195,24 +380,113 @@ export default function CatalogPage() {
   const [excelRows, setExcelRows] = useState<ExcelRow[]>([]);
   const [excelUploading, setExcelUploading] = useState(false);
   const [excelProgress, setExcelProgress] = useState(0);
+  const [excelDetectedColumns, setExcelDetectedColumns] = useState<string[]>([]);
+  const [excelImageFiles, setExcelImageFiles] = useState<File[]>([]);
+  const [excelImageRoot, setExcelImageRoot] = useState('');
+  const excelImageIndex = useMemo(() => buildExcelImageIndex(excelImageFiles), [excelImageFiles]);
+  const excelMatchedImageCount = useMemo(() => excelRows.reduce(
+    (count, row) => count + matchExcelImages(excelRowImagePaths(row), excelImageIndex).length,
+    0
+  ), [excelRows, excelImageFiles, excelImageIndex]);
 
-  const resolveCategory = (raw: string) => {
-    const v = raw.trim().toLowerCase();
-    if (!v) return '';
-    const c = categories.find(cat => cat.id === raw.trim() || cat.name.toLowerCase() === v || (cat.slug || '').toLowerCase() === v);
-    return c?.id || '';
+  const findCategory = (raw: string, list = categories) => {
+    const value = raw.trim();
+    if (!value) return null;
+    return list.find(cat => cat.id === value
+      || normalizeMatchText(cat.name) === normalizeMatchText(value)
+      || normalizeMatchText(cat.slug) === normalizeMatchText(value)) || null;
+  };
+
+  const findSubcategory = (raw: string, categoryId: string, list = subcategories) => {
+    const value = raw.trim();
+    if (!value) return null;
+    return list.find(sub => (!categoryId || sub.categoryId === categoryId)
+      && (sub.id === value
+        || normalizeMatchText(sub.name) === normalizeMatchText(value)
+        || normalizeMatchText(sub.slug) === normalizeMatchText(value))) || null;
+  };
+
+  const resolveCategory = (raw: string) => findCategory(raw)?.id || '';
+
+  const ensureCategory = async (raw: string, list: Category[]) => {
+    const existing = findCategory(raw, list);
+    if (existing) return existing;
+    const name = raw.replace(/\s+/g, ' ').trim();
+    if (!name) return null;
+    const usedSlugs = new Set(list.map(cat => cat.slug || '').filter(Boolean));
+    const usedPrefixes = new Set(list.map(cat => cat.productPrefix || '').filter(Boolean));
+    const slug = makeUniqueSlug(name, usedSlugs);
+    const productPrefix = makeUniqueShortCode(name, usedPrefixes, 4);
+    try {
+      const res = await categoriesApi.create({
+        name,
+        slug,
+        productPrefix,
+        categoryCode: productPrefix,
+        sortOrder: 100,
+      });
+      const created = res.data.data as Category;
+      list.push(created);
+      setCategories([...list]);
+      return created;
+    } catch {
+      try {
+        const res = await categoriesApi.getAll({ fresh: true });
+        const fresh = (res.data.data || []) as Category[];
+        list.splice(0, list.length, ...fresh);
+        setCategories([...list]);
+        return findCategory(raw, list);
+      } catch {
+        return null;
+      }
+    }
+  };
+
+  const ensureSubcategory = async (raw: string, category: Category | null, list: Subcategory[]) => {
+    if (!category || !raw.trim()) return null;
+    const existing = findSubcategory(raw, category.id, list);
+    if (existing) return existing;
+    const name = raw.replace(/\s+/g, ' ').trim();
+    const usedSlugs = new Set(list.filter(sub => sub.categoryId === category.id).map(sub => sub.slug || '').filter(Boolean));
+    const usedCodes = new Set(list.filter(sub => sub.categoryId === category.id).map(sub => sub.subcategoryCode || '').filter(Boolean));
+    try {
+      const res = await catalogApi.createSubcategory({
+        categoryId: category.id,
+        name,
+        slug: makeUniqueSlug(name, usedSlugs),
+        subcategoryCode: makeUniqueShortCode(name, usedCodes, 4),
+        displayOrder: 100,
+      });
+      const created = res.data.data as Subcategory;
+      list.push(created);
+      setSubcategories([...list]);
+      return created;
+    } catch {
+      try {
+        const res = await catalogApi.getSubcategories(undefined, { fresh: true });
+        const fresh = (res.data.data || []) as Subcategory[];
+        list.splice(0, list.length, ...fresh);
+        setSubcategories([...list]);
+        return findSubcategory(raw, category.id, list);
+      } catch {
+        return null;
+      }
+    }
   };
 
   const recomputeRowError = (row: ExcelRow): ExcelRow => {
     const rawCat = row.categoryRaw.trim();
     const categoryId = row.categoryId || resolveCategory(rawCat);
-    const error = !row.name.trim()
-      ? 'Product Name required'
-      : !rawCat && !row.categoryId
-        ? 'Category required'
-        : !categoryId
-          ? 'Category not found'
-          : validateProductFields({ ...row, categoryId }, true);
+    const scrapeStatus = row.scrapeStatus.trim();
+    const error = /^(no approved match|error)$/i.test(scrapeStatus)
+      ? `Skipped: ${scrapeStatus}`
+      : !row.name.trim()
+        ? 'Product Name required'
+        : !rawCat && !row.categoryId
+          ? 'Category required'
+          : !categoryId
+            ? `Category not found: "${rawCat}" (${categories.length} loaded)`
+            : validateProductFields({ ...row, categoryId }, true);
     return { ...row, categoryId, error: error || undefined, status: error ? 'error' : 'pending' };
   };
 
@@ -222,13 +496,11 @@ export default function CatalogPage() {
   };
 
   const handleDownloadTemplate = () => {
-    const ws = XLSX.utils.aoa_to_sheet([
-      PRODUCT_COLUMNS.map(column => column.label),
-      TEMPLATE_SAMPLE,
-    ]);
+    const ws = XLSX.utils.aoa_to_sheet([MASTER_TEMPLATE_HEADERS, MASTER_TEMPLATE_SAMPLE]);
+    ws['!cols'] = MASTER_TEMPLATE_HEADERS.map(header => ({ wch: Math.min(Math.max(header.length + 2, 12), 36) }));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Catalog');
-    XLSX.writeFile(wb, 'catalog-bulk-upload-template.xlsx');
+    XLSX.utils.book_append_sheet(wb, ws, 'Master Catalogue');
+    XLSX.writeFile(wb, 'master-catalogue-template.xlsx');
   };
 
   const handleExcelFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -237,7 +509,7 @@ export default function CatalogPage() {
     if (!file) return;
     const isCsv = file.name.toLowerCase().endsWith('.csv');
     const reader = new FileReader();
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       try {
         const result = ev.target?.result;
         if (!result) return;
@@ -247,37 +519,117 @@ export default function CatalogPage() {
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) as any[][];
         if (!rows.length) { alert('Empty file'); return; }
-        const first = rows[0].map((c: any) => String(c).trim().toLowerCase());
+        const first = rows[0].map((c: any) => normalizeExcelHeader(c));
         const hasHeader = first.some(c => c.includes('product') || c.includes('name') || c.includes('category') || c.includes('description') || c.includes('alias') || c.includes('local') || c.includes('hindi'));
         const header = hasHeader ? first : [];
         const dataRows = hasHeader ? rows.slice(1) : rows;
-        const findCol = (candidates: string[]) => header.findIndex(h => candidates.some(c => h === c || h.includes(c)));
-        const colMap = header.length
-          ? { name: findCol(['product name', 'product', 'name']), local: findCol(['local name', 'local', 'hindi']), alias: findCol(['search aliases', 'alias', 'search']), cat: findCol(['category']), food: findCol(['food type', 'veg/non-veg', 'veg', 'food']), desc: findCol(['description']), photo: findCol(['photo', 'image', 'local storage path', 'photo path', 'image path']) }
-          : { name: 0, local: 1, alias: 2, cat: 3, food: 4, desc: 5, photo: 6 };
+        const detected: Record<string, number> = {};
+        if (header.length) {
+          const usedHeaderIndexes = new Set<number>();
+          const entries = Object.entries(EXCEL_FIELD_HEADERS);
+          for (const [field, candidates] of entries) {
+            const index = candidates.reduce((found, candidate) => (found >= 0 ? found : header.indexOf(candidate)), -1);
+            if (index >= 0 && !usedHeaderIndexes.has(index)) {
+              detected[field] = index;
+              usedHeaderIndexes.add(index);
+            }
+          }
+          for (const [field, candidates] of entries) {
+            if (detected[field] !== undefined) continue;
+            const index = header.findIndex((value, columnIndex) => !usedHeaderIndexes.has(columnIndex)
+              && !(field === 'category' && value.includes('subcategory'))
+              && candidates.some(candidate => value.includes(candidate)));
+            if (index >= 0) {
+              detected[field] = index;
+              usedHeaderIndexes.add(index);
+            }
+          }
+          if (header[0] === 'targetitem' && header[3] === 'productname' && header.length >= 6
+            && detected.category === undefined && detected.subCategory === undefined
+            && detected.variant === undefined && detected.mrp === undefined) {
+            detected.category = 4; usedHeaderIndexes.add(4);
+            detected.subCategory = 5; usedHeaderIndexes.add(5);
+          }
+        } else {
+          POSITIONAL_EXCEL_FIELDS.forEach((field, index) => { detected[field] = index; });
+        }
+        if (detected.category === undefined && detected.subCategory === undefined
+          && header.includes('producturl') && header.includes('imagecount') && header.includes('imagedownloadstatus')) {
+          alert('This is the old scraper workbook. It has no Category / Sub Category columns. Upload Catalog_Targeted_Scraper/Catalogue_Images/Master_Catalogue.xlsx instead.');
+          return;
+        }
         const get = (row: any[], i: number) => (i >= 0 ? String(row[i] ?? '').trim() : '');
-        const parsed: ExcelRow[] = dataRows
-          .filter(r => Array.isArray(r) && r.some((c: any) => String(c).trim() !== ''))
-          .map(r => {
-            const rawCat = get(r, colMap.cat);
-            const foodRaw = get(r, colMap.food).toLowerCase().replace(/[^a-z_]/g, '');
-            const foodType = (['veg','non_veg','egg','na'].includes(foodRaw) ? foodRaw : foodRaw==='nonveg' ? 'non_veg' : '') as ProductFields['foodType'];
-            const row: ExcelRow = {
-              ...emptyProductFields(resolveCategory(rawCat)),
-              name: get(r, colMap.name),
-              localName: get(r, colMap.local),
-              searchAliases: get(r, colMap.alias),
-              categoryRaw: rawCat,
-              categoryId: resolveCategory(rawCat),
-              foodType,
-              description: get(r, colMap.desc),
-              photoPath: get(r, colMap.photo),
-              status: 'pending',
-            };
-            return recomputeRowError(row);
-          });
+        const getField = (row: any[], field: string) => {
+          const index = detected[field];
+          return index === undefined ? '' : get(row, index);
+        };
+        const parsed: ExcelRow[] = [];
+        const nextCategories = [...categories];
+        const nextSubcategories = [...subcategories];
+        for (const r of dataRows) {
+          if (!Array.isArray(r) || !r.some((c: any) => String(c).trim() !== '')) continue;
+          const rawCat = getField(r, 'category');
+          const rawSub = getField(r, 'subCategory');
+          const category = rawCat ? await ensureCategory(rawCat, nextCategories) : null;
+          const subcategory = rawSub ? await ensureSubcategory(rawSub, category, nextSubcategories) : null;
+          const foodRaw = getField(r, 'foodType').toLowerCase().replace(/[^a-z_]/g, '');
+          const foodType = normalizeFoodType(foodRaw) as ProductFields['foodType'];
+          const fullDescription = getField(r, 'fullDescription');
+          const showcaseDescription = getField(r, 'showcaseDescription');
+          const row: ExcelRow = {
+            ...emptyProductFields(category?.id || ''),
+            name: getField(r, 'name'),
+            localName: getField(r, 'localName'),
+            searchAliases: getField(r, 'searchAliases'),
+            categoryRaw: rawCat,
+            categoryId: category?.id || '',
+            subcategoryId: subcategory?.id || '',
+            foodType,
+            description: fullDescription || showcaseDescription || getField(r, 'description'),
+            targetItem: getField(r, 'targetItem'),
+            tier: getField(r, 'tier'),
+            selectedBrand: getField(r, 'selectedBrand'),
+            brand: getField(r, 'brand'),
+            subCategory: rawSub,
+            variant: getField(r, 'variant'),
+            mrp: getField(r, 'mrp'),
+            showcaseDescription,
+            fullDescription,
+            disclaimer: getField(r, 'disclaimer'),
+            soldBy: getField(r, 'soldBy'),
+            countryOfOrigin: getField(r, 'countryOfOrigin'),
+            manufacturerName: getField(r, 'manufacturerName'),
+            manufacturerAddress: getField(r, 'manufacturerAddress'),
+            articleId: getField(r, 'articleId'),
+            shelfLife: getField(r, 'shelfLife'),
+            dimensions: getField(r, 'dimensions'),
+            netWeight: getField(r, 'netWeight'),
+            quantityValue: getField(r, 'quantityValue'),
+            quantityUnit: getField(r, 'quantityUnit'),
+            netQuantity: getField(r, 'netQuantity'),
+            unit: getField(r, 'unit'),
+            barcode: getField(r, 'barcode'),
+            ingredients: getField(r, 'ingredients'),
+            nutritionalInformation: getField(r, 'nutritionalInformation'),
+            allergenInformation: getField(r, 'allergenInformation'),
+            approvalStatus: getField(r, 'approvalStatus'),
+            notes: '',
+            mainImageFilename: getField(r, 'mainImageFilename'),
+            imageFilenames: getField(r, 'imageFilenames'),
+            imageFolder: getField(r, 'imageFolder'),
+            mainImagePath: getField(r, 'mainImagePath') || getField(r, 'photoPath'),
+            allImagePaths: getField(r, 'allImagePaths'),
+            scrapeStatus: getField(r, 'scrapeStatus'),
+            photoPath: getField(r, 'mainImagePath') || getField(r, 'photoPath'),
+            status: 'pending',
+          };
+          parsed.push(recomputeRowError(row));
+        }
         if (!parsed.length) { alert('No data rows found'); return; }
         setExcelRows(parsed);
+        setExcelDetectedColumns(hasHeader
+          ? [...new Set(Object.values(detected).map(index => String(rows[0][index] ?? '').trim()).filter(Boolean))]
+          : []);
         setShowExcelUpload(true);
       } catch (err) {
         if (file.name.toLowerCase().endsWith('.numbers')) {
@@ -291,6 +643,31 @@ export default function CatalogPage() {
     else reader.readAsArrayBuffer(file);
   };
 
+  const handleExcelImagesSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).filter(file => /\.(jpe?g|png|webp)$/i.test(file.name));
+    e.target.value = '';
+    setExcelImageFiles(files);
+    const firstPath = (files[0] as File & { webkitRelativePath?: string } | undefined)?.webkitRelativePath || '';
+    setExcelImageRoot(firstPath.includes('/') ? firstPath.split('/')[0] : '');
+  };
+
+  const uploadExcelRowImages = async (row: ExcelRow): Promise<ProductPhotoData | undefined> => {
+    if (!excelImageFiles.length) return undefined;
+    const files = matchExcelImages(excelRowImagePaths(row), excelImageIndex).slice(0, 12);
+    if (!files.length) return undefined;
+    const photos: string[] = [];
+    const photoVariants: ProductImageVariant[] = [];
+    const imageAssetIds: string[] = [];
+    for (const file of files) {
+      const uploadRes = await productsApi.uploadPhoto(file, undefined, 'product');
+      const upload = uploadRes.data.data;
+      photos.push(upload.url);
+      photoVariants.push(upload.photoVariants);
+      if (upload.photoVariants?.assetId) imageAssetIds.push(upload.photoVariants.assetId);
+    }
+    return { photoUrl: photos[0], photos, photoVariants, imageAssetIds };
+  };
+
   const handleExcelUpload = async () => {
     const pending = excelRows.filter(i => i.status === 'pending' && !i.error);
     if (!pending.length) return;
@@ -302,7 +679,8 @@ export default function CatalogPage() {
       if (item.status !== 'pending' || item.error) { done++; setExcelProgress(Math.round((done / excelRows.length) * 100)); continue; }
       setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, status: 'uploading' } : r));
       try {
-        await persistCatalogProduct(item, { kind: 'excel', photoLocalPath: item.photoPath });
+        const photos = await uploadExcelRowImages(item);
+        await persistCatalogProduct(item, { kind: 'excel', photos }, undefined, categories);
         setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, status: 'done' } : r));
       } catch (e: any) {
         setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, status: 'error', error: e?.response?.data?.error || 'Failed' } : r));
@@ -312,6 +690,15 @@ export default function CatalogPage() {
     }
     setExcelUploading(false);
     await load();
+  };
+
+  const closeExcelUpload = () => {
+    setShowExcelUpload(false);
+    setExcelRows([]);
+    setExcelProgress(0);
+    setExcelDetectedColumns([]);
+    setExcelImageFiles([]);
+    setExcelImageRoot('');
   };
 
   const handleBulkFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -337,7 +724,7 @@ export default function CatalogPage() {
     for (const item of pending) {
       setBulkItems(prev => prev.map(i => i.file === item.file ? { ...i, status: 'uploading' } : i));
       try {
-        await persistCatalogProduct(item, { kind: 'image', file: item.file });
+        await persistCatalogProduct(item, { kind: 'image', file: item.file }, undefined, categories);
         setBulkItems(prev => prev.map(i => i.file === item.file ? { ...i, status: 'done' } : i));
       } catch (e: any) {
         setBulkItems(prev => prev.map(i => i.file === item.file ? { ...i, status: 'error', error: e?.response?.data?.error || 'Upload failed' } : i));
@@ -351,9 +738,14 @@ export default function CatalogPage() {
 
   const load = async () => {
     try {
-      const [catRes, prodRes] = await Promise.all([categoriesApi.getAll(), catalogApi.getAll()]);
+      const [catRes, prodRes, subRes] = await Promise.all([
+        categoriesApi.getAll(),
+        catalogApi.getAll(),
+        catalogApi.getSubcategories().catch(() => ({ data: { data: [] } })),
+      ]);
       setCategories(catRes.data.data || []);
       setProducts(prodRes.data.data || []);
+      setSubcategories(subRes.data.data || []);
     } catch {} finally { setLoading(false); }
   };
 
@@ -437,7 +829,7 @@ export default function CatalogPage() {
           photoVariants: orderedVariants,
           imageAssetIds: orderedVariants.flatMap(variant => variant.assetId ? [variant.assetId] : []),
         },
-      }, editing?.id);
+      }, editing?.id, categories);
       setEditorMode('list');
       setEditing(null);
       await load();
@@ -482,7 +874,7 @@ export default function CatalogPage() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <label className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 text-gray-600 dark:text-slate-400 text-xs font-semibold rounded-xl transition-colors cursor-pointer">
-            <Upload className="w-3.5 h-3.5" /> Bulk Upload
+            <Upload className="w-3.5 h-3.5" /> Bulk Images
             <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={e => { handleBulkFileSelect(e); setShowBulkUpload(true); }} />
           </label>
           <label className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:border-emerald-400 hover:text-emerald-600 text-gray-600 dark:text-slate-400 text-xs font-semibold rounded-xl transition-colors cursor-pointer">
@@ -658,11 +1050,19 @@ export default function CatalogPage() {
               <div className="space-y-4">
                 <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Basic Info</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <Field label="Product Name *"><input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={inp} maxLength={40} /></Field>
+                  <Field label="Product Name *"><input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} className={inp} /></Field>
                   <Field label="Local Name"><input value={form.localName} onChange={e => setForm(f => ({ ...f, localName: e.target.value }))} className={inp} maxLength={30} /></Field>
                   <Field label="Search Aliases (hidden)"><input value={form.searchAliases} onChange={e => setForm(f => ({ ...f, searchAliases: e.target.value }))} className={inp} /></Field>
-                  <Field label="Category"><select value={form.categoryId} onChange={e => setForm(f => ({ ...f, categoryId: e.target.value }))} className={inp}><option value="">Uncategorised</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-                  <Field label="Subcategory / Sub Category"><input value={form.subCategory} onChange={e => setForm(f => ({ ...f, subCategory: e.target.value }))} className={inp} /></Field>
+                  <Field label="Category"><select value={form.categoryId} onChange={e => {
+                    const categoryId = e.target.value;
+                    setForm(f => ({ ...f, categoryId, subcategoryId: findSubcategory(f.subCategory, categoryId)?.id || '' }));
+                  }} className={inp}><option value="">Uncategorised</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+                  <Field label="Subcategory / Sub Category"><input list="catalog-subcategory-options" value={form.subCategory} onChange={e => {
+                    const subCategory = e.target.value;
+                    setForm(f => ({ ...f, subCategory, subcategoryId: findSubcategory(subCategory, f.categoryId)?.id || '' }));
+                  }} className={inp} />
+                    <datalist id="catalog-subcategory-options">{subcategories.filter(sub => !form.categoryId || sub.categoryId === form.categoryId).map(sub => <option key={sub.id} value={sub.name} />)}</datalist>
+                  </Field>
                   <Field label="Food Type"><select value={form.foodType} onChange={e => setForm(f => ({ ...f, foodType: e.target.value as ProductFields['foodType'] }))} className={inp}><option value="veg">Veg (default)</option><option value="non_veg">Non-Veg</option><option value="egg">Egg</option><option value="na">N/A</option></select></Field>
                 </div>
                 <Field label="Short Description"><textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} className={`${inp} resize-none`} rows={2} /></Field>
@@ -678,10 +1078,6 @@ export default function CatalogPage() {
                 <Field label="Variant / Pack Size"><input value={form.variant} onChange={e => setForm(f => ({ ...f, variant: e.target.value }))} className={inp} /></Field>
                 <Field label="Unit"><input value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))} className={inp} /></Field>
                 <Field label="MRP"><input value={form.mrp} onChange={e => setForm(f => ({ ...f, mrp: e.target.value }))} className={inp} inputMode="decimal" /></Field>
-                <Field label="Selling / Reference Price"><input value={form.sellingPrice} onChange={e => setForm(f => ({ ...f, sellingPrice: e.target.value }))} className={inp} inputMode="decimal" /></Field>
-                <Field label="Discount"><input value={form.discountText} onChange={e => setForm(f => ({ ...f, discountText: e.target.value }))} className={inp} /></Field>
-                <Field label="Rating"><input value={form.rating} onChange={e => setForm(f => ({ ...f, rating: e.target.value }))} className={inp} inputMode="decimal" /></Field>
-                <Field label="Rating Count"><input value={form.ratingCount} onChange={e => setForm(f => ({ ...f, ratingCount: e.target.value }))} className={inp} inputMode="numeric" /></Field>
                 <Field label="Approval Status"><input value={form.approvalStatus} onChange={e => setForm(f => ({ ...f, approvalStatus: e.target.value }))} className={inp} /></Field>
                 <Field label="Quantity Value"><input value={form.quantityValue} onChange={e => setForm(f => ({ ...f, quantityValue: e.target.value }))} className={inp} inputMode="decimal" /></Field>
                 <Field label="Quantity Unit"><input value={form.quantityUnit} onChange={e => setForm(f => ({ ...f, quantityUnit: e.target.value }))} className={inp} /></Field>
@@ -796,7 +1192,7 @@ export default function CatalogPage() {
                     <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[10px] font-semibold text-gray-500 dark:text-slate-400 mb-1">{FIELD_LABELS.name}</label>
-                        <input type="text" value={item.name} disabled={bulkUploading} maxLength={40} placeholder="e.g. Fresh Tomatoes"
+                        <input type="text" value={item.name} disabled={bulkUploading} placeholder="e.g. Fresh Tomatoes"
                           onChange={e => setBulkItems(prev => prev.map((bi, i) => i === idx ? recomputeBulkItem({ ...bi, name: e.target.value }) : bi))}
                           className="w-full px-2 py-1 text-xs border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500 disabled:opacity-60" />
                       </div>
@@ -877,39 +1273,48 @@ export default function CatalogPage() {
       {/* ── Excel Upload Modal ── */}
       {showExcelUpload && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => !excelUploading && setShowExcelUpload(false)} />
+          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => !excelUploading && closeExcelUpload()} />
           <div className="relative bg-white dark:bg-slate-800 w-full sm:max-w-3xl rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col max-h-[85vh]">
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-slate-700 flex-shrink-0">
               <div>
                 <p className="text-sm font-bold text-gray-900 dark:text-white">Bulk Upload from Excel</p>
-                <p className="text-xs text-gray-500 mt-0.5">Name &amp; Category are required. Category accepts name or slug.</p>
-                <p className="text-xs text-gray-400 mt-0.5">Expected columns: {PRODUCT_COLUMNS.map(column => column.label).join(', ')}</p>
-                <div className="mt-2 overflow-x-auto">
-                  <table className="text-[10px] border border-gray-200 dark:border-slate-600 rounded-lg overflow-hidden">
-                    <thead className="bg-gray-50 dark:bg-slate-700/50 text-gray-500 dark:text-slate-400">
-                      <tr>
-                        {PRODUCT_COLUMNS.map((column, index) => (
-                          <th key={column.key} className={`px-2 py-1 ${index < PRODUCT_COLUMNS.length - 1 ? 'border-r border-gray-200 dark:border-slate-600' : ''}`}>{column.label}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="text-gray-700 dark:text-slate-300">
-                      <tr>
-                        {TEMPLATE_SAMPLE.map((value, index) => (
-                          <td key={PRODUCT_COLUMNS[index].key} className={`px-2 py-1 ${index < TEMPLATE_SAMPLE.length - 1 ? 'border-r border-gray-200 dark:border-slate-600' : ''}`}>{value}</td>
-                        ))}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <p className="text-xs text-gray-500 mt-0.5">Upload Master_Catalogue.xlsx directly, or download the Master Catalogue template.</p>
+                <p className="text-xs text-gray-500 mt-0.5">Product Name &amp; Category are required. Missing categories and subcategories are created automatically.</p>
+                <p className="text-xs text-gray-500 mt-0.5">MRP is imported from the catalogue; selling price is set on the store product page.</p>
+                {excelDetectedColumns.length > 0 && (
+                  <p className="mt-1 line-clamp-2 text-[10px] text-emerald-600 dark:text-emerald-400" title={excelDetectedColumns.join(', ')}>
+                    Detected columns: {excelDetectedColumns.join(', ')}
+                  </p>
+                )}
               </div>
               {!excelUploading && (
-                <button onClick={() => { setShowExcelUpload(false); setExcelRows([]); setExcelProgress(0); }}
+                <button onClick={closeExcelUpload}
                   className="p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-700">
                   <X className="w-4 h-4 text-gray-500" />
                 </button>
               )}
             </div>
+
+            {!excelUploading && (
+              <div className="px-5 pt-3 flex-shrink-0 space-y-1.5">
+                <label className="flex items-center justify-center gap-2 w-full py-2.5 border-2 border-dashed border-gray-200 dark:border-slate-600 rounded-xl text-xs font-semibold text-gray-500 hover:border-emerald-400 hover:text-emerald-600 cursor-pointer transition-colors">
+                  <FolderOpen className="w-4 h-4" />
+                  {excelImageFiles.length
+                    ? `${excelImageFiles.length} image files selected${excelImageRoot ? ` from ${excelImageRoot}` : ''}`
+                    : 'Select product images folder (optional)'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden"
+                    {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+                    onChange={handleExcelImagesSelect} />
+                </label>
+                {excelImageFiles.length > 0 && (
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-gray-500">
+                    <span>{excelMatchedImageCount > 0 ? `${excelMatchedImageCount} images match the Excel paths` : 'No image paths matched yet. Check Main Image Path / All Image Paths.'}</span>
+                    <button type="button" onClick={() => { setExcelImageFiles([]); setExcelImageRoot(''); }} className="font-semibold text-red-500">Clear</button>
+                  </div>
+                )}
+                <p className="text-[10px] text-gray-500">Matches Main Image Path, All Image Paths, Image Folder and Image Filenames. The selected root folder is ignored.</p>
+              </div>
+            )}
 
             {excelUploading && (
               <div className="px-5 pt-3 flex-shrink-0">
@@ -924,11 +1329,11 @@ export default function CatalogPage() {
             )}
 
             <div className="overflow-auto flex-1 p-4">
-              <table className="w-full text-xs">
+              <table className="w-full min-w-[1320px] text-xs">
                 <thead>
                   <tr className="text-left text-gray-500 dark:text-slate-400">
-                    {PRODUCT_COLUMNS.map(column => (
-                      <th key={column.key} className="pb-2 pr-2">{column.key === 'category' ? 'Category *' : column.label}</th>
+                    {EXCEL_PREVIEW_COLUMNS.map(column => (
+                      <th key={column.key} className="pb-2 pr-2">{column.label}</th>
                     ))}
                     <th className="pb-2"></th>
                   </tr>
@@ -942,22 +1347,12 @@ export default function CatalogPage() {
                           className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60" />
                       </td>
                       <td className="py-2 pr-2">
-                        <input type="text" value={row.localName} disabled={excelUploading}
-                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, localName: e.target.value } : r))}
-                          className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60" />
-                      </td>
-                      <td className="py-2 pr-2">
-                        <input type="text" value={row.searchAliases} disabled={excelUploading}
-                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, searchAliases: e.target.value } : r))}
-                          className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60" />
-                      </td>
-                      <td className="py-2 pr-2">
                         <select value={row.categoryId} disabled={excelUploading}
                           onChange={e => setExcelRows(prev => prev.map((r, i) => {
                             if (i !== idx) return r;
                             const categoryId = e.target.value;
                             const categoryRaw = categoryId ? (categories.find(c => c.id === categoryId)?.name || r.categoryRaw) : '';
-                            return recomputeRowError({ ...r, categoryId, categoryRaw });
+                            return recomputeRowError({ ...r, categoryId, categoryRaw, subcategoryId: findSubcategory(r.subCategory, categoryId)?.id || '' });
                           }))}
                           className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60">
                           <option value="">Select</option>
@@ -966,15 +1361,51 @@ export default function CatalogPage() {
                         {row.error && <p className="text-[10px] text-red-500 mt-0.5">{row.error}</p>}
                       </td>
                       <td className="py-2 pr-2">
+                        <input type="text" list={`excel-subcategories-${idx}`} value={row.subCategory} disabled={excelUploading}
+                          onChange={e => setExcelRows(prev => prev.map((r, i) => {
+                            if (i !== idx) return r;
+                            const subCategory = e.target.value;
+                            return { ...r, subCategory, subcategoryId: findSubcategory(subCategory, r.categoryId)?.id || '' };
+                          }))}
+                          className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60" />
+                        <datalist id={`excel-subcategories-${idx}`}>{subcategories.filter(sub => !row.categoryId || sub.categoryId === row.categoryId).map(sub => <option key={sub.id} value={sub.name} />)}</datalist>
+                      </td>
+                      <td className="py-2 pr-2">
+                        <input type="text" value={row.brand} disabled={excelUploading}
+                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, brand: e.target.value } : r))}
+                          className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60" />
+                      </td>
+                      <td className="py-2 pr-2">
+                        <input type="text" value={row.variant} disabled={excelUploading}
+                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, variant: e.target.value } : r))}
+                          className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60" />
+                      </td>
+                      <td className="py-2 pr-2">
+                        <input type="text" value={row.mrp} disabled={excelUploading}
+                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, mrp: e.target.value } : r))}
+                          className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60" />
+                      </td>
+                      <td className="py-2 pr-2">
+                        <select value={row.foodType || ''} disabled={excelUploading}
+                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, foodType: e.target.value as ProductFields['foodType'] } : r))}
+                          className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60">
+                          <option value="">Select</option>
+                          <option value="veg">Veg</option>
+                          <option value="non_veg">Non-Veg</option>
+                          <option value="egg">Egg</option>
+                          <option value="na">NA</option>
+                        </select>
+                      </td>
+                      <td className="py-2 pr-2">
                         <input type="text" value={row.description} disabled={excelUploading}
-                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, description: e.target.value } : r))}
+                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, description: e.target.value, fullDescription: e.target.value } : r))}
                           className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60" />
                       </td>
                       <td className="py-2 pr-2">
                         <input type="text" value={row.photoPath} disabled={excelUploading}
-                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, photoPath: e.target.value } : r))}
+                          onChange={e => setExcelRows(prev => prev.map((r, i) => i === idx ? { ...r, photoPath: e.target.value, mainImagePath: e.target.value } : r))}
                           className="w-full px-2 py-1 border border-gray-200 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-gray-900 dark:text-white disabled:opacity-60"
-                          placeholder="uploads/products/..." />
+                          placeholder="Products/.../image.jpg" />
                       </td>
                       <td className="py-2 text-center">
                         {row.status === 'done' && <span className="text-emerald-500">✓</span>}
@@ -1002,13 +1433,13 @@ export default function CatalogPage() {
 
             <div className="px-5 py-4 border-t border-gray-100 dark:border-slate-700 flex-shrink-0 flex gap-3">
               {excelRows.length > 0 && excelRows.every(i => i.status === 'done') && !excelUploading ? (
-                <button onClick={() => { setShowExcelUpload(false); setExcelRows([]); setExcelProgress(0); }}
+                <button onClick={closeExcelUpload}
                   className="flex-1 py-2.5 text-sm font-semibold text-white bg-emerald-500 rounded-xl hover:bg-emerald-600 transition-colors">
                   Done
                 </button>
               ) : (
                 <>
-                  <button onClick={() => { setShowExcelUpload(false); setExcelRows([]); }} disabled={excelUploading}
+                  <button onClick={closeExcelUpload} disabled={excelUploading}
                     className="flex-1 py-2.5 text-sm font-semibold text-gray-600 dark:text-slate-300 bg-gray-100 dark:bg-slate-700 rounded-xl disabled:opacity-50">
                     Cancel
                   </button>

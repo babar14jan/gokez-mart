@@ -139,25 +139,17 @@ export function normalizeSearchAliases(value: unknown): string[] {
 }
 
 /**
- * Name limits.
- *
- * The storefront renders the main name and the local (Hindi) name together as
- * one bracketed label, so the limits are sized for that combined string: a
- * 40-character name plus a 30-character local name still fits a phone card
- * over the three lines the card allows. The hub inputs enforce the same
- * numbers.
+ * The local (Hindi) name stays bounded because the storefront renders it next
+ * to the main name. Product names themselves may be any length; long names are
+ * handled by ellipsis in the UI instead of being rejected at import time.
  */
-export const MAX_PRODUCT_NAME_LENGTH = 40;
 export const MAX_LOCAL_NAME_LENGTH = 30;
 
-/** Trims a product name and rejects one that is empty or over the limit. */
+/** Trims a product name and rejects one that is empty. */
 export function normalizeProductName(value: unknown, label = 'Product name'): string {
   if (typeof value !== 'string') throw badRequest(`${label} is required`);
   const name = value.trim().replace(/\s+/g, ' ');
   if (!name) throw badRequest(`${label} is required`);
-  if (name.length > MAX_PRODUCT_NAME_LENGTH) {
-    throw badRequest(`${label} must be ${MAX_PRODUCT_NAME_LENGTH} characters or fewer`);
-  }
   return name;
 }
 
