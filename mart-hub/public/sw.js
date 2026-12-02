@@ -204,7 +204,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.destination === 'style' || e.request.destination === 'script') {
     e.respondWith((async () => {
       const cached = await caches.match(e.request);
-      if (cached) return cached;
+      if (cached && cached.ok && !(cached.headers.get('content-type') || '').includes('text/html')) return cached;
       try {
         const response = await fetch(e.request);
         const type = response.headers.get('content-type') || '';
