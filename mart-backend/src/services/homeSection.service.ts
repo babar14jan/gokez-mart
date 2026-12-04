@@ -22,6 +22,8 @@ export interface HomeSectionConfig {
   categorySlugs?: string[];
   // Hand-picked / ordered product ids
   productIds: string[];
+  // Featured product for a promo banner image/link
+  productId?: string | null;
   // Exclusions
   excludeProductIds?: string[];
   // Hard cap
@@ -146,6 +148,9 @@ export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
     if (productIds.length >= MAX_PRODUCT_IDS) break;
   }
 
+  const rawProductId = typeof source.productId === 'string' ? source.productId.trim() : '';
+  const productId = rawProductId && rawProductId.length <= MAX_PRODUCT_ID_LEN ? rawProductId : null;
+
   const rawExc = Array.isArray(source.excludeProductIds) ? source.excludeProductIds : [];
   const excludeSeen = new Set<string>();
   const excludeProductIds: string[] = [];
@@ -183,6 +188,7 @@ export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   const result: any = { categorySlug: categorySlug || (categorySlugs[0] || null), productIds, limit, layout };
   const has = (key: string) => Object.prototype.hasOwnProperty.call(source, key);
   if (has('categorySlugs')) result.categorySlugs = categorySlugs;
+  if (productId !== null) result.productId = productId;
   if (has('excludeProductIds')) result.excludeProductIds = excludeProductIds;
   if (fallback !== 'none') result.fallback = fallback;
   if (sort !== 'catalogue') result.sort = sort;

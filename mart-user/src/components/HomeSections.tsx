@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import type { Category, HomeSection, Product } from '../services/api';
 import ProductCard, { getDiscountedPrice } from './ProductCard';
 import Button from './ui/Button';
@@ -115,11 +116,31 @@ export interface ResolvedSection {
 interface HomeSectionsProps {
   entries: ResolvedSection[];
   categories: Category[];
+  products: Product[];
   onViewAll: (section: HomeSection, items: Product[]) => void;
   onSelectCategory: (slug: string) => void;
 }
 
-export default function HomeSections({ entries, categories, onViewAll, onSelectCategory }: HomeSectionsProps) {
+function openBannerHref(href: string, onSelectCategory: (slug: string) => void) {
+  if (href.startsWith('#')) {
+    window.location.hash = href;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    return;
+  }
+  if (href.startsWith('/category/')) {
+    const slug = href.split('/category/')[1]?.split('?')[0];
+    if (slug) onSelectCategory(slug);
+    return;
+  }
+  if (href.startsWith('/')) {
+    window.history.pushState({}, '', href);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    return;
+  }
+  if (/^(https?:|mailto:|tel:)/i.test(href)) window.location.assign(href);
+}
+
+export default function HomeSections({ entries, categories, products, onViewAll, onSelectCategory }: HomeSectionsProps) {
   return (
     <div className="space-y-8">
       {entries.map(({ section, items }) => {
@@ -136,18 +157,24 @@ export default function HomeSections({ entries, categories, onViewAll, onSelectC
 
         const viewAllLabel = section.badge || 'View all';
 
-        if (isBanner && section.config?.imageUrl) {
-          const href = section.config.href;
-          const btnText = (section.config as any).buttonText || (section.config as any).cta || section.badge || (href ? 'Shop now' : null);
+        const promoProduct = section.config?.productId
+          ? products.find(product => product.id === section.config.productId)
+          : undefined;
+        const bannerImage = section.config?.imageUrl || promoProduct?.photoUrl || null;
+        if (isBanner && (bannerImage || promoProduct)) {
+          const href = section.config?.href || (promoProduct ? `/product/${promoProduct.id}` : null);
+          const btnText = section.config?.buttonText || section.config?.cta || (promoProduct ? 'View details' : (section.badge || (href ? 'Shop now' : null)));
           const el = (
             <div className="relative w-full rounded-2xl overflow-hidden">
-              <img src={section.config.imageUrl} alt={section.config.alt || section.title} className="w-full h-44 sm:h-56 object-cover" />
+              {bannerImage
+                ? <img src={bannerImage} alt={section.config?.alt || promoProduct?.name || section.title} loading="lazy" className="w-full h-44 sm:h-56 object-cover" />
+                : <div className="h-44 w-full bg-gradient-to-r from-gokez-700 to-gokez-500 sm:h-56" />}
               {(section.title || section.subtitle || btnText) && (
                 <div className="absolute inset-0 flex flex-col justify-end p-4 bg-gradient-to-t from-black/60 to-transparent">
                   {section.title && <p className="text-base font-bold text-white">{typeof section.title === 'string' ? section.title.replace(/\b\w/g, c => c.toUpperCase()) : section.title}</p>}
                   {section.subtitle && <p className="text-xs text-white/90 mt-0.5">{typeof section.subtitle === 'string' ? section.subtitle.replace(/\b\w/g, c => c.toUpperCase()) : section.subtitle}</p>}
                   {btnText && href && (
-                    <button type="button" onClick={(e:any)=>{ e.preventDefault(); e.stopPropagation(); if(href.startsWith('#')){window.location.hash = href; window.dispatchEvent(new HashChangeEvent('hashchange'));} else if(href.startsWith('/category/')){const slug = href.split('/category/')[1]?.split('?')[0]; if (slug) onSelectCategory(slug);}}} className="mt-2 self-start inline-flex items-center rounded-full border border-white/60 bg-white px-3.5 py-2 text-xs font-bold text-gokez-800 shadow-sm transition-colors hover:bg-cream-50">{btnText}</button>
+                    <button type="button" onClick={(e:any)=>{ e.preventDefault(); e.stopPropagation(); openBannerHref(href, onSelectCategory); }} className="mt-2 self-start inline-flex items-center rounded-full border border-white/60 bg-white px-3.5 py-2 text-xs font-bold text-gokez-800 shadow-sm transition-colors hover:bg-cream-50">{btnText}</button>
                   )}
                   {btnText && !href && (
                     <span className="mt-2 self-start inline-flex items-center px-3 py-1.5 rounded-lg bg-white/90 text-gray-900 text-xs font-semibold border border-white/60 shadow-sm">{btnText}</span>
@@ -160,18 +187,16 @@ export default function HomeSections({ entries, categories, onViewAll, onSelectC
             if (!href) return;
             e.preventDefault();
             e.stopPropagation();
-            if (href.startsWith('#')) {
-              window.location.hash = href;
-              return;
-            } else if (href.startsWith('/category/')) {
-              const slug = href.split('/category/')[1]?.split('?')[0];
-              if (slug) onSelectCategory(slug);
-              return;
-            }
+            openBannerHref(href, onSelectCategory);
+          };
+          const onKeyDown = (e: any) => {
+            if (!href || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            openBannerHref(href, onSelectCategory);
           };
           return (
             <section key={section.id}>
-              {href ? <div onClick={onClick} role="button" tabIndex={0} className="block cursor-pointer">{el}</div> : el}
+              {href ? <div onClick={onClick} onKeyDown={onKeyDown} role="button" tabIndex={0} className="block cursor-pointer">{el}</div> : el}
             </section>
           );
         }
@@ -218,6 +243,23 @@ export default function HomeSections({ entries, categories, onViewAll, onSelectC
                     <ProductCard product={p} />
                   </div>
                 ))}
+                {canViewAll && visibleItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onViewAll(section, items)}
+                    className={`${homeRowCardWidth} group flex flex-shrink-0 flex-col overflow-hidden rounded-xl border border-cream-200 bg-white text-left shadow-card transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-lift active:scale-[0.98] md:w-auto md:min-w-0 md:shrink dark:border-slate-700 dark:bg-slate-800`}
+                  >
+                    <span className="flex aspect-square w-full items-center justify-center bg-gradient-to-br from-gokez-50 to-cream-100 dark:from-slate-700 dark:to-slate-800">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-gokez-700 shadow-sm transition-transform group-hover:translate-x-0.5 dark:bg-slate-900 dark:text-gokez-300">
+                        <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                    </span>
+                    <span className="flex flex-1 flex-col px-2 pb-2.5 pt-1.5">
+                      <span className="text-[13px] font-semibold leading-[1.3] text-ink dark:text-white">{viewAllLabel}</span>
+                      <span className="mt-auto pt-1.5 text-[11px] font-medium leading-none text-gray-500 dark:text-slate-400">See all products</span>
+                    </span>
+                  </button>
+                )}
               </div>
             ) : layout === 'grid' ? (
               <div className={`grid ${productGridCols} gap-2.5`}>

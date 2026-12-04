@@ -424,6 +424,7 @@ export default function App() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [pendingCategorySlug, setPendingCategorySlug] = useState<string | null>(null);
+  const [pendingCategoryId, setPendingCategoryId] = useState<string | null>(null);
   const [carouselPosition] = useState<'top' | 'bottom'>(() => {
     try {
       if (localStorage.getItem('mart_has_delivered_order') === '1') return 'bottom';
@@ -532,7 +533,7 @@ export default function App() {
   const productPage = view === 'home' || view === 'categories' || view === 'orders' || view === 'fresh';
   const productPageBottom = cartItems > 0 ? PAGE_BOTTOM_CART : PAGE_BOTTOM;
 
-  const searchPrompt = useRotatingSearchPrompt(products);
+  const searchPrompt = useRotatingSearchPrompt(products, categories);
   // Delivery-area state lives in the shared zone store so the navbar picker, the
   // Account page toggle and this catalog loader all read/write one source of truth.
   const selectedZone = useZoneStore(s => s.selectedZone);
@@ -1632,6 +1633,7 @@ export default function App() {
         } else {
           setView('home');
           setPendingCategorySlug(null);
+          setPendingCategoryId(null);
         }
         window.history.replaceState({}, '', path);
         window.dispatchEvent(new PopStateEvent('popstate'));
@@ -1839,7 +1841,7 @@ export default function App() {
         // padding here would make the content taller than the scrollport and
         // re-introduce the outer "second scroll" the pane is meant to replace.
         <div className="h-full">
-          <CategoriesView categories={categories} products={products} initialCategorySlug={pendingCategorySlug} loading={loading} onEmpty={() => setView('home')} paneScrollRef={setCategoriesPaneEl} />
+          <CategoriesView categories={categories} products={products} initialCategoryId={pendingCategoryId} initialCategorySlug={pendingCategorySlug} loading={loading} onEmpty={() => setView('home')} paneScrollRef={setCategoriesPaneEl} />
         </div>
       ) : view === 'product' ? (
         <DeferredPage>
@@ -1917,32 +1919,39 @@ export default function App() {
 
           {/* Shop by categories */}
           {(() => {
-            const visibleCategories = categories.filter(cat => products.some(product => product.categoryId === cat.id));
+            const visibleCategories = categories
+              .filter(cat => products.some(product => product.categoryId === cat.id))
+              .slice(0, 8);
             if (visibleCategories.length === 0) return null;
             return (
               <section className="mt-4 mb-6">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <h2 className="text-base font-bold text-gray-900 dark:text-white">Shop by categories</h2>
                   <button type="button" onClick={() => {
+                    setPendingCategoryId(null);
                     setPendingCategorySlug(null);
                     handleNavChange('categories');
                   }} className="rounded-full border border-gokez-200 bg-white px-3 py-1.5 text-xs font-bold text-gokez-800 transition-colors hover:border-gokez-300 hover:bg-gokez-50 dark:border-gokez-800 dark:bg-slate-800 dark:text-white dark:hover:bg-gokez-900/30">
                     See all
                   </button>
                 </div>
-                <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-hide">
+                <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-6 md:grid-cols-8">
                   {visibleCategories.map(cat => {
-                    const imageUrl = cat.icon?.startsWith('/') || cat.icon?.startsWith('http') ? cat.icon : null;
+                    const icon = cat.icon?.trim() || '';
+                    const imageUrl = icon.startsWith('/') || icon.startsWith('http') ? icon : null;
                     return (
                       <button key={cat.id} type="button" onClick={() => {
+                        setPendingCategoryId(cat.id);
                         setPendingCategorySlug(cat.slug || null);
                         handleNavChange('categories');
                       }}
-                        className="flex w-[84px] min-w-[84px] flex-col items-center gap-2 text-center">
-                        <span className="flex h-[84px] w-[84px] items-center justify-center overflow-hidden rounded-2xl bg-cream-100 ring-1 ring-black/5 dark:bg-slate-700 dark:ring-white/10">
+                        className="group flex min-w-0 flex-col items-center gap-2 text-center">
+                        <span className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-gokez-50 p-2 ring-1 ring-gokez-100 transition-colors group-hover:bg-gokez-100 group-active:bg-gokez-100 dark:bg-slate-800 dark:ring-slate-700">
                           {imageUrl
                             ? <img src={imageUrl} alt={cat.name} loading="lazy" className="h-full w-full object-contain" />
-                            : <span className="text-4xl leading-none" aria-hidden="true">{cat.icon || '🛒'}</span>}
+                            : icon
+                              ? <span className="text-3xl leading-none sm:text-4xl" aria-hidden="true">{icon}</span>
+                              : <img src="/category-fallback.svg" alt="" loading="lazy" className="h-full w-full object-contain" />}
                         </span>
                         <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-gray-800 dark:text-slate-200">{cat.name}</span>
                       </button>
@@ -1972,7 +1981,9 @@ export default function App() {
               <HomeSections
                 entries={resolvedHomeSections}
                 categories={categories}
+                products={products}
                 onSelectCategory={(slug) => {
+                  setPendingCategoryId(null);
                   setPendingCategorySlug(slug);
                   setView('categories');
                 }}
@@ -1990,6 +2001,7 @@ export default function App() {
                     const cfg = section.config || {};
                     const slugs = Array.isArray((cfg as any).categorySlugs) ? (cfg as any).categorySlugs : ((cfg as any).categorySlug ? [(cfg as any).categorySlug] : []);
                     if (slugs.length === 1) {
+                      setPendingCategoryId(null);
                       setPendingCategorySlug(String(slugs[0]));
                       setView('categories');
                       return;
@@ -2004,6 +2016,7 @@ export default function App() {
                   if (kind === 'top_picks' || kind === 'manual') {
                     setView('categories');
                     setPendingCategorySlug(null);
+                    setPendingCategoryId(null);
                     return;
                   }
                   setView('categories');

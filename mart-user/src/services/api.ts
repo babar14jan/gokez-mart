@@ -230,6 +230,7 @@ export interface HomeSection {
     categorySlug?: string | null;
     categorySlugs?: string[];
     productIds?: string[];
+    productId?: string | null;
     excludeProductIds?: string[];
     limit?: number | null;
     layout?: 'row' | 'grid' | 'hero' | 'tiles' | null;
@@ -244,6 +245,8 @@ export interface HomeSection {
     href?: string | null;
     alt?: string | null;
     columns?: number | null;
+    buttonText?: string | null;
+    cta?: string | null;
   };
   items?: Product[];
 }

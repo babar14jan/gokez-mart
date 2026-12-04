@@ -15,7 +15,7 @@ const KINDS = [
   { key: 'below_30', label: 'Below ₹30', hint: 'Auto-show active in-stock products with a discounted price under ₹30.', icon: Package, usesProducts: false, multiCategory: true },
   { key: 'bestsellers', label: 'Bestsellers', hint: 'Top-selling products for this store in the last 30 days.', icon: Sparkles, usesProducts: false, multiCategory: true },
   { key: 'new_arrivals', label: 'New arrivals', hint: 'Recently added products.', icon: Sparkles, usesProducts: false, multiCategory: true },
-  { key: 'banner', label: 'Banner', hint: 'Image with an optional link.', icon: Image, usesProducts: false, multiCategory: false },
+  { key: 'banner', label: 'Banner', hint: 'Promo image with text, CTA and an optional featured product.', icon: Image, usesProducts: false, multiCategory: false },
   { key: 'referral_banner', label: 'Referral banner', hint: '16:5 Refer & Earn banner with the customer\'s own code.', icon: Image, usesProducts: false, multiCategory: false },
   { key: 'category_tiles', label: 'Category tiles', hint: 'Tap to jump to categories.', icon: LayoutGrid, usesProducts: false, multiCategory: true },
   { key: 'fresh', label: 'Fresh page', hint: 'Choose the Fresh tabs (categories) and how products display.', icon: LayoutGrid, usesProducts: false, multiCategory: true },
@@ -29,6 +29,7 @@ interface FormState {
   subtitle: string;
   categorySlugs: string[];
   productIds: string[];
+  productId: string;
   excludeProductIds: string[];
   limit: string;
   columns: '' | '2' | '3' | '4';
@@ -48,7 +49,7 @@ interface FormState {
 
 const emptyForm = (k: KindKey): FormState => ({
   kind: k, title: k === 'fresh' ? 'Fresh' : (k === 'referral_banner' ? 'Refer & Earn' : (KINDS.find(x => x.key === k)?.label || k)), subtitle: '',
-  categorySlugs: k === 'fresh' ? ['vegetables'] : [], productIds: [], excludeProductIds: [],
+  categorySlugs: k === 'fresh' ? ['vegetables'] : [], productIds: [], productId: '', excludeProductIds: [],
   limit: k === 'below_30' ? '30' : '', columns: '', layout: '', isEnabled: true, badge: '',
   fallback: 'none', sort: 'catalogue',
   imageUrl: '', buttonText: '', href: '', alt: '', visibilityRule: 'always', aspectRatio: '16/5', buttonColor: 'white',
@@ -129,6 +130,7 @@ export default function HomeSectionsPage() {
       subtitle: s.subtitle || '',
       categorySlugs: slugs,
       productIds: Array.isArray(cfg.productIds) ? cfg.productIds : [],
+      productId: cfg.productId || '',
       excludeProductIds: Array.isArray(cfg.excludeProductIds) ? cfg.excludeProductIds : [],
       limit: cfg.limit != null ? String(cfg.limit) : '',
       columns: cfg.columns != null ? String(cfg.columns) as FormState['columns'] : '',
@@ -164,6 +166,7 @@ export default function HomeSectionsPage() {
         config: {
           categorySlugs: form.categorySlugs,
           productIds: form.kind === 'fresh' ? [] : form.productIds,
+          productId: form.kind === 'banner' ? (form.productId || null) : null,
           excludeProductIds: form.kind === 'fresh' ? [] : form.excludeProductIds,
           limit: limitNum != null && Number.isFinite(limitNum) ? limitNum : null,
           columns: form.columns ? Number(form.columns) : null,
@@ -250,6 +253,7 @@ export default function HomeSectionsPage() {
 
   const activeKind = KINDS.find(k => k.key === form.kind);
   const selectedProducts = form.productIds.map((id: string) => products.find((product: any) => product.id === id)).filter(Boolean);
+  const selectedBannerProduct = form.productId ? products.find((product: any) => product.id === form.productId) : null;
   const filteredProducts = products
     .filter((product: any) => (product.name || '').toLowerCase().includes(productSearch.trim().toLowerCase()))
     .slice(0, 80);
@@ -295,7 +299,8 @@ export default function HomeSectionsPage() {
           {sections.map((s, i) => {
             const Icon = KINDS.find(k => k.key === (s.kind || s.sectionKey))?.icon || LayoutGrid;
             const kindLabel = KINDS.find(k => k.key === (s.kind || s.sectionKey))?.label || s.kind || s.sectionKey;
-            const thumbs = (s.config?.productIds || []).slice(0,4).map((pid: string) => products.find(p => p.id === pid)).filter(Boolean);
+            const thumbIds = [s.config?.productId, ...(s.config?.productIds || [])].filter(Boolean);
+            const thumbs = thumbIds.slice(0,4).map((pid: string) => products.find(p => p.id === pid)).filter(Boolean);
             return (
             <div key={s.id}
               draggable
@@ -435,6 +440,34 @@ export default function HomeSectionsPage() {
 
               {(form.kind === 'banner' || form.kind === 'referral_banner') && (
                 <div className="space-y-2">
+                  {form.kind === 'banner' && (
+                    <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-600">
+                      <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-slate-300">Featured product <span className="text-gray-400">(optional)</span></label>
+                      {selectedBannerProduct ? (
+                        <div className="mb-2 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-2 py-1.5 dark:border-emerald-800 dark:bg-emerald-900/20">
+                          <SmartImage src={selectedBannerProduct.photoUrl} className="h-8 w-8 flex-shrink-0 rounded-lg" imgClassName="object-cover" fallback={<div className="h-8 w-8 rounded-lg bg-gray-100 dark:bg-slate-700" />} />
+                          <span className="min-w-0 flex-1 truncate text-xs text-gray-900 dark:text-white">{selectedBannerProduct.name}</span>
+                          <button type="button" onClick={() => setForm(f => ({ ...f, productId: '' }))}><X className="h-3.5 w-3.5 text-red-400" /></button>
+                        </div>
+                      ) : (
+                        <p className="mb-2 text-[11px] text-gray-400">Choose a product to use its photo and open its detail page by default.</p>
+                      )}
+                      <div className="relative mb-2">
+                        <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                        <input value={productSearch} onChange={e => setProductSearch(e.target.value)} className={`${inp} pl-9`} placeholder="Search product for this banner..." />
+                      </div>
+                      <div className="max-h-36 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-100 dark:divide-slate-700 dark:border-slate-700">
+                        {filteredProducts.map((p: any) => (
+                          <button key={p.id} type="button" onClick={() => setForm(f => ({ ...f, productId: p.id, imageUrl: '' }))} className="flex w-full items-center gap-2 px-2 py-1.5 text-left">
+                            <SmartImage src={p.photoUrl} className="h-7 w-7 flex-shrink-0 rounded-lg" imgClassName="object-cover" fallback={<div className="h-7 w-7 rounded-lg bg-gray-100 dark:bg-slate-700" />} />
+                            <span className="min-w-0 flex-1 truncate text-xs text-gray-900 dark:text-white">{p.name}</span>
+                            {form.productId === p.id && <span className="text-[10px] font-semibold text-emerald-600">Selected</span>}
+                          </button>
+                        ))}
+                        {filteredProducts.length === 0 && <p className="px-3 py-3 text-[11px] text-gray-400">No products match your search.</p>}
+                      </div>
+                    </div>
+                  )}
                   <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Image URL</label><input value={form.imageUrl || ''} onChange={e => setForm((f:any) => ({...f, imageUrl: e.target.value}))} className={inp} placeholder="https://..." /></div>
                   <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Or upload image</label><input type="file" accept="image/*" disabled={uploadingImage} onChange={e => handleImageUpload(e.target.files?.[0] || null)} className={inp} /></div>
                   <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Button text (optional)</label><input value={(form as any).buttonText || ''} onChange={e => setForm((f:any) => ({...f, buttonText: e.target.value} as any))} className={inp} placeholder="Shop now" /></div>
@@ -455,6 +488,7 @@ export default function HomeSectionsPage() {
                       <option value="custom">Custom URL</option>
                     </select>
                     {form.href && !String(form.href).startsWith('#') && !String(form.href).startsWith('/category/') && <input value={form.href} onChange={e => setForm((f:any) => ({...f, href: e.target.value}))} className={`${inp} mt-2`} placeholder="https://..." />}
+                    {form.kind === 'banner' && form.productId && !form.href && <p className="mt-1 text-[11px] text-gray-400">Leave empty to open the featured product automatically.</p>}
                   </div>
                 </div>
               )}
