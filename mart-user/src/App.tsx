@@ -35,6 +35,7 @@ import SmartImage from './components/SmartImage';
 import WelcomeVisual from './components/WelcomeVisual';
 import LoginModal from './components/LoginModal';
 import PermissionsOnboarding from './components/PermissionsOnboarding';
+import BrandFooter from './components/BrandFooter';
 
 import CheckoutPage from './pages/CheckoutPage';
 import DealsPage from './pages/DealsPage';
@@ -57,7 +58,7 @@ import { useLoginFlowStore } from './store/loginFlowStore';
 import { BOOT_LOGIN_DONE_KEY, useAccountLoginStore } from './store/accountLoginStore';
 import { track, getFunnelChannel } from './utils/track';
 import { saveTrackingToken } from './utils/guestTracking';
-import { APP_CHROME_DARK, APP_CHROME_LIGHT, BRAND_NAME, PARENT_COMPANY, PARENT_COMPANY_URL, WELCOME_SEEN_KEY } from './constants/brand';
+import { APP_CHROME_DARK, APP_CHROME_LIGHT, BRAND_NAME, WELCOME_SEEN_KEY } from './constants/brand';
 import { ORDER_PROGRESS_LABELS, STATUS_LABELS } from './utils/orderStatus';
 import { REFERRAL_LINK_CODE_KEY, referralCodeFromSearch } from './utils/referral';
 import { configureNativeChrome, hasNativeLocationPermission, isNativeAndroid, setNativeStatusBar, watchNativeBackButton } from './services/nativeApp';
@@ -1702,6 +1703,7 @@ export default function App() {
           <BottomNav active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh'} onChange={handleNavChange} onOpenSearch={openFreshPage} freshActive={view === 'fresh'} />
         </div>
       ) : null}
+      footer={!['welcome','permissions','categories'].includes(view) && !checkoutActive && !loginPageActive ? <BrandFooter /> : undefined}
     >
 
       {/* One dialog for both checkout mounts. Resolved explicitly in both
@@ -2051,22 +2053,6 @@ export default function App() {
             <HomeCarousel className="pb-2" />
           )}
 
-          {/* Footer */}
-          <footer className="mt-8 border-t-2 border-emerald-200 bg-white/80 pb-5 pt-6 dark:border-emerald-900/60 dark:bg-slate-900/70">
-            <div className="mx-auto max-w-xl sm:max-w-4xl">
-              <div className="mb-3 flex items-center justify-center gap-3 text-xs text-gray-500 dark:text-slate-400">
-                <button type="button" onClick={() => { setView('privacy'); window.history.pushState({}, '', '/privacy'); }} className="hover:text-emerald-600 dark:hover:text-emerald-400">Privacy Policy</button>
-                <span aria-hidden="true">&middot;</span>
-                <button type="button" onClick={() => { setView('terms'); window.history.pushState({}, '', '/terms'); }} className="hover:text-emerald-600 dark:hover:text-emerald-400">Terms of Service</button>
-              </div>
-              <p className="text-center text-[11px] text-gray-500 dark:text-slate-400">
-                &copy; {new Date().getFullYear()} {BRAND_NAME}{' · '}A product of{' '}
-                <a href={PARENT_COMPANY_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300 hover:underline">
-                  {PARENT_COMPANY}
-                </a>
-              </p>
-            </div>
-          </footer>
         </main>
       )}
     </AppShell>

@@ -40,6 +40,8 @@ interface AppShellProps {
   bottomNavHidden?: boolean;
   /** Page content, rendered inside the single scroll area. */
   children: ReactNode;
+  /** Global footer rendered inside the scroll area, below page content. */
+  footer?: ReactNode;
 }
 
 /**
@@ -75,6 +77,7 @@ export default function AppShell({
   bottomNav,
   bottomNavHidden = false,
   children,
+  footer,
 }: AppShellProps) {
   return (
     <div className={`app-shell dark:bg-slate-900 font-sans ${className}`}>
@@ -92,6 +95,7 @@ export default function AppShell({
         onTouchCancel={onTouchCancel}
       >
         {children}
+        {footer}
       </div>
 
       {floatingCart}
