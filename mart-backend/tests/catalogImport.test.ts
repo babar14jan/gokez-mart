@@ -264,6 +264,8 @@ describe('Master catalogue import', () => {
 
   test('catalogue upload rejects an oversized total image payload', () => {
     const routes = readFileSync(new URL('../src/routes/index.ts', import.meta.url), 'utf8');
-    assert.match(routes, /totalBytes > 200 \* 1024 \* 1024/);
+    assert.match(routes, /totalBytes > 150 \* 1024 \* 1024/);
+    assert.match(routes, /limitConcurrentCatalogImports/);
+    assert.match(routes, /catalogImportInFlight >= 1/);
   });
 });

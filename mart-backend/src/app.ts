@@ -11,6 +11,7 @@ import * as Sentry from '@sentry/node';
 import { config } from './config';
 import { isValidCustomerPhone, normalizeCustomerPhone } from './utils/customerPhone';
 import routes from './routes';
+import { redirectQrCode } from './controllers';
 import { errorHandler, notFoundHandler } from './middleware';
 import { installRequestLogger } from './utils/requestLog';
 
@@ -245,6 +246,15 @@ if (config.env !== 'production') {
   app.use('/storage', express.static(path.resolve(__dirname, '../storage')));
 }
 app.get('/', (_req, res) => res.json({ name: 'Gokez Mart API', status: 'running', health: '/api/v1/health' }));
+app.use('/q', rateLimit({
+  windowMs: 60 * 1000,
+  max: isProd ? 120 : 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'Too many QR scans. Please try again in a minute.',
+  keyGenerator: (req) => req.ip || 'unknown',
+}));
+app.get('/q/:code', redirectQrCode);
 app.use('/api/v1', routes);
 
 // ── Error handlers ────────────────────────────────────────────────────────────

@@ -1,5 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { config } from '../config';
+
+function safeTokenEquals(a: string, b: string): boolean {
+  const aDigest = crypto.createHash('sha256').update(a).digest();
+  const bDigest = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(aDigest, bDigest);
+}
 
 export function requireProjectAccess(req: Request, res: Response, next: NextFunction): void {
   const project = req.headers['x-project-id'];
@@ -17,7 +24,7 @@ export function requireWriteAuth(req: Request, res: Response, next: NextFunction
     return;
   }
   const token = auth.slice(7);
-  if (!config.apiKey || token !== config.apiKey) {
+  if (!config.apiKey || !safeTokenEquals(token, config.apiKey)) {
     res.status(401).json({ success: false, error: 'Invalid storage API key' });
     return;
   }

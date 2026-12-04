@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { config, ALLOWED_FOLDERS, isAllowedFolder } from '../config';
 import { FileRecord, UploadResult } from '../types';
 import { processImage, makeThumbnail } from './image';
-import { safeResolve } from '../utils/path';
+import { normalizeRelativeKey, safeResolve } from '../utils/path';
 
 const INDEX_FILE = path.join(config.storageRoot, '.index.json');
 
@@ -31,6 +31,36 @@ async function writeIndex(records: FileRecord[]): Promise<void> {
   await fs.rename(tmp, INDEX_FILE);
 }
 
+async function writeFileAtomic(filePath: string, buffer: Buffer): Promise<void> {
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`;
+  await fs.writeFile(tmp, buffer);
+  try {
+    await fs.rename(tmp, filePath);
+  } catch (err) {
+    await fs.unlink(tmp).catch(() => undefined);
+    throw err;
+  }
+}
+
+function buildFilename(originalName: string, key: string | undefined, id: string, version: string, suffix = ''): string {
+  const relativeKey = key ? normalizeRelativeKey(key) : '';
+  const keyBase = relativeKey.split('/').pop() || '';
+  const base = ((keyBase || originalName).replace(/\.[^.]+$/, '') || 'image').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60) || 'image';
+  const parent = relativeKey.includes('/') ? relativeKey.slice(0, relativeKey.lastIndexOf('/')) : '';
+  return `${parent ? `${parent}/` : ''}${id}-${version}-${base}${suffix}.webp`;
+}
+
+function buildReplacementFilename(rec: FileRecord, originalName: string, version: string, suffix = ''): string {
+  const current = rec.filename.replace(/\.webp$/i, '');
+  const lastSlash = current.lastIndexOf('/');
+  const parent = lastSlash >= 0 ? current.slice(0, lastSlash + 1) : '';
+  const namePart = lastSlash >= 0 ? current.slice(lastSlash + 1) : current;
+  const base = (namePart.replace(new RegExp(`^${rec.id}(?:-[^-]+)?-`), '').replace(/-thumb$/, '') || originalName.replace(/\.[^.]+$/, '') || 'image')
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .slice(0, 60) || 'image';
+  return `${parent}${rec.id}-${version}-${base}${suffix}.webp`;
+}
+
 export async function ensureRoot(): Promise<void> {
   await fs.mkdir(config.storageRoot, { recursive: true });
   for (const folder of ALLOWED_FOLDERS) {
@@ -43,24 +73,30 @@ export async function uploadFile(params: {
   originalName: string;
   buffer: Buffer;
   projectId: string;
+  key?: string;
+  noThumbnail?: boolean;
 }): Promise<UploadResult> {
-  const { folder, originalName, buffer, projectId } = params;
+  const { folder, originalName, buffer, projectId, key, noThumbnail } = params;
   if (!isAllowedFolder(folder)) throw new Error('Invalid folder');
   if (buffer.length > config.maxUploadBytes) throw new Error(`File too large. Max ${config.maxUploadBytes} bytes.`);
   if (buffer.length === 0) throw new Error('Empty file');
 
   const processed = await processImage(buffer);
+  const thumbBuffer = noThumbnail ? null : await makeThumbnail(buffer, config.thumbnailWidth);
   const id = uuidv4();
-  const base = (originalName.replace(/\.[^.]+$/, '') || 'image').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 60) || 'image';
-  const filename = `${id}-${base}.webp`;
-  const thumbnailFilename = `${id}-${base}-thumb.webp`;
+  const version = Date.now().toString(36);
+  const filename = buildFilename(originalName, key, id, version);
+  const thumbnailFilename = noThumbnail ? null : buildFilename(originalName, key, id, version, '-thumb');
 
   const filePath = safeResolve(folder, filename);
-  const thumbPath = safeResolve(folder, thumbnailFilename);
+  const thumbPath = thumbnailFilename ? safeResolve(folder, thumbnailFilename) : null;
 
-  await fs.writeFile(filePath, processed.buffer);
-  const thumbBuffer = await makeThumbnail(buffer, config.thumbnailWidth);
-  await fs.writeFile(thumbPath, thumbBuffer);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await writeFileAtomic(filePath, processed.buffer);
+  if (thumbPath && thumbBuffer) {
+    await fs.mkdir(path.dirname(thumbPath), { recursive: true });
+    await writeFileAtomic(thumbPath, thumbBuffer);
+  }
 
   const record: FileRecord = {
     id,
@@ -74,7 +110,7 @@ export async function uploadFile(params: {
     height: processed.height,
     thumbnailFilename,
     url: `${config.publicBaseUrl}/${folder}/${filename}`,
-    thumbnailUrl: `${config.publicBaseUrl}/${folder}/${thumbnailFilename}`,
+    thumbnailUrl: thumbnailFilename ? `${config.publicBaseUrl}/${folder}/${thumbnailFilename}` : null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -131,15 +167,26 @@ export async function replaceFile(id: string, buffer: Buffer, originalName: stri
     if (buffer.length === 0) throw new Error('Empty file');
 
     const processed = await processImage(buffer);
-    const filePath = safeResolve(rec.folder, rec.filename);
-    const thumbPath = rec.thumbnailFilename ? safeResolve(rec.folder, rec.thumbnailFilename) : null;
+    const thumbBuffer = rec.thumbnailFilename ? await makeThumbnail(buffer, config.thumbnailWidth) : null;
+    const version = Date.now().toString(36);
+    const oldFilePath = safeResolve(rec.folder, rec.filename);
+    const oldThumbPath = rec.thumbnailFilename ? safeResolve(rec.folder, rec.thumbnailFilename) : null;
+    const nextFilename = buildReplacementFilename(rec, originalName, version);
+    const nextThumbnailFilename = rec.thumbnailFilename ? buildReplacementFilename(rec, originalName, version, '-thumb') : null;
+    const filePath = safeResolve(rec.folder, nextFilename);
+    const thumbPath = nextThumbnailFilename ? safeResolve(rec.folder, nextThumbnailFilename) : null;
 
-    await fs.writeFile(filePath, processed.buffer);
-    if (thumbPath) {
-      const thumbBuffer = await makeThumbnail(buffer, config.thumbnailWidth);
-      await fs.writeFile(thumbPath, thumbBuffer);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await writeFileAtomic(filePath, processed.buffer);
+    if (thumbPath && thumbBuffer) {
+      await fs.mkdir(path.dirname(thumbPath), { recursive: true });
+      await writeFileAtomic(thumbPath, thumbBuffer);
     }
 
+    rec.filename = nextFilename;
+    rec.thumbnailFilename = nextThumbnailFilename;
+    rec.url = `${config.publicBaseUrl}/${rec.folder}/${nextFilename}`;
+    rec.thumbnailUrl = nextThumbnailFilename ? `${config.publicBaseUrl}/${rec.folder}/${nextThumbnailFilename}` : null;
     rec.originalName = originalName;
     rec.mimeType = processed.mimeType;
     rec.size = processed.buffer.length;
@@ -148,6 +195,9 @@ export async function replaceFile(id: string, buffer: Buffer, originalName: stri
     rec.updatedAt = new Date().toISOString();
     records[idx] = rec;
     await writeIndex(records);
+
+    if (oldFilePath !== filePath) await fs.unlink(oldFilePath).catch(() => undefined);
+    if (oldThumbPath && oldThumbPath !== thumbPath) await fs.unlink(oldThumbPath).catch(() => undefined);
     return rec;
   });
 }

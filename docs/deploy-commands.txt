@@ -1,0 +1,19 @@
+# Storage service deploy
+cd /opt/gokez-storage/storage-service
+git pull --ff-only origin main
+# Create .env if missing. Never commit .env (it is gitignored) and keep it 600:
+if [ ! -f .env ]; then
+  umask 077
+  docker inspect gokez-storage --format '{{range .Config.Env}}{{println .}}{{end}}' > .env
+fi
+docker compose up -d --build
+
+# If storage-service dir is not a git repo, use the backend repo copy:
+# cd /opt/gokez-mart-backend/storage-service
+# git pull --ff-only origin main
+# docker inspect gokez-storage --format '{{range .Config.Env}}{{println .}}{{end}}' > .env
+# docker compose up -d --build
+
+# API deploy (run from /opt/gokez-mart-backend/deploy/hostinger)
+cd /opt/gokez-mart-backend && git pull --ff-only origin main
+cd /opt/gokez-mart-backend/deploy/hostinger && docker compose up -d --build --no-deps api

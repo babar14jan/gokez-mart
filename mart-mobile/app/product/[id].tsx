@@ -29,6 +29,7 @@ export default function ProductDetailScreen() {
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [selUnit, setSelUnit] = useState('');
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,6 +48,7 @@ export default function ProductDetailScreen() {
         if (cancelled) return;
         setProduct(found);
         setSelUnit(nextUnit);
+        setSelectedPhotoIndex(0);
         track('product_viewed', {
           productId: found.id,
           categoryId: found.categoryId,
@@ -123,7 +125,31 @@ export default function ProductDetailScreen() {
     );
   }
 
-  const imageUri = product.largeUrl ?? product.photoVariants?.[0]?.largeUrl ?? product.photoUrl;
+  const photoVariants = (product.photoVariants ?? []).filter(variant => Boolean(variant?.largeUrl));
+  const variantByLargeUrl = new Map(photoVariants.map(variant => [variant.largeUrl, variant]));
+  const normalizedPhotos = (product.photos ?? [])
+    .map(photo => (typeof photo === 'string' ? photo.trim() : ''))
+    .filter(Boolean);
+  const gallery = normalizedPhotos.length
+    ? normalizedPhotos.map((photo, index) => {
+        const variant = variantByLargeUrl.get(photo) ?? photoVariants[index];
+        return {
+          thumbnailUrl: variant?.thumbnailUrl || variant?.largeUrl || photo,
+          largeUrl: photo,
+        };
+      })
+    : photoVariants.map(variant => ({
+        thumbnailUrl: variant.thumbnailUrl || variant.largeUrl,
+        largeUrl: variant.largeUrl,
+      }));
+  const primaryPhoto = product.largeUrl || product.photoUrl;
+  const detailPhotos = gallery.length
+    ? gallery.filter((photo, index) => gallery.findIndex(other => other.largeUrl === photo.largeUrl) === index)
+    : primaryPhoto
+    ? [{ thumbnailUrl: primaryPhoto, largeUrl: primaryPhoto }]
+    : [];
+  const activePhotoIndex = Math.min(selectedPhotoIndex, Math.max(detailPhotos.length - 1, 0));
+  const imageUri = detailPhotos[activePhotoIndex]?.largeUrl ?? product.largeUrl ?? product.photoUrl;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
@@ -150,6 +176,17 @@ export default function ProductDetailScreen() {
             </View>
           ) : null}
         </View>
+
+        {detailPhotos.length > 1 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 10, gap: 8 }}>
+            {detailPhotos.map((photo, index) => (
+              <TouchableOpacity key={`${photo.largeUrl}-${index}`} onPress={() => setSelectedPhotoIndex(index)}
+                style={{ width: 56, height: 56, borderRadius: 12, overflow: 'hidden', borderWidth: index === activePhotoIndex ? 2 : 1, borderColor: index === activePhotoIndex ? colors.primary : colors.gray200 }}>
+                <Image source={{ uri: photo.thumbnailUrl || photo.largeUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        ) : null}
 
         <View style={{ paddingHorizontal: 16, paddingTop: 16, gap: 12 }}>
           <View>

@@ -1,23 +1,25 @@
 import path from 'path';
-import { config } from '../config';
+import { config, isAllowedFolder } from '../config';
+
+export function normalizeRelativeKey(value: string): string {
+  const cleaned = String(value || '').replace(/\\/g, '/').replace(/^\/+/, '').trim();
+  const parts = cleaned.split('/').filter(Boolean);
+  if (parts.some(part => part === '.' || part === '..')) throw new Error('Invalid file key');
+  return parts
+    .slice(0, 6)
+    .map(part => part.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[.-]+|[.-]+$/g, ''))
+    .filter(Boolean)
+    .join('/');
+}
 
 export function safeResolve(folder: string, filename: string): string {
   const root = path.resolve(config.storageRoot);
-  const target = path.resolve(root, folder, filename);
+  const target = path.resolve(root, folder, normalizeRelativeKey(filename));
   const relative = path.relative(root, target);
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new Error('Path traversal detected');
   }
-  // ensure folder segment is exactly one of allowed top-level folders
   const top = relative.split(path.sep)[0];
-  if (!config_allowed(top)) throw new Error('Invalid folder');
+  if (!isAllowedFolder(top)) throw new Error('Invalid folder');
   return target;
-}
-
-function config_allowed(folder: string): boolean {
-  return (['category', 'catalog', 'profile', 'banner', 'other'] as string[]).includes(folder);
-}
-
-export function isAllowedFolder(folder: string): boolean {
-  return (['category', 'catalog', 'profile', 'banner', 'other'] as string[]).includes(folder);
 }

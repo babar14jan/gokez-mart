@@ -103,7 +103,7 @@ Implications:
 | Zepto | Buy Again; free-delivery progress; clear savings tiles; flexible address/location setup; strong offer hierarchy | Information overload, too many competing promos, no-confirmation checkout, dark-pattern intensity |
 | Instamart | Coherent standalone brand system; blue and orange contrast; bento/cluster discovery cards; strong campaign art direction | Copying its identity instead of owning Gokez's; excessive promo density |
 | BigBasket | Grocery depth; shopping lists; scheduled-slot clarity; dependable everyday utility | Weak visual distinctiveness; confusing overlap between express and scheduled delivery |
-| Flipkart Minutes / JioMart | Inline category navigation; personalization; video/live-commerce experiments; broad marketplace flows | Complexity and feature breadth that Gokez does not need |
+| Flipkart Minutes / marketplace apps | Inline category navigation; personalization; video/live-commerce experiments; broad marketplace flows | Complexity and feature breadth that Gokez does not need |
 
 Competitor visual signatures:
 

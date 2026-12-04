@@ -75,7 +75,9 @@ api.interceptors.response.use(
   response => {
     const method = (response.config.method || 'get').toLowerCase();
     if (method === 'get') {
-      if (!response.config.responseType || response.config.responseType === 'json') {
+      const cacheControl = String(response.headers?.['cache-control'] || '').toLowerCase();
+      const serverOptedOut = cacheControl.includes('no-store') || cacheControl.includes('no-cache');
+      if ((!response.config.responseType || response.config.responseType === 'json') && !serverOptedOut) {
         setEntry(buildCacheKey(response.config), {
           data: response.data,
           status: response.status,
@@ -324,7 +326,37 @@ export interface CustomerAggregates {
   top: Array<{ id: string; name: string; phone: string; orderCount: number; totalSpent: number }>;
 }
 
-export type CustomerSort = 'orders_desc' | 'spend_desc' | 'name_asc' | 'newest';
+export type CustomerSort = 'orders_desc' | 'spend_desc' | 'delivered_desc' | 'last_delivered_desc' | 'last_cancelled_desc' | 'last_login_desc' | 'name_asc' | 'newest';
+
+export type CustomerActivity = 'all' | 'delivered' | 'never_delivered' | 'cancelled';
+export type CustomerLoginFilter = 'all' | 'logged_in' | 'never_logged_in';
+export type CustomerAddressSource = 'delivered' | 'saved' | 'cancelled' | null;
+
+export interface HubCustomer {
+  id: string;
+  phone: string;
+  name: string | null;
+  address: string | null;
+  address2: string | null;
+  createdAt: string;
+  identityType: 'signed_in' | 'guest_checkout';
+  completedOrders: number;
+  canceledOrders: number;
+  orderCount: number;
+  totalSpent: number;
+  lifetimeDeliveredOrders: number;
+  lifetimeCanceledOrders: number;
+  lifetimeSpent: number;
+  lastLoginAt: string | null;
+  lastDeliveredAt: string | null;
+  lastDeliveredValue: number | null;
+  lastDeliveredAddress: string | null;
+  lastCancelledAt: string | null;
+  lastCancelledValue: number | null;
+  lastCancelledAddress: string | null;
+  effectiveAddress: string | null;
+  addressSource: CustomerAddressSource;
+}
 
 export interface CustomerStats {
   totalCustomers: number;
@@ -337,11 +369,39 @@ export interface CustomerStats {
   signupWithoutOrders: number;
   avgOrderValue: number;
   avgOrders: number;
+  deliveredCustomers: number;
+  neverDeliveredCustomers: number;
+  cancelledCustomers: number;
+  loggedInCustomers: number;
+}
+
+export interface CustomerCounts {
+  total: number;
+  signedIn: number;
+  guestCheckout: number;
+}
+
+export interface CustomersListResponse {
+  success: boolean;
+  data: HubCustomer[];
+  counts: CustomerCounts;
+  stats: CustomerStats;
+  pagination: { limit: number; offset: number; total: number; hasMore: boolean };
 }
 
 export const customersApi = {
-  getAll: (params?: { identity?: 'all' | 'signed_in' | 'guest_checkout'; search?: string; sort?: CustomerSort; limit?: number; offset?: number; range?: SummaryRange; from?: string; to?: string }) =>
-    api.get('/admin/customers', { params }),
+  getAll: (params?: {
+    identity?: 'all' | 'signed_in' | 'guest_checkout';
+    search?: string;
+    sort?: CustomerSort;
+    activity?: CustomerActivity;
+    login?: CustomerLoginFilter;
+    limit?: number;
+    offset?: number;
+    range?: SummaryRange;
+    from?: string;
+    to?: string;
+  }) => api.get<CustomersListResponse>('/admin/customers', { params }),
   getAggregates: (params?: { storeId?: string; range?: SummaryRange; from?: string; to?: string; top?: number; dateBasis?: 'created' | 'browse'; activeScheduled?: boolean; deliveryPreference?: string }, opts?: FetchOpts) =>
     api.get('/admin/analytics/customers', { params, fresh: opts?.fresh }),
 };
@@ -423,6 +483,67 @@ export const customerLeadsApi = {
   getAll: (status: 'all' | 'unverified' | 'verified' | 'guest', range: FunnelRange, from?: string, to?: string) => api.get('/admin/customer-leads', { params: { status, range, from, to } }),
   getFunnel: (range: FunnelRange, from?: string, to?: string) => api.get('/admin/customer-funnel/extended', { params: { range, from, to } }),
   downloadMarketingCsv: () => api.get('/admin/customer-leads/export', { responseType: 'blob' }),
+};
+
+export type QrType = 'campaign' | 'store' | 'event' | 'general' | 'custom';
+export type QrStatus = 'active' | 'paused' | 'archived';
+
+export interface QrCodeSource {
+  id: string;
+  code: string;
+  label: string;
+  qrType: QrType;
+  campaignId: string | null;
+  campaignTitle: string | null;
+  storeId: string | null;
+  storeName: string | null;
+  zoneId: string | null;
+  zoneName: string | null;
+  landingPath: string;
+  status: QrStatus;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  shortUrl: string;
+  scans: number;
+  sessions: number;
+  leads: number;
+  orders: number;
+  revenue: number;
+}
+
+export interface QrCodeSummary {
+  totalSources: number;
+  activeSources: number;
+  pausedSources: number;
+  archivedSources: number;
+  scans: number;
+  sessions: number;
+  leads: number;
+  orders: number;
+  revenue: number;
+  unregisteredSessions: number;
+}
+
+export interface QrCodePagination {
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
+export const qrCodesApi = {
+  list: (params: {
+    range: FunnelRange; from?: string; to?: string;
+    status?: QrStatus | 'all'; type?: QrType | 'all'; search?: string;
+    limit?: number; offset?: number;
+  }) =>
+    api.get<{ success: boolean; data: { rows: QrCodeSource[]; summary: QrCodeSummary; pagination: QrCodePagination } }>('/admin/qr-codes', { params, fresh: true }),
+  create: (data: Record<string, unknown>) => api.post('/admin/qr-codes', data),
+  update: (id: string, data: Record<string, unknown>) => api.put(`/admin/qr-codes/${id}`, data),
+  archive: (id: string) => api.delete(`/admin/qr-codes/${id}`),
+  image: (id: string, format: 'png' | 'svg' = 'png') =>
+    api.get(`/admin/qr-codes/${id}/image`, { params: { format }, responseType: 'blob' }),
 };
 
 export const installAnalyticsApi = {

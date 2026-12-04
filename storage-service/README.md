@@ -38,7 +38,7 @@ Only `category`, `catalog`, `profile`, `banner`, `other` are accepted. Arbitrary
 
 ## Security
 
-- Actual image content validated via sharp (format allow-list JPEG/PNG/WebP/GIF).
+- Actual image content validated via sharp (format allow-list JPEG/PNG/WebP).
 - Size limit `MAX_UPLOAD_BYTES` (default 5MB).
 - WebP conversion + EXIF stripping (sharp re-encode).
 - Thumbnail generation (`THUMBNAIL_WIDTH`, default 240).

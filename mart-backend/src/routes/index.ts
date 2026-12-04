@@ -12,10 +12,29 @@ const catalogImportUpload = multer({
 const limitCatalogImportPayload: RequestHandler = (req, res, next) => {
   const files = req.files as Record<string, Express.Multer.File[]> | undefined;
   const totalBytes = Object.values(files || {}).flat().reduce((sum, file) => sum + (file.size || file.buffer?.length || 0), 0);
-  if (totalBytes > 200 * 1024 * 1024) {
-    res.status(413).json({ success: false, error: 'Catalogue upload is too large. Keep the total image payload under 200 MB.' });
+  if (totalBytes > 150 * 1024 * 1024) {
+    res.status(413).json({ success: false, error: 'Catalogue upload is too large. Keep the total image payload under 150 MB.' });
     return;
   }
+  next();
+};
+
+// The import buffers every image in memory, so let only one run at a time.
+let catalogImportInFlight = 0;
+const limitConcurrentCatalogImports: RequestHandler = (_req, res, next) => {
+  if (catalogImportInFlight >= 1) {
+    res.status(429).json({ success: false, error: 'A catalogue import is already running. Try again when it finishes.' });
+    return;
+  }
+  catalogImportInFlight += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    catalogImportInFlight -= 1;
+  };
+  res.on('finish', release);
+  res.on('close', release);
   next();
 };
 
@@ -104,7 +123,7 @@ router.delete('/admin/products/:id',   authenticate, ctrl.adminDeleteProduct);
 // ── Master catalog (super_admin manages, all roles browse) ────────────────────
 router.get('/admin/catalog',             authenticate, ctrl.adminGetCatalog);
 router.post('/admin/catalog',            authenticate, requireSuperAdmin, ctrl.adminCreateCatalogProduct);
-router.post('/admin/catalog/import',     authenticate, requireSuperAdmin, catalogImportUpload.fields([{ name: 'file', maxCount: 1 }, { name: 'images', maxCount: 5000 }]), limitCatalogImportPayload, ctrl.adminImportCatalog);
+router.post('/admin/catalog/import',     authenticate, requireSuperAdmin, limitConcurrentCatalogImports, catalogImportUpload.fields([{ name: 'file', maxCount: 1 }, { name: 'images', maxCount: 5000 }]), limitCatalogImportPayload, ctrl.adminImportCatalog);
 router.get('/admin/catalog/source-map',  authenticate, requireSuperAdmin, ctrl.adminGetCatalogSourceMap);
 router.post('/admin/catalog/source-map/allocate', authenticate, requireSuperAdmin, ctrl.adminAllocateCatalogSourceCode);
 router.get('/admin/catalog/source-mappings', authenticate, requireSuperAdmin, ctrl.adminGetCatalogSourceMappings);
@@ -159,6 +178,13 @@ router.get('/admin/customer-leads',        authenticate, requireSuperAdmin, ctrl
 router.get('/admin/customer-leads/export', authenticate, requireSuperAdmin, ctrl.adminExportMarketingLeads);
 router.get('/admin/customer-funnel',       authenticate, requireSuperAdmin, ctrl.adminGetCustomerFunnel);
 router.get('/admin/customer-funnel/extended', authenticate, requireSuperAdmin, ctrl.adminGetCustomerFunnelExtended);
+
+// ── QR source registry (super_admin only) ─────────────────────────────────────
+router.get('/admin/qr-codes',             authenticate, requireSuperAdmin, ctrl.adminGetQrCodes);
+router.post('/admin/qr-codes',            authenticate, requireSuperAdmin, ctrl.adminCreateQrCode);
+router.put('/admin/qr-codes/:id',         authenticate, requireSuperAdmin, ctrl.adminUpdateQrCode);
+router.delete('/admin/qr-codes/:id',      authenticate, requireSuperAdmin, ctrl.adminArchiveQrCode);
+router.get('/admin/qr-codes/:id/image',   authenticate, requireSuperAdmin, ctrl.adminGetQrCodeImage);
 
 // ── Phase 3 funnel instrumentation (public, anonymous, first-party) ───────────
 router.post('/funnel/event',   ctrl.postFunnelEvent);

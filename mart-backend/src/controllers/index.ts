@@ -30,6 +30,7 @@ import {
 import { OrderService, buildOrderWindow, CUSTOMER_CANCEL_REASONS, CustomerCancelReason } from '../services/order.service';
 import { OrderRestoreService, RESTORE_STATUSES, RestoreStatus, RestorePaymentMethod } from '../services/orderRestore.service';
 import { CUSTOMER_CANCELLATION_MESSAGES } from '../utils/cancellationPolicy';
+import { ORDER_BROWSE_DATE_SQL } from '../utils/orderDate';
 import { SettingsService } from '../services/settings.service';
 import { ZoneService } from '../services/zone.service';
 import { StoreService } from '../services/store.service';
@@ -51,6 +52,8 @@ import { CustomerAnalyticsService } from '../services/customerAnalytics.service'
 import { emitOrderEvent, orderEventBus, type OrderLiveEvent } from '../services/orderEventBus';
 import { ProductImageAssetService } from '../services/productImageAsset.service';
 import { FunnelEventService, FunnelEventName } from '../services/funnelEvent.service';
+import { QrCodeService, type QrStatus, type QrType } from '../services/qrCode.service';
+import QRCode from 'qrcode';
 import { FunnelCartService } from '../services/funnelCart.service';
 import { InstallAnalyticsService } from '../services/installAnalytics.service';
 import { DailySalesService } from '../services/dailySales.service';
@@ -3267,11 +3270,15 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
   const identity = req.query.identity === 'signed_in' || req.query.identity === 'guest_checkout'
     ? req.query.identity
     : 'all';
+  const activity = req.query.activity === 'delivered' || req.query.activity === 'never_delivered'
+    || req.query.activity === 'cancelled'
+    ? req.query.activity
+    : 'all';
+  const loginStatus = req.query.login === 'logged_in' || req.query.login === 'never_logged_in'
+    ? req.query.login
+    : 'all';
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
-  // Empty pattern keeps the search clause a no-op while avoiding a null param.
   const searchPattern = search ? `%${search}%` : '';
-  // Date range uses the same vocabulary and IST boundaries as the other
-  // reports. 'yesterday' is folded into custom by the hub, so it never arrives.
   const range = req.query.range === 'today' || req.query.range === '7d'
     || req.query.range === '30d' || req.query.range === 'last_month'
     || req.query.range === 'custom'
@@ -3283,13 +3290,13 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
     res.status(400).json({ success: false, error: 'Choose a valid custom date range' }); return;
   }
   const ranged = range !== 'all';
-  // Counts and money come live from the order rows: completed (delivered) and
-  // cancelled (any side, any reason, terminated included) are kept apart, and
-  // spend only counts delivered orders. Materialised mart_customers counters
-  // drift once an order is cancelled or backfilled, so they are not read here.
   const SORTS: Record<string, string> = {
     orders_desc: '"completedOrders" DESC, "createdAt" DESC',
     spend_desc: '"totalSpent" DESC, "completedOrders" DESC',
+    delivered_desc: '"lifetimeDeliveredOrders" DESC, "createdAt" DESC',
+    last_delivered_desc: '"lastDeliveredAt" DESC NULLS LAST, "createdAt" DESC',
+    last_cancelled_desc: '"lastCancelledAt" DESC NULLS LAST, "createdAt" DESC',
+    last_login_desc: '"lastLoginAt" DESC NULLS LAST, "createdAt" DESC',
     name_asc: 'name ASC NULLS LAST, phone ASC',
     newest: '"createdAt" DESC',
   };
@@ -3301,9 +3308,20 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
     SELECT 1 FROM mart_customer_leads l
     WHERE l.customer_id = c.id AND l.verified_at IS NOT NULL
   ) THEN 'signed_in' ELSE 'guest_checkout' END`;
+  const activityFilter = activity === 'delivered'
+    ? ' AND COALESCE("lifetimeDeliveredOrders", 0) > 0'
+    : activity === 'never_delivered'
+      ? ' AND COALESCE("lifetimeDeliveredOrders", 0) = 0'
+      : activity === 'cancelled'
+        ? ' AND COALESCE("lifetimeCanceledOrders", 0) > 0'
+        : '';
+  const loginFilter = loginStatus === 'logged_in'
+    ? ' AND "lastLoginAt" IS NOT NULL'
+    : loginStatus === 'never_logged_in'
+      ? ' AND "lastLoginAt" IS NULL'
+      : '';
+  const searchFilter = '($2 = \'\' OR name ILIKE $2 OR phone ILIKE $2 OR saved_address ILIKE $2 OR "effectiveAddress" ILIKE $2)';
 
-  // Each query binds its own placeholders, so the window builder is told where
-  // its parameters start.
   const listWindow = buildOrderWindow(range, from, to, null, { startIndex: 5, dateBasis: 'browse' });
   const countWindow = buildOrderWindow(range, from, to, null, { startIndex: 4, dateBasis: 'browse' });
   const statsWindow = buildOrderWindow(range, from, to, null, { startIndex: 1, dateBasis: 'browse' });
@@ -3312,7 +3330,7 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
     startIndex: 1 + statsWindow.params.length,
   });
   const listCreatedWindow = buildOrderWindow(range, from, to, null, {
-    column: 'c.created_at',
+    column: 'e.created_at',
     startIndex: 5 + listWindow.params.length,
   });
   const countCreatedWindow = buildOrderWindow(range, from, to, null, {
@@ -3342,31 +3360,31 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
          SELECT w.phone,
                 COUNT(*) FILTER (WHERE w.status = 'delivered')::int AS delivered_orders,
                 COALESCE(SUM(w.total) FILTER (WHERE w.status = 'delivered'), 0)::float AS delivered_revenue
-          FROM window_orders w
-          WHERE w.phone IS NOT NULL
-          GROUP BY w.phone
-        ), signups AS (
-          SELECT NULLIF(regexp_replace(c.phone, '\\D', '', 'g'), '') AS ckey
-          FROM mart_customers c
-          WHERE ${statsCreatedWindow.clause}
-        ), buyers AS (
-          SELECT a.*, fd.first_delivered_at
-          FROM activity a
-          JOIN first_deliveries fd ON fd.phone = a.phone
-        ), signup_stats AS (
-          SELECT COUNT(*)::int AS "signupCustomers",
-                 COUNT(*) FILTER (WHERE a.phone IS NOT NULL)::int AS "signupWithOrders"
-          FROM signups s
-          LEFT JOIN activity a ON a.phone = s.ckey
-          WHERE s.ckey IS NOT NULL
-        )
-        SELECT (SELECT COUNT(*)::int FROM buyers) AS "totalCustomers",
-               (SELECT COALESCE(SUM(delivered_revenue), 0)::float FROM buyers) AS "totalRevenue",
-               (SELECT COALESCE(SUM(delivered_orders), 0)::int FROM buyers) AS "totalOrders",
-               (SELECT COUNT(*) FILTER (WHERE NOT (${newWindow.clause || 'FALSE'}))::int FROM buyers) AS "repeatCustomers",
-               (SELECT COUNT(*) FILTER (WHERE ${newWindow.clause || 'FALSE'})::int FROM buyers) AS "newCustomers",
-               (SELECT "signupCustomers" FROM signup_stats) AS "signupCustomers",
-               (SELECT "signupWithOrders" FROM signup_stats) AS "signupWithOrders"`
+         FROM window_orders w
+         WHERE w.phone IS NOT NULL
+         GROUP BY w.phone
+       ), signups AS (
+         SELECT NULLIF(regexp_replace(c.phone, '\\D', '', 'g'), '') AS ckey
+         FROM mart_customers c
+         WHERE ${statsCreatedWindow.clause}
+       ), buyers AS (
+         SELECT a.*, fd.first_delivered_at
+         FROM activity a
+         JOIN first_deliveries fd ON fd.phone = a.phone
+       ), signup_stats AS (
+         SELECT COUNT(*)::int AS "signupCustomers",
+                COUNT(*) FILTER (WHERE a.phone IS NOT NULL)::int AS "signupWithOrders"
+         FROM signups s
+         LEFT JOIN activity a ON a.phone = s.ckey
+         WHERE s.ckey IS NOT NULL
+       )
+       SELECT (SELECT COUNT(*)::int FROM buyers) AS "totalCustomers",
+              (SELECT COALESCE(SUM(delivered_revenue), 0)::float FROM buyers) AS "totalRevenue",
+              (SELECT COALESCE(SUM(delivered_orders), 0)::int FROM buyers) AS "totalOrders",
+              (SELECT COUNT(*) FILTER (WHERE NOT (${newWindow.clause || 'FALSE'}))::int FROM buyers) AS "repeatCustomers",
+              (SELECT COUNT(*) FILTER (WHERE ${newWindow.clause || 'FALSE'})::int FROM buyers) AS "newCustomers",
+              (SELECT "signupCustomers" FROM signup_stats) AS "signupCustomers",
+              (SELECT "signupWithOrders" FROM signup_stats) AS "signupWithOrders"`
     : `WITH phone_orders AS (
          SELECT NULLIF(regexp_replace(COALESCE(o.guest_phone, cu.phone), '\\D', '', 'g'), '') AS phone,
                 o.status, o.total, o.created_at, o.delivered_at
@@ -3383,82 +3401,186 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
                 COALESCE(SUM(p.total) FILTER (WHERE p.status = 'delivered'), 0)::float AS delivered_revenue,
                 BOOL_OR(p.status NOT IN ('cancelled', 'failed_delivery', 'terminated')
                         AND p.created_at > f.first_delivered_at) AS is_returning
-          FROM first_deliveries f
-          JOIN phone_orders p ON p.phone = f.phone
-          GROUP BY f.phone, f.first_delivered_at
-        ), signups AS (
-          SELECT NULLIF(regexp_replace(c.phone, '\\D', '', 'g'), '') AS ckey
-          FROM mart_customers c
-        ), signup_stats AS (
-          SELECT COUNT(*)::int AS "signupCustomers",
-                 COUNT(*) FILTER (WHERE fd.phone IS NOT NULL)::int AS "signupWithOrders"
-          FROM signups s
-          LEFT JOIN first_deliveries fd ON fd.phone = s.ckey
-          WHERE s.ckey IS NOT NULL
-        )
-        SELECT (SELECT COUNT(*)::int FROM customers) AS "totalCustomers",
-               (SELECT COALESCE(SUM(delivered_revenue), 0)::float FROM customers) AS "totalRevenue",
-               (SELECT COALESCE(SUM(delivered_orders), 0)::int FROM customers) AS "totalOrders",
-               (SELECT COUNT(*) FILTER (WHERE is_returning)::int FROM customers) AS "repeatCustomers",
-               (SELECT COUNT(*) FILTER (WHERE NOT is_returning AND first_delivered_at >= now() - interval '30 days')::int FROM customers) AS "newCustomers",
-               (SELECT "signupCustomers" FROM signup_stats) AS "signupCustomers",
-               (SELECT "signupWithOrders" FROM signup_stats) AS "signupWithOrders"`;
+         FROM first_deliveries f
+         JOIN phone_orders p ON p.phone = f.phone
+         GROUP BY f.phone, f.first_delivered_at
+       ), signups AS (
+         SELECT NULLIF(regexp_replace(c.phone, '\\D', '', 'g'), '') AS ckey
+         FROM mart_customers c
+       ), signup_stats AS (
+         SELECT COUNT(*)::int AS "signupCustomers",
+                COUNT(*) FILTER (WHERE fd.phone IS NOT NULL)::int AS "signupWithOrders"
+         FROM signups s
+         LEFT JOIN first_deliveries fd ON fd.phone = s.ckey
+         WHERE s.ckey IS NOT NULL
+       )
+       SELECT (SELECT COUNT(*)::int FROM customers) AS "totalCustomers",
+              (SELECT COALESCE(SUM(delivered_revenue), 0)::float FROM customers) AS "totalRevenue",
+              (SELECT COALESCE(SUM(delivered_orders), 0)::int FROM customers) AS "totalOrders",
+              (SELECT COUNT(*) FILTER (WHERE is_returning)::int FROM customers) AS "repeatCustomers",
+              (SELECT COUNT(*) FILTER (WHERE NOT is_returning AND first_delivered_at >= now() - interval '30 days')::int FROM customers) AS "newCustomers",
+              (SELECT "signupCustomers" FROM signup_stats) AS "signupCustomers",
+              (SELECT "signupWithOrders" FROM signup_stats) AS "signupWithOrders"`;
 
   const [customers, counts, stats] = await Promise.all([
     query(
       `WITH classified AS (
-         SELECT c.id, c.phone, c.name, c.address, c.created_at,
+         SELECT c.id, c.phone, c.name, c.address, c.address2, c.created_at,
+                NULLIF(CONCAT_WS(', ', NULLIF(TRIM(c.address), ''), NULLIF(TRIM(c.address2), '')), '') AS saved_address,
                 ${identitySql} as "identityType",
-                NULLIF(regexp_replace(c.phone, '\\D', '', 'g'), '') AS ckey
+                NULLIF(regexp_replace(c.phone, '\\D', '', 'g'), '') AS ckey,
+                COALESCE(l."lastLoginAt", c.last_seen_at) AS "lastLoginAt"
          FROM mart_customers c
-       ), order_agg AS (
-         SELECT NULLIF(regexp_replace(COALESCE(o.guest_phone, cu.phone), '\\D', '', 'g'), '') AS ckey,
-                COUNT(*) FILTER (WHERE o.status = 'delivered')::int AS "completedOrders",
-                COUNT(*) FILTER (WHERE o.status IN ('cancelled','failed_delivery','terminated'))::int AS "canceledOrders",
-                COALESCE(SUM(o.total) FILTER (WHERE o.status = 'delivered'), 0)::float AS "totalSpent"
-         FROM mart_orders o
-         LEFT JOIN mart_customers cu ON cu.id = o.customer_id
-         ${listWindow.where}
-         GROUP BY 1
+         LEFT JOIN (
+           SELECT customer_id, MAX(COALESCE(last_successful_login_at, verified_at))::timestamptz AS "lastLoginAt"
+           FROM mart_customer_leads
+           GROUP BY customer_id
+         ) l ON l.customer_id = c.id
+       ), order_activity AS (
+         SELECT ckey,
+                COUNT(*) FILTER (WHERE status = 'delivered')::int AS "lifetimeDeliveredOrders",
+                COUNT(*) FILTER (WHERE status IN ('cancelled','failed_delivery','terminated'))::int AS "lifetimeCanceledOrders",
+                COALESCE(SUM(total) FILTER (WHERE status = 'delivered'), 0)::float AS "lifetimeSpent",
+                MAX(browse_at) FILTER (WHERE status = 'delivered') AS "lastDeliveredAt",
+                (array_agg(total ORDER BY browse_at DESC, created_at DESC) FILTER (WHERE status = 'delivered'))[1]::float AS "lastDeliveredValue",
+                (array_agg(order_address ORDER BY browse_at DESC, created_at DESC) FILTER (WHERE status = 'delivered' AND order_address IS NOT NULL))[1] AS "lastDeliveredAddress",
+                MAX(browse_at) FILTER (WHERE status IN ('cancelled','failed_delivery','terminated')) AS "lastCancelledAt",
+                (array_agg(total ORDER BY browse_at DESC, created_at DESC) FILTER (WHERE status IN ('cancelled','failed_delivery','terminated')))[1]::float AS "lastCancelledValue",
+                (array_agg(order_address ORDER BY browse_at DESC, created_at DESC) FILTER (WHERE status IN ('cancelled','failed_delivery','terminated') AND order_address IS NOT NULL))[1] AS "lastCancelledAddress"
+         FROM (
+           SELECT NULLIF(regexp_replace(COALESCE(o.guest_phone, cu.phone), '\\D', '', 'g'), '') AS ckey,
+                  o.status, o.total, o.created_at,
+                  ${ORDER_BROWSE_DATE_SQL}::timestamptz AS browse_at,
+                  COALESCE(NULLIF(TRIM(o.guest_address), ''), NULLIF(TRIM(cu.address), '')) AS order_address
+           FROM mart_orders o
+           LEFT JOIN mart_customers cu ON cu.id = o.customer_id
+         ) o
+         WHERE ckey IS NOT NULL
+         GROUP BY ckey
+       ), range_activity AS (
+         SELECT ckey,
+                COUNT(*) FILTER (WHERE status = 'delivered')::int AS "completedOrders",
+                COUNT(*) FILTER (WHERE status IN ('cancelled','failed_delivery','terminated'))::int AS "canceledOrders",
+                COALESCE(SUM(total) FILTER (WHERE status = 'delivered'), 0)::float AS "totalSpent"
+         FROM (
+           SELECT NULLIF(regexp_replace(COALESCE(o.guest_phone, cu.phone), '\\D', '', 'g'), '') AS ckey,
+                  o.status, o.total
+           FROM mart_orders o
+           LEFT JOIN mart_customers cu ON cu.id = o.customer_id
+           ${listWindow.where}
+         ) r
+         WHERE ckey IS NOT NULL
+         GROUP BY ckey
+       ), enriched AS (
+         SELECT c.*,
+                COALESCE(a."lifetimeDeliveredOrders", 0)::int AS "lifetimeDeliveredOrders",
+                COALESCE(a."lifetimeCanceledOrders", 0)::int AS "lifetimeCanceledOrders",
+                COALESCE(a."lifetimeSpent", 0)::float AS "lifetimeSpent",
+                a."lastDeliveredAt" AS "lastDeliveredAt",
+                a."lastDeliveredValue" AS "lastDeliveredValue",
+                a."lastDeliveredAddress" AS "lastDeliveredAddress",
+                a."lastCancelledAt" AS "lastCancelledAt",
+                a."lastCancelledValue" AS "lastCancelledValue",
+                a."lastCancelledAddress" AS "lastCancelledAddress",
+                COALESCE(r."completedOrders", 0)::int AS "completedOrders",
+                COALESCE(r."canceledOrders", 0)::int AS "canceledOrders",
+                COALESCE(r."totalSpent", 0)::float AS "totalSpent",
+                r.ckey AS "rangeCkey",
+                COALESCE(a."lastDeliveredAddress", c.saved_address, a."lastCancelledAddress") AS "effectiveAddress",
+                CASE
+                  WHEN a."lastDeliveredAddress" IS NOT NULL THEN 'delivered'
+                  WHEN c.saved_address IS NOT NULL THEN 'saved'
+                  WHEN a."lastCancelledAddress" IS NOT NULL THEN 'cancelled'
+                  ELSE NULL
+                END AS "addressSource"
+         FROM classified c
+         LEFT JOIN order_activity a ON a.ckey = c.ckey
+         LEFT JOIN range_activity r ON r.ckey = c.ckey
        )
-       SELECT c.id, c.phone, c.name, c.address, c.created_at as "createdAt", c."identityType",
-              COALESCE(a."completedOrders", 0)::int AS "completedOrders",
-              COALESCE(a."canceledOrders", 0)::int AS "canceledOrders",
-              (COALESCE(a."completedOrders", 0) + COALESCE(a."canceledOrders", 0))::int AS "orderCount",
-              COALESCE(a."totalSpent", 0)::float AS "totalSpent"
-       FROM classified c
-       LEFT JOIN order_agg a ON a.ckey = c.ckey
-        WHERE ($1 = 'all' OR c."identityType" = $1)
-         AND ($4 = '' OR c.name ILIKE $4 OR c.phone ILIKE $4 OR c.address ILIKE $4)
-         AND (${ranged ? `(COALESCE(a.ckey IS NOT NULL, FALSE) OR (${listCreatedWindow.clause || 'FALSE'}))` : 'TRUE'})
-        ORDER BY ${orderBy}
-        LIMIT $2 OFFSET $3`,
+       SELECT e.id, e.phone, e.name, e.address, e.address2, e.created_at as "createdAt", e."identityType",
+              e."completedOrders", e."canceledOrders",
+              (e."completedOrders" + e."canceledOrders")::int AS "orderCount",
+              e."totalSpent", e."lifetimeDeliveredOrders", e."lifetimeCanceledOrders", e."lifetimeSpent",
+              e."lastLoginAt", e."lastDeliveredAt", e."lastDeliveredValue", e."lastDeliveredAddress",
+              e."lastCancelledAt", e."lastCancelledValue", e."lastCancelledAddress",
+              e."effectiveAddress", e."addressSource"
+       FROM enriched e
+       WHERE ($1 = 'all' OR e."identityType" = $1)
+        AND ($4 = '' OR e.name ILIKE $4 OR e.phone ILIKE $4 OR e.saved_address ILIKE $4 OR e."effectiveAddress" ILIKE $4)
+        AND (${ranged ? `(e."rangeCkey" IS NOT NULL OR (${listCreatedWindow.clause || 'FALSE'}))` : 'TRUE'})${activityFilter}${loginFilter}
+       ORDER BY ${orderBy}
+       LIMIT $2 OFFSET $3`,
        [identity, limit, offset, searchPattern, ...listWindow.params, ...listCreatedWindow.params]
      ),
-     query<{ total: number; signedIn: number; guestCheckout: number; filtered: number }>(
+     query<{
+       total: number; signedIn: number; guestCheckout: number; filtered: number;
+       deliveredCustomers: number; neverDeliveredCustomers: number;
+       cancelledCustomers: number; loggedInCustomers: number;
+     }>(
        `WITH classified AS (
-          SELECT c.name, c.phone, c.address, c.created_at, ${identitySql} as "identityType",
-                 NULLIF(regexp_replace(c.phone, '\\D', '', 'g'), '') AS ckey
+          SELECT c.name, c.phone, c.address, c.address2, c.created_at,
+                 NULLIF(CONCAT_WS(', ', NULLIF(TRIM(c.address), ''), NULLIF(TRIM(c.address2), '')), '') AS saved_address,
+                 ${identitySql} as "identityType",
+                 NULLIF(regexp_replace(c.phone, '\\D', '', 'g'), '') AS ckey,
+                 COALESCE(l."lastLoginAt", c.last_seen_at) AS "lastLoginAt"
           FROM mart_customers c
+          LEFT JOIN (
+            SELECT customer_id, MAX(COALESCE(last_successful_login_at, verified_at))::timestamptz AS "lastLoginAt"
+            FROM mart_customer_leads
+            GROUP BY customer_id
+          ) l ON l.customer_id = c.id
+        ), order_activity AS (
+          SELECT ckey,
+                 COUNT(*) FILTER (WHERE status = 'delivered')::int AS "lifetimeDeliveredOrders",
+                 COUNT(*) FILTER (WHERE status IN ('cancelled','failed_delivery','terminated'))::int AS "lifetimeCanceledOrders",
+                 (array_agg(order_address ORDER BY browse_at DESC, created_at DESC) FILTER (WHERE status = 'delivered' AND order_address IS NOT NULL))[1] AS "lastDeliveredAddress",
+                 (array_agg(order_address ORDER BY browse_at DESC, created_at DESC) FILTER (WHERE status IN ('cancelled','failed_delivery','terminated') AND order_address IS NOT NULL))[1] AS "lastCancelledAddress"
+          FROM (
+            SELECT NULLIF(regexp_replace(COALESCE(o.guest_phone, cu.phone), '\\D', '', 'g'), '') AS ckey,
+                   o.status,
+                   ${ORDER_BROWSE_DATE_SQL}::timestamptz AS browse_at,
+                   o.created_at,
+                   COALESCE(NULLIF(TRIM(o.guest_address), ''), NULLIF(TRIM(cu.address), '')) AS order_address
+            FROM mart_orders o
+            LEFT JOIN mart_customers cu ON cu.id = o.customer_id
+          ) o
+          WHERE ckey IS NOT NULL
+          GROUP BY ckey
         ), active AS (
           SELECT DISTINCT NULLIF(regexp_replace(COALESCE(o.guest_phone, cu.phone), '\\D', '', 'g'), '') AS ckey
           FROM mart_orders o
           LEFT JOIN mart_customers cu ON cu.id = o.customer_id
           ${countWindow.where}
         ), in_range AS (
-          SELECT c.*, (COALESCE(a.ckey IS NOT NULL, FALSE) OR (${countCreatedWindow.clause || 'FALSE'})) AS "inRange"
+          SELECT c.*,
+                 COALESCE(a."lifetimeDeliveredOrders", 0)::int AS "lifetimeDeliveredOrders",
+                 COALESCE(a."lifetimeCanceledOrders", 0)::int AS "lifetimeCanceledOrders",
+                 COALESCE(a."lastDeliveredAddress", c.saved_address, a."lastCancelledAddress") AS "effectiveAddress",
+                 (COALESCE(r.ckey IS NOT NULL, FALSE) OR (${countCreatedWindow.clause || 'FALSE'})) AS "inRange"
           FROM classified c
-          LEFT JOIN active a ON a.ckey = c.ckey
+          LEFT JOIN order_activity a ON a.ckey = c.ckey
+          LEFT JOIN active r ON r.ckey = c.ckey
+        ), matching AS (
+          SELECT * FROM in_range c
+          WHERE ($1 = 'all' OR c."identityType" = $1)
+           AND ${searchFilter}
+           AND ($3 = 'all' OR c."inRange")${activityFilter}${loginFilter}
         )
-        SELECT COUNT(*) FILTER (WHERE $3 = 'all' OR "inRange")::int as total,
-               COUNT(*) FILTER (WHERE "identityType" = 'signed_in'
-                                  AND ($3 = 'all' OR "inRange"))::int as "signedIn",
-               COUNT(*) FILTER (WHERE "identityType" = 'guest_checkout'
-                                  AND ($3 = 'all' OR "inRange"))::int as "guestCheckout",
-               COUNT(*) FILTER (WHERE ($1 = 'all' OR "identityType" = $1)
-                                  AND ($2 = '' OR name ILIKE $2 OR phone ILIKE $2 OR address ILIKE $2)
-                                  AND ($3 = 'all' OR "inRange"))::int as filtered
-        FROM in_range c`,
+        SELECT (SELECT COUNT(*)::int FROM in_range WHERE $3 = 'all' OR "inRange") AS total,
+               (SELECT COUNT(*)::int FROM in_range WHERE "identityType" = 'signed_in'
+                                                   AND ($3 = 'all' OR "inRange")) AS "signedIn",
+               (SELECT COUNT(*)::int FROM in_range WHERE "identityType" = 'guest_checkout'
+                                                   AND ($3 = 'all' OR "inRange")) AS "guestCheckout",
+               (SELECT COUNT(*)::int FROM matching) AS filtered,
+               (SELECT COUNT(*)::int FROM in_range WHERE ($3 = 'all' OR "inRange")
+                                                   AND "lifetimeDeliveredOrders" > 0) AS "deliveredCustomers",
+               (SELECT COUNT(*)::int FROM in_range WHERE ($3 = 'all' OR "inRange")
+                                                   AND "lifetimeDeliveredOrders" = 0) AS "neverDeliveredCustomers",
+               (SELECT COUNT(*)::int FROM in_range WHERE ($3 = 'all' OR "inRange")
+                                                   AND "lifetimeCanceledOrders" > 0) AS "cancelledCustomers",
+               (SELECT COUNT(*)::int FROM in_range WHERE ($3 = 'all' OR "inRange")
+                                                   AND "lastLoginAt" IS NOT NULL) AS "loggedInCustomers"
+        FROM in_range LIMIT 1`,
        [identity, searchPattern, range, ...countWindow.params, ...countCreatedWindow.params]
      ),
      query<{
@@ -3470,7 +3592,11 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
        ranged ? [...statsWindow.params, ...newWindow.params, ...statsCreatedWindow.params] : []
      ),
   ]);
-  const count = counts.rows[0] || { total: 0, signedIn: 0, guestCheckout: 0, filtered: 0 };
+  const count = counts.rows[0] || {
+    total: 0, signedIn: 0, guestCheckout: 0, filtered: 0,
+    deliveredCustomers: 0, neverDeliveredCustomers: 0,
+    cancelledCustomers: 0, loggedInCustomers: 0,
+  };
   const filteredTotal = count.filtered;
   const customerStats = stats.rows[0] || {
     totalCustomers: 0, totalRevenue: 0, totalOrders: 0,
@@ -3486,6 +3612,10 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
     counts: { total: count.total, signedIn: count.signedIn, guestCheckout: count.guestCheckout },
     stats: {
       ...customerStats,
+      deliveredCustomers: Number(count.deliveredCustomers) || 0,
+      neverDeliveredCustomers: Number(count.neverDeliveredCustomers) || 0,
+      cancelledCustomers: Number(count.cancelledCustomers) || 0,
+      loggedInCustomers: Number(count.loggedInCustomers) || 0,
       signupCustomers,
       signupWithOrders,
       signupWithoutOrders: Math.max(signupCustomers - signupWithOrders, 0),
@@ -3502,7 +3632,7 @@ export const adminGetCustomerLeads = asyncHandler(async (req: AdminRequest, res:
   const status = req.query.status === 'unverified' || req.query.status === 'verified' || req.query.status === 'guest'
     ? req.query.status
     : 'all';
-  const range = req.query.range === 'today' || req.query.range === '7d' || req.query.range === '30d' || req.query.range === 'custom'
+  const range = req.query.range === 'today' || req.query.range === '7d' || req.query.range === '30d' || req.query.range === 'custom' || req.query.range === 'all'
     ? req.query.range
     : '30d';
   const from = typeof req.query.from === 'string' ? req.query.from : undefined;
@@ -3515,6 +3645,152 @@ export const adminGetCustomerLeads = asyncHandler(async (req: AdminRequest, res:
     CustomerLeadService.getCounts(range, from, to),
   ]);
   res.json({ success: true, data: leads, counts, range, from, to, timezone: 'Asia/Kolkata' });
+});
+
+function qrRequestOrigin(req: Request): string {
+  return `${req.protocol}://${req.get('host')}`;
+}
+
+function isQrAdmin(req: AdminRequest): boolean {
+  return req.admin?.role === 'super_admin';
+}
+
+export const adminGetQrCodes = asyncHandler(async (req: AdminRequest, res: Response) => {
+  if (!isQrAdmin(req)) {
+    res.status(403).json({ success: false, error: 'Only Super Admin can manage QR sources' }); return;
+  }
+  const range = req.query.range === 'today' || req.query.range === '7d' || req.query.range === '30d' || req.query.range === 'custom' || req.query.range === 'all'
+    ? req.query.range
+    : '30d';
+  const from = typeof req.query.from === 'string' ? req.query.from : undefined;
+  const to = typeof req.query.to === 'string' ? req.query.to : undefined;
+  if (range === 'custom' && !isValidReportDateRange(from, to)) {
+    res.status(400).json({ success: false, error: 'Choose a valid custom date range' }); return;
+  }
+  const status = req.query.status === 'active' || req.query.status === 'paused' || req.query.status === 'archived'
+    ? req.query.status as QrStatus
+    : 'all';
+  const qrType = ['campaign', 'store', 'event', 'general', 'custom'].includes(String(req.query.type))
+    ? req.query.type as QrType
+    : 'all';
+  const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit || '100'), 10) || 100, 1), 200);
+  const offset = Math.max(parseInt(String(req.query.offset || '0'), 10) || 0, 0);
+  const result = await QrCodeService.list(range, { status, qrType, search, limit, offset }, from, to, qrRequestOrigin(req));
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.json({ success: true, data: result });
+});
+
+export const adminCreateQrCode = asyncHandler(async (req: AdminRequest, res: Response) => {
+  if (!isQrAdmin(req)) {
+    res.status(403).json({ success: false, error: 'Only Super Admin can manage QR sources' }); return;
+  }
+  try {
+    const result = await QrCodeService.create(req.body ?? {}, req.admin?.id || null);
+    const data = await QrCodeService.findById(result!.id, qrRequestOrigin(req));
+    res.status(201).json({ success: true, data });
+  } catch (error: any) {
+    if (error?.message === 'That code is already in use') {
+      res.status(409).json({ success: false, error: error.message }); return;
+    }
+    if (error?.message && /required|3–120 characters/i.test(error.message)) {
+      res.status(400).json({ success: false, error: error.message }); return;
+    }
+    console.error('QR create failed:', error);
+    res.status(500).json({ success: false, error: 'QR source could not be created' });
+  }
+});
+
+export const adminUpdateQrCode = asyncHandler(async (req: AdminRequest, res: Response) => {
+  if (!isQrAdmin(req)) {
+    res.status(403).json({ success: false, error: 'Only Super Admin can manage QR sources' }); return;
+  }
+  try {
+    const updated = await QrCodeService.update(req.params.id, req.body ?? {});
+    if (!updated) { res.status(404).json({ success: false, error: 'QR source not found' }); return; }
+    const data = await QrCodeService.findById(updated.id, qrRequestOrigin(req));
+    res.json({ success: true, data });
+  } catch (error: any) {
+    if (error?.message && /required|3–120 characters/i.test(error.message)) {
+      res.status(400).json({ success: false, error: error.message }); return;
+    }
+    console.error('QR update failed:', error);
+    res.status(500).json({ success: false, error: 'QR source could not be updated' });
+  }
+});
+
+export const adminArchiveQrCode = asyncHandler(async (req: AdminRequest, res: Response) => {
+  if (!isQrAdmin(req)) {
+    res.status(403).json({ success: false, error: 'Only Super Admin can manage QR sources' }); return;
+  }
+  const archived = await QrCodeService.archive(req.params.id);
+  if (!archived) { res.status(404).json({ success: false, error: 'QR source not found' }); return; }
+  res.json({ success: true, message: 'QR source archived' });
+});
+
+export const adminGetQrCodeImage = asyncHandler(async (req: AdminRequest, res: Response) => {
+  if (!isQrAdmin(req)) {
+    res.status(403).json({ success: false, error: 'Only Super Admin can manage QR sources' }); return;
+  }
+  const qr = await QrCodeService.findById(req.params.id, qrRequestOrigin(req));
+  if (!qr) { res.status(404).json({ success: false, error: 'QR source not found' }); return; }
+  const format = req.query.format === 'svg' ? 'svg' : 'png';
+  const requestedSize = Number(req.query.size);
+  const size = Number.isFinite(requestedSize) ? Math.min(2048, Math.max(256, Math.round(requestedSize))) : 1024;
+  const url = qr.shortUrl as string;
+  const options = {
+    errorCorrectionLevel: 'M' as const,
+    margin: 2,
+    width: size,
+    color: { dark: '#111827', light: '#FFFFFF' },
+  };
+  if (format === 'svg') {
+    const svg = await QRCode.toString(url, { ...options, type: 'svg' });
+    res.set('Content-Type', 'image/svg+xml');
+    res.set('Content-Disposition', `attachment; filename="qr-${qr.code}.svg"`);
+    res.set('Cache-Control', 'private, max-age=300');
+    res.send(svg);
+    return;
+  }
+  const png = await QRCode.toBuffer(url, { ...options, type: 'png' });
+  res.set('Content-Type', 'image/png');
+  res.set('Content-Disposition', `attachment; filename="qr-${qr.code}.png"`);
+  res.set('Cache-Control', 'private, max-age=300');
+  res.send(png);
+});
+
+export const redirectQrCode = asyncHandler(async (req: Request, res: Response) => {
+  const code = String(req.params.code || '').trim().slice(0, 120);
+  if (!code) { res.status(404).json({ success: false, error: 'QR code not found' }); return; }
+  const qr = await QrCodeService.findByCode(code);
+  if (!qr) { res.status(404).json({ success: false, error: 'QR code not found' }); return; }
+  const expired = Boolean(qr.expiresAt && new Date(qr.expiresAt).valueOf() <= Date.now());
+  if (qr.status !== 'active' || expired) {
+    res.status(410).json({ success: false, error: expired ? 'This QR code has expired' : 'This QR code is not active' });
+    return;
+  }
+
+  let target: URL;
+  try {
+    target = new URL(qr.landingPath || '/', config.urls.customerApp);
+    if (target.origin !== new URL(config.urls.customerApp).origin) target = new URL('/', config.urls.customerApp);
+  } catch {
+    target = new URL('/', config.urls.customerApp);
+  }
+  target.searchParams.set('ch', 'qr');
+  target.searchParams.set('qr_code_id', code);
+
+  QrCodeService.recordScan({
+    qrCodeId: qr.id,
+    code,
+    sessionId: typeof req.query.sid === 'string' ? req.query.sid : undefined,
+    userAgent: req.get('user-agent'),
+    referrer: req.get('referer'),
+    ip: req.ip,
+  }).catch(() => undefined);
+
+  res.set('Cache-Control', 'no-store');
+  res.redirect(302, target.toString());
 });
 
 export const adminGetCustomerFunnelExtended = asyncHandler(async (req: AdminRequest, res: Response) => {

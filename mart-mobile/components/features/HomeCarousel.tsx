@@ -6,6 +6,7 @@ import Animated, {
   useAnimatedStyle,
   interpolate,
   Extrapolation,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { Image } from 'expo-image';
 import type { CarouselCard } from '@/services/api';
@@ -38,7 +39,7 @@ interface Props { cards: CarouselCard[] }
 interface ItemProps {
   item: CarouselCard;
   index: number;
-  scrollX: Animated.SharedValue<number>;
+  scrollX: SharedValue<number>;
   fallbackColor: string;
 }
 

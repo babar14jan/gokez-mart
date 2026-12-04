@@ -46,7 +46,7 @@ export const config = {
     enabled: process.env.MART_BACKGROUND_JOBS_ENABLED !== 'false',
   },
   imageStorage: {
-    driver: process.env.IMAGE_STORAGE_DRIVER || 'hostinger',
+    driver: isProduction ? (process.env.IMAGE_STORAGE_DRIVER || 'hostinger') : 'local',
   },
   hostinger: {
     url: process.env.HOSTINGER_STORAGE_URL || '',
