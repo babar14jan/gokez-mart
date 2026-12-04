@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ShieldCheck, ShoppingBag, Users, Search, X, ChevronDown,
-  TrendingUp, Repeat, UserPlus, ClipboardList, PackageCheck, Ban,
+  TrendingUp, Repeat, ClipboardList, PackageCheck,
   CalendarClock, MapPin, LogIn,
 } from 'lucide-react';
 import {
@@ -11,7 +11,6 @@ import {
   type SummaryRange,
   type HubCustomer,
   type CustomerActivity,
-  type CustomerLoginFilter,
   type CustomerAddressSource,
 } from '../services/api';
 import PageSkeleton from '../components/PageSkeleton';
@@ -60,12 +59,6 @@ const ACTIVITY_OPTIONS: { id: CustomerActivity; label: string }[] = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
-const LOGIN_OPTIONS: { id: CustomerLoginFilter; label: string }[] = [
-  { id: 'all', label: 'Any login' },
-  { id: 'logged_in', label: 'Logged in' },
-  { id: 'never_logged_in', label: 'Never logged in' },
-];
-
 const ADDRESS_SOURCE_LABEL: Record<NonNullable<CustomerAddressSource>, string> = {
   delivered: 'Last delivery address',
   saved: 'Saved address',
@@ -103,7 +96,6 @@ export default function CustomersPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeTab, setActiveTab] = useState<'all' | HubCustomer['identityType']>('all');
   const [activity, setActivity] = useState<CustomerActivity>('all');
-  const [login, setLogin] = useState<CustomerLoginFilter>('all');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sort, setSort] = useState<CustomerSort>('delivered_desc');
@@ -134,7 +126,6 @@ export default function CustomersPage() {
     customersApi.getAll({
       identity: activeTab,
       activity,
-      login,
       search: debouncedSearch,
       sort,
       limit: PAGE_SIZE,
@@ -151,7 +142,7 @@ export default function CustomersPage() {
       .catch(() => { if (!cancelled) setError('Could not load customers. Please try again.'); })
       .finally(() => { if (!cancelled) { setRefreshing(false); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [activeTab, activity, login, sort, debouncedSearch, range, customFrom, customTo]);
+  }, [activeTab, activity, sort, debouncedSearch, range, customFrom, customTo]);
 
   const loadMore = async () => {
     if (loadingMore || !pagination.hasMore) return;
@@ -161,7 +152,6 @@ export default function CustomersPage() {
       const response = await customersApi.getAll({
         identity: activeTab,
         activity,
-        login,
         search: debouncedSearch,
         sort,
         limit: PAGE_SIZE,
@@ -183,9 +173,7 @@ export default function CustomersPage() {
     { label: 'Total Customers', value: counts.total.toLocaleString('en-IN'), sub: `${counts.signedIn} signed in · ${counts.guestCheckout} guest`, icon: Users, gradient: 'from-cyan-500 to-cyan-600' },
     { label: 'Delivered Customers', value: stats.deliveredCustomers.toLocaleString('en-IN'), sub: `${stats.totalOrders} delivered orders`, icon: PackageCheck, gradient: 'from-emerald-500 to-emerald-600' },
     { label: 'No Delivery Yet', value: stats.neverDeliveredCustomers.toLocaleString('en-IN'), sub: 'Never completed an order', icon: ClipboardList, gradient: 'from-slate-500 to-slate-600' },
-    { label: 'Cancelled Customers', value: stats.cancelledCustomers.toLocaleString('en-IN'), sub: 'At least one stopped order', icon: Ban, gradient: 'from-rose-500 to-rose-600' },
     { label: 'Logged In', value: stats.loggedInCustomers.toLocaleString('en-IN'), sub: 'Successful OTP verification', icon: LogIn, gradient: 'from-indigo-500 to-indigo-600' },
-    { label: 'New Customers', value: stats.signupCustomers.toLocaleString('en-IN'), sub: `${stats.signupWithOrders} ordered · ${stats.signupWithoutOrders} no order`, icon: UserPlus, gradient: 'from-violet-500 to-violet-600' },
     { label: 'Returning Customers', value: stats.repeatCustomers.toLocaleString('en-IN'), sub: `${repeatShare}% of buyers`, icon: Repeat, gradient: 'from-amber-500 to-amber-600' },
     { label: 'Avg Order Value', value: `₹${stats.avgOrderValue.toFixed(0)}`, sub: `${stats.avgOrders} orders per buyer`, icon: TrendingUp, gradient: 'from-blue-500 to-blue-600' },
   ]), [stats, repeatShare, counts]);
@@ -225,7 +213,7 @@ export default function CustomersPage() {
         <CustomDateInputs active={range} from={customFrom} to={customTo} onFromChange={setCustomFrom} onToChange={setCustomTo} />
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3 items-stretch">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 items-stretch">
         {kpis.map(k => (
           <div key={k.label} className="kpi-card h-full cursor-default">
             <div className="flex items-center gap-3 w-full min-w-0">
@@ -263,7 +251,6 @@ export default function CustomersPage() {
 
       <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
         <FilterChips label="Activity" value={activity} options={ACTIVITY_OPTIONS} onChange={setActivity} />
-        <FilterChips label="Login" value={login} options={LOGIN_OPTIONS} onChange={setLogin} />
       </div>
 
       <div className="flex items-center gap-2">

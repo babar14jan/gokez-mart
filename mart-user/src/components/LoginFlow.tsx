@@ -5,7 +5,7 @@ import { useCustomerAuthStore } from '../store/customerAuthStore';
 import { useFinePointer } from '../utils/useFinePointer';
 import { useCustomerStore } from '../store/customerStore';
 import { useLoginFlowStore } from '../store/loginFlowStore';
-import { getFunnelSessionId, track, trackCampaignTouch, trackOnce } from '../utils/track';
+import { getFunnelSessionId, getQrCodeId, track, trackCampaignTouch, trackOnce } from '../utils/track';
 import { readTrackingTokens } from '../utils/guestTracking';
 import { enablePromotionalNotifications, isPushSupported, requestNotificationPermission, subscribeToPush } from '../services/push';
 import { getDeviceInfo } from '../utils/install';
@@ -156,7 +156,7 @@ export default function LoginFlow({ onClose, onSuccess, pendingCheckout, onGuest
     if (cleaned.length !== 10) { setError('Enter a valid 10-digit number'); return; }
     setLoading(true); setError('');
     try {
-      await authApi.sendOtp(cleaned);
+      await authApi.sendOtp(cleaned, getFunnelSessionId(), getQrCodeId());
       track('otp_requested', { otpChannel: 'phone_call' });
       loginFlow.beginOtp(cleaned, !!pendingCheckout);
       setPhone(cleaned);
@@ -245,7 +245,7 @@ export default function LoginFlow({ onClose, onSuccess, pendingCheckout, onGuest
     if (resendTimer > 0) return;
     setLoading(true); setError(''); setOtp('');
     try {
-      await authApi.sendOtp(phone.replace(/\D/g, ''));
+      await authApi.sendOtp(phone.replace(/\D/g, ''), getFunnelSessionId(), getQrCodeId());
       loginFlow.markOtpResent();
       setWebOtpKey(k => k + 1);
       setResendTimer(30);

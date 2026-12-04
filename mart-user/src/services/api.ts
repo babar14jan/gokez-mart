@@ -303,7 +303,15 @@ export interface MartZone {
 }
 
 export const authApi = {
-  sendOtp: (phone: string) => api.post('/auth/send-otp', { phone }),
+  // `funnelSessionId` / `qrCodeId` are additive attribution only: the backend
+  // uses them to stamp the lead with the QR source that brought the shopper in
+  // and ignores them if absent, so authentication behaviour is unchanged.
+  sendOtp: (phone: string, funnelSessionId?: string, qrCodeId?: string) =>
+    api.post('/auth/send-otp', {
+      phone,
+      ...(funnelSessionId ? { funnelSessionId } : {}),
+      ...(qrCodeId ? { qrCodeId } : {}),
+    }),
   // `funnelSessionId` is optional and additive: the backend uses it to link the
   // anonymous session to the customer for attribution and ignores it if absent,
   // so authentication behaviour is unchanged either way. `trackingTokens` lets

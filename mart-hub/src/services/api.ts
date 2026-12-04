@@ -329,7 +329,6 @@ export interface CustomerAggregates {
 export type CustomerSort = 'orders_desc' | 'spend_desc' | 'delivered_desc' | 'last_delivered_desc' | 'last_cancelled_desc' | 'last_login_desc' | 'name_asc' | 'newest';
 
 export type CustomerActivity = 'all' | 'delivered' | 'never_delivered' | 'cancelled';
-export type CustomerLoginFilter = 'all' | 'logged_in' | 'never_logged_in';
 export type CustomerAddressSource = 'delivered' | 'saved' | 'cancelled' | null;
 
 export interface HubCustomer {
@@ -395,7 +394,6 @@ export const customersApi = {
     search?: string;
     sort?: CustomerSort;
     activity?: CustomerActivity;
-    login?: CustomerLoginFilter;
     limit?: number;
     offset?: number;
     range?: SummaryRange;

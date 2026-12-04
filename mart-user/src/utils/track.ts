@@ -26,6 +26,24 @@ const SESSION_KEY = 'mart-funnel-session';
 const SESSION_AT = 'mart-funnel-session-at';
 const CHANNEL_KEY = 'mart-funnel-channel';
 const VISITOR_KEY = 'mart-funnel-visitor';
+const QR_CODE_KEY = 'mart-funnel-qr-code';
+
+/**
+ * Capture the landing QR code before the SPA router normalises the URL.
+ * `replaceState` on boot drops the query string, so a read-at-event-time
+ * lookup would miss `?qr_code_id=` on the first paint. Written once at module
+ * load; the session-expiry path below clears it alongside the channel.
+ */
+(function captureLandingQrCode() {
+  try {
+    if (typeof window === 'undefined') return;
+    const raw = new URLSearchParams(window.location.search).get('qr_code_id')
+      || new URLSearchParams(window.location.search).get('qr');
+    if (raw && raw.length <= 120) {
+      safeLocalStorage()?.setItem(QR_CODE_KEY, raw);
+    }
+  } catch { /* noop */ }
+})();
 
 /**
  * A funnel session ends after this much quiet time. Past the window a revisit
@@ -123,12 +141,33 @@ export function getFunnelSessionId(): string {
       // (a fresh QR after a Google entry, say), so re-derive the channel from
       // the URL instead of trusting the stale cache.
       store.removeItem(CHANNEL_KEY);
+      store.removeItem(QR_CODE_KEY);
     } catch { /* noop */ }
     return id;
   }
   // Touch the session: any activity extends the current one.
   try { store.setItem(SESSION_AT, String(Date.now())); } catch { /* noop */ }
   return stored;
+}
+
+/**
+ * The QR source id stamped by `/q/:code` redirects (`?qr_code_id=`). Cached at
+ * module load so the SPA's boot-time `replaceState` cannot erase it before the
+ * first funnel event or the OTP request. Absent for direct visits.
+ */
+export function getQrCodeId(): string | undefined {
+  const store = safeLocalStorage();
+  const cached = store?.getItem(QR_CODE_KEY);
+  if (cached) return cached;
+  try {
+    const raw = new URLSearchParams(window.location.search).get('qr_code_id')
+      || new URLSearchParams(window.location.search).get('qr');
+    if (raw && raw.length <= 120) {
+      store?.setItem(QR_CODE_KEY, raw);
+      return raw;
+    }
+  } catch { /* noop */ }
+  return undefined;
 }
 
 /** A stable anonymous first-party browser identifier, distinct from a session. */
@@ -146,7 +185,7 @@ function attributionFromLocation(): Record<string, string | undefined> {
   try {
     const params = new URLSearchParams(window.location.search);
     const channel = getFunnelChannel();
-    const qrCodeId = params.get('qr_code_id') || params.get('qr') || undefined;
+    const qrCodeId = getQrCodeId() || params.get('qr_code_id') || params.get('qr') || undefined;
     const hasCampaign = Boolean(params.get('utm_source') || params.get('utm_medium') || params.get('utm_campaign'));
     const hasReferrer = Boolean(document.referrer);
     const source = params.get('utm_source') || (channel === 'qr' ? 'offline' : channel !== 'unattributed' ? channel : !hasCampaign && !hasReferrer ? 'direct' : undefined);

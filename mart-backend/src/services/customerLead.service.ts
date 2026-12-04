@@ -23,15 +23,18 @@ function istRangeWhere(column: string, range: LeadRange, from?: string, to?: str
 }
 
 export class CustomerLeadService {
-  static async recordOtpRequest(phone: string): Promise<void> {
+  static async recordOtpRequest(phone: string, qrCodeId?: string | null): Promise<void> {
+    const qr = typeof qrCodeId === 'string' && qrCodeId.trim() ? qrCodeId.trim().slice(0, 120) : null;
     await query(
-      `INSERT INTO mart_customer_leads (phone)
-       VALUES ($1)
+      `INSERT INTO mart_customer_leads (phone, first_qr_code_id, last_qr_code_id)
+       VALUES ($1, $2, $2)
        ON CONFLICT (phone) DO UPDATE SET
          last_otp_requested_at = NOW(),
          otp_request_count = mart_customer_leads.otp_request_count + 1,
+         first_qr_code_id = COALESCE(mart_customer_leads.first_qr_code_id, EXCLUDED.first_qr_code_id),
+         last_qr_code_id = COALESCE(EXCLUDED.last_qr_code_id, mart_customer_leads.last_qr_code_id),
          updated_at = NOW()`,
-      [phone]
+      [phone, qr]
     );
   }
 
@@ -67,9 +70,15 @@ export class CustomerLeadService {
               l.last_otp_requested_at as "lastOtpRequestedAt",
               l.verified_at as "verifiedAt",
               l.last_successful_login_at as "lastSuccessfulLoginAt",
+              l.first_qr_code_id as "firstQrCodeId",
+              l.last_qr_code_id as "lastQrCodeId",
+              qf.label as "firstQrLabel",
+              ql.label as "lastQrLabel",
               COALESCE(c.marketing_consent, false) as "marketingConsent"
        FROM mart_customer_leads l
        LEFT JOIN mart_customers c ON c.id = l.customer_id
+       LEFT JOIN mart_qr_codes qf ON qf.code = l.first_qr_code_id
+       LEFT JOIN mart_qr_codes ql ON ql.code = l.last_qr_code_id
        WHERE ${condition} AND ${dateRange.sql}
        ORDER BY COALESCE(l.last_successful_login_at, l.last_otp_requested_at) DESC
        LIMIT 500`,

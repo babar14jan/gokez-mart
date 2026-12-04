@@ -29,6 +29,10 @@ interface Lead {
   otpRequestCount: number;
   firstOtpRequestedAt: string;
   lastOtpRequestedAt: string;
+  firstQrCodeId?: string | null;
+  lastQrCodeId?: string | null;
+  firstQrLabel?: string | null;
+  lastQrLabel?: string | null;
 }
 
 const formatDate = (value: string | null) => value
@@ -227,10 +231,11 @@ export default function CustomerLeadsPage() {
                 ))}
               </div>
               <div className="hidden overflow-x-auto rounded-lg border border-gray-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800 md:block">
-                <table className="w-full min-w-[560px] text-left text-sm">
+                <table className="w-full min-w-[680px] text-left text-sm">
                   <thead className="border-b border-gray-100 bg-gray-50 text-xs uppercase text-gray-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
                     <tr>
                       <th className="px-4 py-3 font-semibold" scope="col">Lead</th>
+                      <th className="px-4 py-3 font-semibold" scope="col">QR source</th>
                       <th className="px-4 py-3 font-semibold" scope="col">Last OTP request</th>
                       <th className="px-4 py-3 font-semibold" scope="col">OTP requests</th>
                     </tr>
@@ -251,6 +256,7 @@ export default function CustomerLeadsPage() {
 }
 
 function LeadCard({ lead }: { lead: Lead }) {
+  const qrSource = lead.firstQrLabel || lead.firstQrCodeId;
   return (
     <div className="space-y-2 p-4" role="listitem">
       <div className="flex items-start justify-between gap-3">
@@ -262,6 +268,11 @@ function LeadCard({ lead }: { lead: Lead }) {
         </div>
         <span className="shrink-0 rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">OTP pending</span>
       </div>
+      {qrSource && (
+        <p className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400" title={lead.lastQrCodeId && lead.lastQrCodeId !== lead.firstQrCodeId ? `Last scan: ${lead.lastQrLabel || lead.lastQrCodeId}` : undefined}>
+          <QrCode className="h-3 w-3" aria-hidden="true" />{qrSource}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div>
           <p className="text-gray-500 dark:text-slate-400">Last OTP request</p>
@@ -277,11 +288,25 @@ function LeadCard({ lead }: { lead: Lead }) {
 }
 
 function LeadRow({ lead }: { lead: Lead }) {
+  const qrSource = lead.firstQrLabel || lead.firstQrCodeId;
+  const lastQrDiffers = Boolean(lead.lastQrCodeId && lead.lastQrCodeId !== lead.firstQrCodeId);
   return (
     <tr>
       <td className="px-4 py-3">
         <p className="font-semibold text-gray-900 dark:text-white">{lead.name || 'Unidentified lead'}</p>
         <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">{lead.phone}</p>
+      </td>
+      <td className="px-4 py-3">
+        {qrSource ? (
+          <span
+            className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+            title={lastQrDiffers ? `Last scan: ${lead.lastQrLabel || lead.lastQrCodeId}` : lead.firstQrCodeId || undefined}
+          >
+            <QrCode className="h-3 w-3" aria-hidden="true" />{qrSource}
+          </span>
+        ) : (
+          <span className="text-xs text-gray-400 dark:text-slate-500">Direct</span>
+        )}
       </td>
       <td className="px-4 py-3 text-gray-600 dark:text-slate-300">{formatDate(lead.lastOtpRequestedAt)}</td>
       <td className="px-4 py-3 font-semibold text-gray-800 dark:text-slate-200">{lead.otpRequestCount}</td>

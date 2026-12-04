@@ -16,12 +16,24 @@ const MAX_ATTEMPTS = 5;
 export class CustomerAuthService {
 
   // ── Send OTP ────────────────────────────────────────────────────────────────
-  static async sendOtp(phone: string): Promise<{ message: string }> {
+  static async sendOtp(phone: string, attribution?: { qrCodeId?: string | null; funnelSessionId?: string | null }): Promise<{ message: string }> {
     const cleaned = normalizeCustomerPhone(phone);
     if (!isValidCustomerPhone(cleaned)) throw badRequest('Enter a valid 10-digit mobile number');
 
     // Capture the expressed sign-in intent independently of OTP delivery or verification.
-    await CustomerLeadService.recordOtpRequest(cleaned);
+    // QR attribution: prefer the explicit code from the landing URL; otherwise look
+    // it up from the funnel session (the SPA may have dropped the query string).
+    let qrCodeId = typeof attribution?.qrCodeId === 'string' && attribution.qrCodeId.trim()
+      ? attribution.qrCodeId.trim().slice(0, 120)
+      : null;
+    if (!qrCodeId && attribution?.funnelSessionId) {
+      const session = await query<{ qr_code_id: string | null }>(
+        `SELECT qr_code_id FROM mart_funnel_sessions WHERE session_id = $1`,
+        [attribution.funnelSessionId.trim().slice(0, 64)]
+      );
+      qrCodeId = session.rows[0]?.qr_code_id || null;
+    }
+    await CustomerLeadService.recordOtpRequest(cleaned, qrCodeId);
 
     // Delete expired OTPs first so they don't count toward rate limit
     await query(`DELETE FROM mart_otps WHERE phone = $1 OR expires_at < NOW()`, [cleaned]);

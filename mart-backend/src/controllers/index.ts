@@ -3274,9 +3274,6 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
     || req.query.activity === 'cancelled'
     ? req.query.activity
     : 'all';
-  const loginStatus = req.query.login === 'logged_in' || req.query.login === 'never_logged_in'
-    ? req.query.login
-    : 'all';
   const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   const searchPattern = search ? `%${search}%` : '';
   const range = req.query.range === 'today' || req.query.range === '7d'
@@ -3315,11 +3312,6 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
       : activity === 'cancelled'
         ? ' AND COALESCE("lifetimeCanceledOrders", 0) > 0'
         : '';
-  const loginFilter = loginStatus === 'logged_in'
-    ? ' AND "lastLoginAt" IS NOT NULL'
-    : loginStatus === 'never_logged_in'
-      ? ' AND "lastLoginAt" IS NULL'
-      : '';
   const searchFilter = '($2 = \'\' OR name ILIKE $2 OR phone ILIKE $2 OR saved_address ILIKE $2 OR "effectiveAddress" ILIKE $2)';
 
   const listWindow = buildOrderWindow(range, from, to, null, { startIndex: 5, dateBasis: 'browse' });
@@ -3507,7 +3499,7 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
        FROM enriched e
        WHERE ($1 = 'all' OR e."identityType" = $1)
         AND ($4 = '' OR e.name ILIKE $4 OR e.phone ILIKE $4 OR e.saved_address ILIKE $4 OR e."effectiveAddress" ILIKE $4)
-        AND (${ranged ? `(e."rangeCkey" IS NOT NULL OR (${listCreatedWindow.clause || 'FALSE'}))` : 'TRUE'})${activityFilter}${loginFilter}
+        AND (${ranged ? `(e."rangeCkey" IS NOT NULL OR (${listCreatedWindow.clause || 'FALSE'}))` : 'TRUE'})${activityFilter}
        ORDER BY ${orderBy}
        LIMIT $2 OFFSET $3`,
        [identity, limit, offset, searchPattern, ...listWindow.params, ...listCreatedWindow.params]
@@ -3564,7 +3556,7 @@ export const adminGetCustomers = asyncHandler(async (req: AdminRequest, res: Res
           SELECT * FROM in_range c
           WHERE ($1 = 'all' OR c."identityType" = $1)
            AND ${searchFilter}
-           AND ($3 = 'all' OR c."inRange")${activityFilter}${loginFilter}
+           AND ($3 = 'all' OR c."inRange")${activityFilter}
         )
         SELECT (SELECT COUNT(*)::int FROM in_range WHERE $3 = 'all' OR "inRange") AS total,
                (SELECT COUNT(*)::int FROM in_range WHERE "identityType" = 'signed_in'
@@ -4063,9 +4055,12 @@ export const adminUpdateStoreApplication = asyncHandler(async (req: AdminRequest
 // ── Customer auth controllers ─────────────────────────────────────────────────
 
 export const customerSendOtp = asyncHandler(async (req: Request, res: Response) => {
-  const { phone } = req.body;
+  const { phone, funnelSessionId, qrCodeId } = req.body;
   if (!phone) { res.status(400).json({ success: false, error: 'Phone number required' }); return; }
-  const result = await CustomerAuthService.sendOtp(phone);
+  const result = await CustomerAuthService.sendOtp(phone, {
+    qrCodeId: typeof qrCodeId === 'string' ? qrCodeId : null,
+    funnelSessionId: typeof funnelSessionId === 'string' ? funnelSessionId : null,
+  });
   res.json({ success: true, message: result.message });
 });
 

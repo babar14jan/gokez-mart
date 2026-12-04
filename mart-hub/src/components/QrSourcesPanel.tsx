@@ -371,15 +371,15 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
     }
   };
 
-  const download = async (row: QrCodeSource) => {
+  const download = async (row: QrCodeSource, format: 'png' | 'svg' = 'png') => {
     setActionId(row.id);
     setError('');
     try {
-      const response = await qrCodesApi.image(row.id, 'png');
+      const response = await qrCodesApi.image(row.id, format);
       const url = URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `qr-${row.code}.png`;
+      link.download = `qr-${row.code}.${format}`;
       link.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -438,7 +438,7 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
       </div>
 
       <p className="text-xs text-gray-500 dark:text-slate-400">
-        Scans, sessions, leads and orders are counted inside the selected date range. Only active, unexpired codes redirect.
+        Scans, sessions, leads and orders are counted inside the selected date range. Leads are OTP signups attributed to the QR that first brought the shopper in. Only active, unexpired codes redirect.
       </p>
 
       {loading ? (
@@ -548,8 +548,11 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
                     <button type="button" onClick={() => copyText(savedUrl, 'saved')} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
                       {copiedCode === 'saved' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} Copy
                     </button>
-                    <button type="button" onClick={() => download(savedSource)} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
+                    <button type="button" onClick={() => download(savedSource, 'png')} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700">
                       <Download className="h-3.5 w-3.5" aria-hidden="true" /> Download PNG
+                    </button>
+                    <button type="button" onClick={() => download(savedSource, 'svg')} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-white dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700" title="Vector SVG — best quality for printing">
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" /> Download SVG
                     </button>
                   </div>
                 </div>
