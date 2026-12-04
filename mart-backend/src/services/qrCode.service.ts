@@ -1,7 +1,5 @@
 import { randomBytes, createHash } from 'crypto';
 import { query } from '../database/db';
-import { ORDER_BROWSE_DATE_SQL } from '../utils/orderDate';
-import type { FunnelRange } from './funnel.service';
 
 export type QrType = 'campaign' | 'store' | 'event' | 'general' | 'custom';
 export type QrStatus = 'active' | 'paused' | 'archived';
@@ -26,15 +24,7 @@ export interface QrCodeListFilters {
   offset?: number;
 }
 
-export interface QrCodeMetrics {
-  scans: number;
-  sessions: number;
-  leads: number;
-  orders: number;
-  revenue: number;
-}
-
-export interface QrCodeRow extends QrCodeMetrics {
+export interface QrCodeRow {
   id: string;
   code: string;
   label: string;
@@ -99,36 +89,13 @@ function newCode(): string {
     .join('');
 }
 
-function addRange(column: string, range: FunnelRange, from: string | undefined, to: string | undefined, params: unknown[]): string {
-  if (range === 'custom') {
-    if (!from || !to) return 'FALSE';
-    params.push(from, to);
-    return `${column} >= ($${params.length - 1}::date::timestamp AT TIME ZONE 'Asia/Kolkata') AND ${column} < (($${params.length}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')`;
-  }
-  if (range === 'today') {
-    return `${column} >= (date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')`;
-  }
-  if (range === '7d' || range === '30d') {
-    const days = range === '7d' ? 7 : 30;
-    params.push(days);
-    return `${column} >= ((date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata') - (($${params.length}::int - 1) * INTERVAL '1 day'))`;
-  }
-  return 'TRUE';
-}
-
 function hashIp(ip: string | undefined): string | null {
   if (!ip) return null;
   return createHash('sha256').update(ip).digest('hex');
 }
 
 export class QrCodeService {
-  static async list(
-    range: FunnelRange,
-    filters: QrCodeListFilters,
-    from: string | undefined,
-    to: string | undefined,
-    origin: string,
-  ) {
+  static async list(filters: QrCodeListFilters, origin: string) {
     const params: unknown[] = [];
     const conditions = ['TRUE'];
 
@@ -150,16 +117,12 @@ export class QrCodeService {
     const listWhere = conditions.join(' AND ');
     const limit = Math.min(Math.max(filters.limit ?? 100, 1), 200);
     const offset = Math.max(filters.offset ?? 0, 0);
-    const [countResult, allCodesResult, codesResult] = await Promise.all([
+    const [countResult, codesResult] = await Promise.all([
       query<{ count: number }>(
         `SELECT COUNT(*)::int AS count FROM mart_qr_codes qc WHERE ${listWhere}`,
         params,
       ),
-      query<{ code: string; status: QrStatus }>(
-        `SELECT qc.code, qc.status FROM mart_qr_codes qc WHERE ${listWhere} ORDER BY qc.created_at DESC`,
-        params,
-      ),
-      query<Omit<QrCodeRow, keyof QrCodeMetrics | 'shortUrl'>>(
+      query<Omit<QrCodeRow, 'shortUrl'>>(
         `SELECT qc.id, qc.code, qc.label, qc.qr_type AS "qrType",
                 qc.campaign_id AS "campaignId", c.title AS "campaignTitle",
                 qc.store_id AS "storeId", s.name AS "storeName",
@@ -177,106 +140,15 @@ export class QrCodeService {
       ),
     ]);
 
-    const allCodes = allCodesResult.rows.map(row => row.code);
     const total = countResult.rows[0]?.count ?? 0;
-    if (allCodes.length === 0) {
-      return {
-        rows: [] as QrCodeRow[],
-        pagination: { total: 0, limit, offset, hasMore: false },
-        summary: {
-          totalSources: 0, activeSources: 0, pausedSources: 0, archivedSources: 0,
-          scans: 0, sessions: 0, leads: 0, orders: 0, revenue: 0, unregisteredSessions: 0,
-        },
-      };
-    }
+    const rows: QrCodeRow[] = codesResult.rows.map(row => ({
+      ...row,
+      shortUrl: `${origin}/q/${row.code}`,
+    }));
 
-    const scanParams: unknown[] = [allCodes];
-    const scanRange = addRange('scanned_at', range, from, to, scanParams);
-    const sessionParams: unknown[] = [allCodes];
-    const sessionRange = addRange('first_seen_at', range, from, to, sessionParams);
-    const leadParams: unknown[] = [allCodes];
-    const leadRange = addRange('first_otp_requested_at', range, from, to, leadParams);
-    const orderParams: unknown[] = [allCodes];
-    const orderRange = addRange(ORDER_BROWSE_DATE_SQL, range, from, to, orderParams);
-    const unregisteredParams: unknown[] = [];
-    const unregisteredRange = addRange('fs.first_seen_at', range, from, to, unregisteredParams);
-
-    const [scans, sessions, leads, orders, unregistered] = await Promise.all([
-      query<{ code: string; scans: number }>(
-        `SELECT code, COUNT(*)::int AS scans
-           FROM mart_qr_scans
-          WHERE code = ANY($1::text[]) AND ${scanRange}
-          GROUP BY code`,
-        scanParams,
-      ),
-      query<{ code: string; sessions: number }>(
-        `SELECT qr_code_id AS code, COUNT(*)::int AS sessions
-           FROM mart_funnel_sessions
-          WHERE qr_code_id = ANY($1::text[]) AND ${sessionRange}
-          GROUP BY qr_code_id`,
-        sessionParams,
-      ),
-      query<{ code: string; leads: number }>(
-        `SELECT first_qr_code_id AS code, COUNT(*)::int AS leads
-           FROM mart_customer_leads
-          WHERE first_qr_code_id = ANY($1::text[]) AND ${leadRange}
-          GROUP BY first_qr_code_id`,
-        leadParams,
-      ),
-      query<{ code: string; orders: number; revenue: string | number }>(
-        `SELECT attribution_qr_code_id AS code, COUNT(*)::int AS orders,
-                COALESCE(SUM(o.total) FILTER (WHERE o.status = 'delivered'), 0) AS revenue
-           FROM mart_orders o
-          WHERE o.attribution_qr_code_id = ANY($1::text[])
-            AND o.status NOT IN ('cancelled', 'failed_delivery', 'terminated')
-            AND ${orderRange}
-          GROUP BY attribution_qr_code_id`,
-        orderParams,
-      ),
-      query<{ count: number }>(
-        `SELECT COUNT(*)::int AS count
-           FROM mart_funnel_sessions fs
-          WHERE fs.qr_code_id IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM mart_qr_codes qc WHERE qc.code = fs.qr_code_id)
-            AND ${unregisteredRange}`,
-        unregisteredParams,
-      ),
-    ]);
-
-    const scanByCode = new Map(scans.rows.map(row => [row.code, row]));
-    const sessionByCode = new Map(sessions.rows.map(row => [row.code, row]));
-    const leadByCode = new Map(leads.rows.map(row => [row.code, row]));
-    const orderByCode = new Map(orders.rows.map(row => [row.code, row]));
-
-    const rows: QrCodeRow[] = codesResult.rows.map(row => {
-      const session = sessionByCode.get(row.code);
-      return {
-        ...row,
-        scans: scanByCode.get(row.code)?.scans ?? 0,
-        sessions: session?.sessions ?? 0,
-        leads: leadByCode.get(row.code)?.leads ?? 0,
-        orders: orderByCode.get(row.code)?.orders ?? 0,
-        revenue: Number(orderByCode.get(row.code)?.revenue ?? 0),
-        shortUrl: `${origin}/q/${row.code}`,
-      };
-    });
-
-    const statuses = allCodesResult.rows;
     return {
       rows,
       pagination: { total, limit, offset, hasMore: offset + rows.length < total },
-      summary: {
-        totalSources: total,
-        activeSources: statuses.filter(row => row.status === 'active').length,
-        pausedSources: statuses.filter(row => row.status === 'paused').length,
-        archivedSources: statuses.filter(row => row.status === 'archived').length,
-        scans: scans.rows.reduce((sum, row) => sum + row.scans, 0),
-        sessions: sessions.rows.reduce((sum, row) => sum + row.sessions, 0),
-        leads: leads.rows.reduce((sum, row) => sum + row.leads, 0),
-        orders: orders.rows.reduce((sum, row) => sum + row.orders, 0),
-        revenue: orders.rows.reduce((sum, row) => sum + Number(row.revenue ?? 0), 0),
-        unregisteredSessions: unregistered.rows[0]?.count ?? 0,
-      },
     };
   }
 

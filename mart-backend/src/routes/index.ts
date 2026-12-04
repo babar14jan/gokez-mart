@@ -175,6 +175,7 @@ router.put("/admin/orders/:id/terminate", authenticate, ctrl.adminTerminateOrder
 // so super admins only.
 router.get('/admin/customers',         authenticate, requireSuperAdmin, ctrl.adminGetCustomers);
 router.get('/admin/customer-leads',        authenticate, requireSuperAdmin, ctrl.adminGetCustomerLeads);
+router.get('/admin/customer-leads/overview', authenticate, requireSuperAdmin, ctrl.adminGetLeadsOverview);
 router.get('/admin/customer-leads/export', authenticate, requireSuperAdmin, ctrl.adminExportMarketingLeads);
 router.get('/admin/customer-funnel',       authenticate, requireSuperAdmin, ctrl.adminGetCustomerFunnel);
 router.get('/admin/customer-funnel/extended', authenticate, requireSuperAdmin, ctrl.adminGetCustomerFunnelExtended);

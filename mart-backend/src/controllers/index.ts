@@ -3639,6 +3639,19 @@ export const adminGetCustomerLeads = asyncHandler(async (req: AdminRequest, res:
   res.json({ success: true, data: leads, counts, range, from, to, timezone: 'Asia/Kolkata' });
 });
 
+export const adminGetLeadsOverview = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const range = req.query.range === 'today' || req.query.range === '7d' || req.query.range === '30d' || req.query.range === 'custom' || req.query.range === 'all'
+    ? req.query.range
+    : '30d';
+  const from = typeof req.query.from === 'string' ? req.query.from : undefined;
+  const to = typeof req.query.to === 'string' ? req.query.to : undefined;
+  if (range === 'custom' && !isValidReportDateRange(from, to)) {
+    res.status(400).json({ success: false, error: 'Choose a valid custom date range' }); return;
+  }
+  const overview = await CustomerLeadService.getOverview(range, from, to);
+  res.json({ success: true, data: overview, range, from, to, timezone: 'Asia/Kolkata' });
+});
+
 function qrRequestOrigin(req: Request): string {
   return `${req.protocol}://${req.get('host')}`;
 }
@@ -3651,14 +3664,6 @@ export const adminGetQrCodes = asyncHandler(async (req: AdminRequest, res: Respo
   if (!isQrAdmin(req)) {
     res.status(403).json({ success: false, error: 'Only Super Admin can manage QR sources' }); return;
   }
-  const range = req.query.range === 'today' || req.query.range === '7d' || req.query.range === '30d' || req.query.range === 'custom' || req.query.range === 'all'
-    ? req.query.range
-    : '30d';
-  const from = typeof req.query.from === 'string' ? req.query.from : undefined;
-  const to = typeof req.query.to === 'string' ? req.query.to : undefined;
-  if (range === 'custom' && !isValidReportDateRange(from, to)) {
-    res.status(400).json({ success: false, error: 'Choose a valid custom date range' }); return;
-  }
   const status = req.query.status === 'active' || req.query.status === 'paused' || req.query.status === 'archived'
     ? req.query.status as QrStatus
     : 'all';
@@ -3668,7 +3673,7 @@ export const adminGetQrCodes = asyncHandler(async (req: AdminRequest, res: Respo
   const search = typeof req.query.search === 'string' ? req.query.search : undefined;
   const limit = Math.min(Math.max(parseInt(String(req.query.limit || '100'), 10) || 100, 1), 200);
   const offset = Math.max(parseInt(String(req.query.offset || '0'), 10) || 0, 0);
-  const result = await QrCodeService.list(range, { status, qrType, search, limit, offset }, from, to, qrRequestOrigin(req));
+  const result = await QrCodeService.list({ status, qrType, search, limit, offset }, qrRequestOrigin(req));
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.json({ success: true, data: result });
 });
@@ -3769,8 +3774,9 @@ export const redirectQrCode = asyncHandler(async (req: Request, res: Response) =
   } catch {
     target = new URL('/', config.urls.customerApp);
   }
-  target.searchParams.set('ch', 'qr');
-  target.searchParams.set('qr_code_id', code);
+  // Keep the redirect URL short: `q` is the QR source id, and the storefront
+  // infers the `qr` channel from its presence, so no separate `ch` marker.
+  target.searchParams.set('q', code);
 
   QrCodeService.recordScan({
     qrCodeId: qr.id,

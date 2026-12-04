@@ -479,9 +479,39 @@ export interface FunnelSummary {
 
 export const customerLeadsApi = {
   getAll: (status: 'all' | 'unverified' | 'verified' | 'guest', range: FunnelRange, from?: string, to?: string) => api.get('/admin/customer-leads', { params: { status, range, from, to } }),
-  getFunnel: (range: FunnelRange, from?: string, to?: string) => api.get('/admin/customer-funnel/extended', { params: { range, from, to } }),
+  getOverview: (range: FunnelRange, from?: string, to?: string) =>
+    api.get<{ success: boolean; data: LeadsOverview }>('/admin/customer-leads/overview', { params: { range, from, to }, fresh: true }),
   downloadMarketingCsv: () => api.get('/admin/customer-leads/export', { responseType: 'blob' }),
 };
+
+export interface LeadsOverviewKpis {
+  sessions: number;
+  leads: number;
+  verified: number;
+  ordered: number;
+  leadOrdered: number;
+  leadToOrderPct: number;
+  revenue: number;
+}
+
+export interface LeadsOverviewRow {
+  key: string;
+  label: string;
+  visits: number;
+  leads: number;
+  verified: number;
+  ordered: number;
+  revenue: number;
+}
+
+export interface LeadsOverview {
+  kpis: LeadsOverviewKpis;
+  funnel: { key: string; label: string; count: number }[];
+  distributions: {
+    qr: LeadsOverviewRow[];
+    channel: LeadsOverviewRow[];
+  };
+}
 
 export type QrType = 'campaign' | 'store' | 'event' | 'general' | 'custom';
 export type QrStatus = 'active' | 'paused' | 'archived';
@@ -503,24 +533,6 @@ export interface QrCodeSource {
   createdAt: string;
   updatedAt: string;
   shortUrl: string;
-  scans: number;
-  sessions: number;
-  leads: number;
-  orders: number;
-  revenue: number;
-}
-
-export interface QrCodeSummary {
-  totalSources: number;
-  activeSources: number;
-  pausedSources: number;
-  archivedSources: number;
-  scans: number;
-  sessions: number;
-  leads: number;
-  orders: number;
-  revenue: number;
-  unregisteredSessions: number;
 }
 
 export interface QrCodePagination {
@@ -532,11 +544,10 @@ export interface QrCodePagination {
 
 export const qrCodesApi = {
   list: (params: {
-    range: FunnelRange; from?: string; to?: string;
     status?: QrStatus | 'all'; type?: QrType | 'all'; search?: string;
     limit?: number; offset?: number;
   }) =>
-    api.get<{ success: boolean; data: { rows: QrCodeSource[]; summary: QrCodeSummary; pagination: QrCodePagination } }>('/admin/qr-codes', { params, fresh: true }),
+    api.get<{ success: boolean; data: { rows: QrCodeSource[]; pagination: QrCodePagination } }>('/admin/qr-codes', { params, fresh: true }),
   create: (data: Record<string, unknown>) => api.post('/admin/qr-codes', data),
   update: (id: string, data: Record<string, unknown>) => api.put(`/admin/qr-codes/${id}`, data),
   archive: (id: string) => api.delete(`/admin/qr-codes/${id}`),

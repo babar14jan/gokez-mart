@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import {
   campaignsApi, qrCodesApi, storesApi, zonesApi,
-  type FunnelRange, type QrCodeSource, type QrCodeSummary, type QrStatus, type QrType,
+  type QrCodeSource, type QrStatus, type QrType,
 } from '../services/api';
 
 const inp = 'w-full px-3 py-2 text-sm border border-gray-200 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 bg-white dark:bg-slate-700 text-gray-900 dark:text-white placeholder:text-gray-400';
@@ -24,11 +24,6 @@ const STATUS_STYLES: Record<QrStatus, string> = {
   archived: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
 };
 
-const EMPTY_SUMMARY: QrCodeSummary = {
-  totalSources: 0, activeSources: 0, pausedSources: 0, archivedSources: 0,
-  scans: 0, sessions: 0, leads: 0, orders: 0, revenue: 0, unregisteredSessions: 0,
-};
-
 const EMPTY_FORM = {
   code: '',
   label: '',
@@ -42,9 +37,6 @@ const EMPTY_FORM = {
 };
 
 const number = (value: number) => new Intl.NumberFormat('en-IN').format(value || 0);
-const money = (value: number) => new Intl.NumberFormat('en-IN', {
-  style: 'currency', currency: 'INR', maximumFractionDigits: 0,
-}).format(value || 0);
 const date = (value: string | null) => value
   ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(value))
   : 'No expiry';
@@ -96,9 +88,8 @@ async function copyToClipboard(value: string): Promise<boolean> {
 
 interface Option { id: string; name: string }
 
-export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange; from?: string; to?: string }) {
+export default function QrSourcesPanel() {
   const [rows, setRows] = useState<QrCodeSource[]>([]);
-  const [summary, setSummary] = useState<QrCodeSummary>(EMPTY_SUMMARY);
   const [pagination, setPagination] = useState({ total: 0, limit: 100, offset: 0, hasMore: false });
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -151,9 +142,6 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
     setLoading(true);
     setError('');
     qrCodesApi.list({
-      range,
-      from: range === 'custom' ? from : undefined,
-      to: range === 'custom' ? to : undefined,
       status,
       type,
       search: debouncedSearch || undefined,
@@ -163,7 +151,6 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
       .then(response => {
         if (cancelled) return;
         setRows(response.data.data?.rows || []);
-        setSummary(response.data.data?.summary || EMPTY_SUMMARY);
         setPagination(response.data.data?.pagination || { total: 0, limit: 100, offset: 0, hasMore: false });
       })
       .catch(() => {
@@ -173,7 +160,7 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [range, from, to, status, type, debouncedSearch, refreshKey]);
+  }, [status, type, debouncedSearch, refreshKey]);
 
   const loadMore = async () => {
     if (loadingMore || !pagination.hasMore) return;
@@ -181,9 +168,6 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
     try {
       const nextOffset = rows.length;
       const response = await qrCodesApi.list({
-        range,
-        from: range === 'custom' ? from : undefined,
-        to: range === 'custom' ? to : undefined,
         status,
         type,
         search: debouncedSearch || undefined,
@@ -196,7 +180,6 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
         return [...current, ...(data?.rows || []).filter(row => !seen.has(row.id))];
       });
       if (data?.pagination) setPagination(data.pagination);
-      if (data?.summary) setSummary(data.summary);
     } catch {
       setError('Could not load more QR sources. Please try again.');
     } finally {
@@ -427,18 +410,8 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-        <Metric label="Sources" value={number(summary.totalSources)} detail={`${summary.activeSources} active`} />
-        <Metric label="Scans" value={number(summary.scans)} />
-        <Metric label="Sessions" value={number(summary.sessions)} />
-        <Metric label="Leads" value={number(summary.leads)} />
-        <Metric label="Orders" value={number(summary.orders)} />
-        <Metric label="Revenue" value={money(summary.revenue)} />
-        <Metric label="Unregistered" value={number(summary.unregisteredSessions)} detail="sessions" />
-      </div>
-
       <p className="text-xs text-gray-500 dark:text-slate-400">
-        Scans, sessions, leads and orders are counted inside the selected date range. Leads are OTP signups attributed to the QR that first brought the shopper in. Only active, unexpired codes redirect.
+        Create, pause and download printed codes. Only active, unexpired codes redirect — performance lives on the Overview tab.
       </p>
 
       {loading ? (
@@ -470,16 +443,11 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
             ))}
           </div>
           <div className="hidden overflow-x-auto rounded-lg border border-gray-100 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800 md:block">
-            <table className="w-full min-w-[980px] text-left text-sm">
+            <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-gray-100 bg-gray-50 text-xs uppercase text-gray-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
                 <tr>
                   <th className="px-4 py-3 font-semibold" scope="col">Source</th>
                   <th className="px-4 py-3 font-semibold" scope="col">Destination</th>
-                  <th className="px-4 py-3 text-right font-semibold" scope="col">Scans</th>
-                  <th className="px-4 py-3 text-right font-semibold" scope="col">Sessions</th>
-                  <th className="px-4 py-3 text-right font-semibold" scope="col">Leads</th>
-                  <th className="px-4 py-3 text-right font-semibold" scope="col">Orders</th>
-                  <th className="px-4 py-3 text-right font-semibold" scope="col">Revenue</th>
                   <th className="px-4 py-3 text-right font-semibold" scope="col">Actions</th>
                 </tr>
               </thead>
@@ -692,16 +660,6 @@ export default function QrSourcesPanel({ range, from, to }: { range: FunnelRange
   );
 }
 
-function Metric({ label, value, detail }: { label: string; value: string; detail?: string }) {
-  return (
-    <div className="rounded-lg border border-gray-100 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-slate-400">{label}</p>
-      <p className="mt-1 truncate text-lg font-bold text-gray-900 dark:text-white">{value}</p>
-      {detail && <p className="text-[11px] text-gray-500 dark:text-slate-400">{detail}</p>}
-    </div>
-  );
-}
-
 interface RowActions {
   row: QrCodeSource;
   busy: boolean;
@@ -785,11 +743,6 @@ function QrRow({ row, busy, copied, onEdit, onDownload, onCopy, onOpen, onToggle
     <tr>
       <td className="px-4 py-3"><SourceMeta row={row} /></td>
       <td className="px-4 py-3"><DestinationMeta row={row} /></td>
-      <td className="px-4 py-3 text-right tabular-nums text-gray-700 dark:text-slate-200">{number(row.scans)}</td>
-      <td className="px-4 py-3 text-right tabular-nums text-gray-700 dark:text-slate-200">{number(row.sessions)}</td>
-      <td className="px-4 py-3 text-right tabular-nums text-gray-700 dark:text-slate-200">{number(row.leads)}</td>
-      <td className="px-4 py-3 text-right tabular-nums text-gray-700 dark:text-slate-200">{number(row.orders)}</td>
-      <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900 dark:text-white">{money(row.revenue)}</td>
       <td className="px-4 py-3">
         <ActionButtons row={row} busy={busy} copied={copied} onEdit={onEdit} onDownload={onDownload} onCopy={onCopy} onOpen={onOpen} onToggle={onToggle} onArchive={onArchive} />
       </td>
@@ -802,20 +755,6 @@ function QrCard({ row, busy, copied, onEdit, onDownload, onCopy, onOpen, onToggl
     <div className="rounded-lg border border-gray-100 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800" role="listitem">
       <SourceMeta row={row} />
       <div className="mt-2"><DestinationMeta row={row} /></div>
-      <div className="mt-3 grid grid-cols-5 gap-2 rounded-lg bg-gray-50 p-2 text-center dark:bg-slate-900/40">
-        {[
-          ['Scans', row.scans],
-          ['Sessions', row.sessions],
-          ['Leads', row.leads],
-          ['Orders', row.orders],
-          ['Revenue', row.revenue],
-        ].map(([label, value]) => (
-          <div key={String(label)}>
-            <p className="text-[10px] text-gray-500 dark:text-slate-400">{label}</p>
-            <p className="truncate text-xs font-bold text-gray-900 dark:text-white">{label === 'Revenue' ? money(Number(value)) : number(Number(value))}</p>
-          </div>
-        ))}
-      </div>
       <div className="mt-2">
         <ActionButtons row={row} busy={busy} copied={copied} onEdit={onEdit} onDownload={onDownload} onCopy={onCopy} onOpen={onOpen} onToggle={onToggle} onArchive={onArchive} />
       </div>

@@ -31,16 +31,20 @@ const QR_CODE_KEY = 'mart-funnel-qr-code';
 /**
  * Capture the landing QR code before the SPA router normalises the URL.
  * `replaceState` on boot drops the query string, so a read-at-event-time
- * lookup would miss `?qr_code_id=` on the first paint. Written once at module
- * load; the session-expiry path below clears it alongside the channel.
+ * lookup would miss `?q=` on the first paint. Written once at module load;
+ * the session-expiry path below clears it alongside the channel.
  */
 (function captureLandingQrCode() {
   try {
     if (typeof window === 'undefined') return;
-    const raw = new URLSearchParams(window.location.search).get('qr_code_id')
-      || new URLSearchParams(window.location.search).get('qr');
+    const search = new URLSearchParams(window.location.search);
+    const raw = search.get('q') || search.get('qr_code_id') || search.get('qr');
     if (raw && raw.length <= 120) {
-      safeLocalStorage()?.setItem(QR_CODE_KEY, raw);
+      const store = safeLocalStorage();
+      store?.setItem(QR_CODE_KEY, raw);
+      // A QR landing is a fresh entry, so drop any channel cached from an
+      // earlier direct visit and let getFunnelChannel derive 'qr' from the code.
+      store?.removeItem(CHANNEL_KEY);
     }
   } catch { /* noop */ }
 })();
@@ -103,9 +107,11 @@ function safeLocalStorage(): Storage | null {
 }
 
 /**
- * The channel marker. `?ch=qr` on a printed QR resolves to 'qr'; anything
- * absent, malformed or unrecognised resolves to 'unattributed' so the
- * standee / QR / direct-entry bucket is never silently mislabelled.
+ * The channel marker. `?ch=qr` on a printed QR resolves to 'qr'; a short QR
+ * link (`?q=<code>`) also resolves to 'qr' because the code is only ever set
+ * by the `/q/:code` redirect. Anything absent, malformed or unrecognised
+ * resolves to 'unattributed' so the standee / QR / direct-entry bucket is
+ * never silently mislabelled.
  */
 export function getFunnelChannel(): string {
   const store = safeLocalStorage();
@@ -115,10 +121,12 @@ export function getFunnelChannel(): string {
   }
   let channel = 'unattributed';
   try {
-    const raw = new URLSearchParams(window.location.search).get('ch');
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('ch');
     if (raw && CHANNEL_ALLOW.test(raw)) channel = raw.toLowerCase();
-    const utm = new URLSearchParams(window.location.search).get('utm_source');
+    const utm = params.get('utm_source');
     if (channel === 'unattributed' && utm && CHANNEL_ALLOW.test(utm)) channel = `utm_${utm.toLowerCase()}`;
+    if (channel === 'unattributed' && getQrCodeId()) channel = 'qr';
   } catch {
     /* noop */
   }
@@ -151,17 +159,17 @@ export function getFunnelSessionId(): string {
 }
 
 /**
- * The QR source id stamped by `/q/:code` redirects (`?qr_code_id=`). Cached at
- * module load so the SPA's boot-time `replaceState` cannot erase it before the
- * first funnel event or the OTP request. Absent for direct visits.
+ * The QR source id stamped by `/q/:code` redirects (`?q=`). Cached at module
+ * load so the SPA's boot-time `replaceState` cannot erase it before the first
+ * funnel event or the OTP request. Absent for direct visits.
  */
 export function getQrCodeId(): string | undefined {
   const store = safeLocalStorage();
   const cached = store?.getItem(QR_CODE_KEY);
   if (cached) return cached;
   try {
-    const raw = new URLSearchParams(window.location.search).get('qr_code_id')
-      || new URLSearchParams(window.location.search).get('qr');
+    const search = new URLSearchParams(window.location.search);
+    const raw = search.get('q') || search.get('qr_code_id') || search.get('qr');
     if (raw && raw.length <= 120) {
       store?.setItem(QR_CODE_KEY, raw);
       return raw;
@@ -185,7 +193,7 @@ function attributionFromLocation(): Record<string, string | undefined> {
   try {
     const params = new URLSearchParams(window.location.search);
     const channel = getFunnelChannel();
-    const qrCodeId = getQrCodeId() || params.get('qr_code_id') || params.get('qr') || undefined;
+    const qrCodeId = getQrCodeId() || params.get('q') || params.get('qr_code_id') || params.get('qr') || undefined;
     const hasCampaign = Boolean(params.get('utm_source') || params.get('utm_medium') || params.get('utm_campaign'));
     const hasReferrer = Boolean(document.referrer);
     const source = params.get('utm_source') || (channel === 'qr' ? 'offline' : channel !== 'unattributed' ? channel : !hasCampaign && !hasReferrer ? 'direct' : undefined);
