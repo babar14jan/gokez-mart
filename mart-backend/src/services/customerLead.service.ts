@@ -195,14 +195,16 @@ export class CustomerLeadService {
              ) AS ordered
            FROM mart_funnel_sessions s WHERE ${sessionWhere.sql}
          )
-         SELECT 'visits' AS key, 'Visits' AS label, COUNT(*)::int AS count FROM scoped
-         UNION ALL
-         SELECT 'cart', 'Cart', (COUNT(*) FILTER (WHERE cart_flag OR checkout_flag OR ordered))::int FROM scoped
-         UNION ALL
-         SELECT 'checkout', 'Checkout', (COUNT(*) FILTER (WHERE checkout_flag OR ordered))::int FROM scoped
-         UNION ALL
-         SELECT 'ordered', 'Ordered', (COUNT(*) FILTER (WHERE ordered))::int FROM scoped
-         ORDER BY CASE key WHEN 'visits' THEN 1 WHEN 'cart' THEN 2 WHEN 'checkout' THEN 3 ELSE 4 END`,
+         SELECT key, label, count FROM (
+           SELECT 'visits' AS key, 'Visits' AS label, COUNT(*)::int AS count, 1 AS sort_order FROM scoped
+           UNION ALL
+           SELECT 'cart', 'Cart', (COUNT(*) FILTER (WHERE cart_flag OR checkout_flag OR ordered))::int, 2 FROM scoped
+           UNION ALL
+           SELECT 'checkout', 'Checkout', (COUNT(*) FILTER (WHERE checkout_flag OR ordered))::int, 3 FROM scoped
+           UNION ALL
+           SELECT 'ordered', 'Ordered', (COUNT(*) FILTER (WHERE ordered))::int, 4 FROM scoped
+         ) funnel
+         ORDER BY sort_order`,
         rangeParams,
       ),
       // Group only by registered codes; unregistered/residual codes collapse
