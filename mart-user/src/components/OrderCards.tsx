@@ -100,14 +100,17 @@ type SharedCardProps = {
   // confirmed-after-hours order's story at the moment it is read instead of
   // freezing the opening time at placement.
   nextOpenLabel?: string | null;
+  // Configured delivery ETA range from store/zone settings (e.g. "10-25 mins").
+  estimatedDelivery?: string | null;
 };
 
 // ── Active order card: status banner + step tracker + actions ─────────────────
 export function ActiveOrderCard({
-  order, nextOpenLabel, onViewDetails,
+  order, nextOpenLabel, onViewDetails, estimatedDelivery,
 }: SharedCardProps & {
   onViewDetails: (order: any) => void;
 }) {
+  const eta = estimatedDelivery?.trim() || '10-15 mins';
   const curStep = STEPS.indexOf(STATUS_TO_STEP[order.status] || order.status);
 
   // Live opening label first; fall back to the opening time captured when the
@@ -136,11 +139,11 @@ export function ActiveOrderCard({
           <p className="text-white font-bold text-sm">{STATUS_LABELS[order.status]}</p>
           {order.deliveryPreference && !outsideHoursPending && (
             <p className="text-emerald-100 text-xs mt-0.5">
-              {order.deliveryPreference === 'within_15' ? '⚡ Expected in 10-15 mins'
-                : order.deliveryPreference === 'within_30' ? '🕐 Expected in ~30 mins'
-                : order.deliveryPreference === 'within_60' ? '🕑 Expected in ~1 hour'
-                : order.scheduledForLabel ? <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled · {order.scheduledForLabel}</span>
-                : <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled delivery</span>}
+              {order.deliveryPreference === 'scheduled'
+                ? (order.scheduledForLabel
+                  ? <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled · {order.scheduledForLabel}</span>
+                  : <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled delivery</span>)
+                : `⚡ Expected in ${eta}`}
             </p>
           )}
         </div>

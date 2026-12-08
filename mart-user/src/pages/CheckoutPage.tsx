@@ -1823,11 +1823,11 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
                 <Clock className="w-4 h-4 text-gokez-700 dark:text-gokez-400" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-0.5">Delivery</p>
+                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-0.5">Estimated delivery</p>
                 <p className="text-sm text-gray-900 dark:text-white font-medium">
                   {deliveryPreference === 'scheduled' && scheduledSlot
                     ? <>{slotLabel(schedule, scheduledSlot)}</>
-                    : <>Now in {estimatedDelivery}</>}
+                    : <>Delivery in {estimatedDelivery}</>}
                 </p>
               </div>
             </div>

@@ -21,13 +21,15 @@ interface NavbarProps {
    */
   deliveryHidden?: boolean;
   cartActive?: boolean;
+  estimatedDelivery?: string;
 }
 
 interface ZoneDropdownProps {
   onUseMyLocation?: () => void | Promise<ZoneAction | void>;
+  estimatedDelivery?: string;
 }
 
-function ZoneDropdown({ onUseMyLocation }: ZoneDropdownProps) {
+function ZoneDropdown({ onUseMyLocation, estimatedDelivery }: ZoneDropdownProps) {
   const zones = useZoneStore(s => s.zones);
   const selectedZone = useZoneStore(s => s.selectedZone);
   const locationBusy = useZoneStore(s => s.locating);
@@ -37,6 +39,8 @@ function ZoneDropdown({ onUseMyLocation }: ZoneDropdownProps) {
   const [logoFailed, setLogoFailed] = useState(false);
   const totalItems = useCartStore(s => s.totalItems());
   const clearCart = useCartStore(s => s.clearCart);
+
+  const deliveryEta = estimatedDelivery?.trim() || '10-15 mins';
 
   const selectZone = (zone: (typeof zones)[number]) => {
     if (zone.id !== selectedZone?.id && totalItems > 0) {
@@ -91,8 +95,8 @@ function ZoneDropdown({ onUseMyLocation }: ZoneDropdownProps) {
           <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="text-[10px] font-semibold tracking-wide text-gokez-900/70 leading-none dark:text-slate-300">Delivery Area</p>
-              <p className="truncate text-[13px] font-bold text-gokez-900 leading-tight dark:text-white">
+              <p className="text-sm font-extrabold leading-tight text-gokez-950 dark:text-white sm:text-[15px]">Delivery in {deliveryEta}</p>
+              <p className="truncate text-[12px] font-normal leading-tight text-gokez-900/80 dark:text-slate-300">
                 {selectedZone.name}
               </p>
             </div>
@@ -104,8 +108,8 @@ function ZoneDropdown({ onUseMyLocation }: ZoneDropdownProps) {
             className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="text-[10px] font-semibold tracking-wide text-gokez-900/70 leading-none dark:text-slate-300">Delivery Area</p>
-              <p className="truncate text-[13px] font-bold text-gokez-900 leading-tight dark:text-white">
+              <p className="text-sm font-extrabold leading-tight text-gokez-950 dark:text-white sm:text-[15px]">Delivery in {deliveryEta}</p>
+              <p className="truncate text-[12px] font-normal leading-tight text-gokez-900/80 dark:text-slate-300">
                 {selectedZone ? selectedZone.name : 'Select area'}
               </p>
             </div>
@@ -168,7 +172,7 @@ const navItems = [
   { id: 'account',    label: 'Account',    Icon: User },
 ] as const;
 
-export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false }: NavbarProps) {
+export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery }: NavbarProps) {
   const totalItems = useCartStore(s => s.totalItems());
 
   return (
@@ -198,7 +202,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                 changes width (zone picker vs. account greeting). */}
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               <div className={`min-w-0 ${activeView === 'account' ? 'hidden' : 'flex items-center'}`}>
-                <ZoneDropdown onUseMyLocation={onUseMyLocation} />
+                <ZoneDropdown onUseMyLocation={onUseMyLocation} estimatedDelivery={estimatedDelivery} />
               </div>
               {activeView === 'account' && <AccountGreeting />}
             </div>

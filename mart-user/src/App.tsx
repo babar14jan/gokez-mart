@@ -1422,11 +1422,11 @@ export default function App() {
               <div>
                 <p className="text-white font-bold text-sm">{STATUS_LABELS[successData.status || 'pending']}</p>
                 <p className="text-emerald-100 text-xs mt-0.5">
-                  {successData.preference === 'within_15' ? '⚡ Expected in 10-15 mins'
-                    : successData.preference === 'within_30' ? '🕐 Expected in ~30 mins'
-                    : successData.preference === 'within_60' ? '🕑 Expected in ~1 hour'
-                    : successData.scheduledLabel ? <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled · {successData.scheduledLabel}</span>
-                    : <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled delivery</span>}
+                  {successData.preference === 'scheduled'
+                    ? (successData.scheduledLabel
+                      ? <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled · {successData.scheduledLabel}</span>
+                      : <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled delivery</span>)
+                    : `⚡ Expected in ${settings.estimated_delivery?.trim() || '10-15 mins'}`}
                 </p>
               </div>
               <div className="text-right">
@@ -1683,6 +1683,7 @@ export default function App() {
           searchPrompt={searchPrompt}
           deliveryHidden={chromeHidden}
           cartActive={checkoutActive}
+          estimatedDelivery={settings.estimated_delivery}
         />
       )}
 
@@ -1883,7 +1884,7 @@ export default function App() {
         <DeferredPage><TermsPage embed={isEmbed} /></DeferredPage>
       ) : view === 'orders' ? (
         <div className={productPageBottom}>
-          <DeferredPage><OrderHistoryPage onBack={() => setView('home')} whatsappNumber={settings.whatsapp_number} nextOpenLabel={openState?.nextOpenLabel ?? null} /></DeferredPage>
+          <DeferredPage><OrderHistoryPage onBack={() => setView('home')} whatsappNumber={settings.whatsapp_number} nextOpenLabel={openState?.nextOpenLabel ?? null} estimatedDelivery={settings.estimated_delivery} /></DeferredPage>
         </div>
       ) : view === 'referral' ? (
         <DeferredPage><ReferralPage /></DeferredPage>

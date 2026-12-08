@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ShoppingBag, RefreshCw, X, MapPin, RotateCcw, IndianRupee, User, MessageCircle, WifiOff, CalendarClock } from 'lucide-react';
+import { ShoppingBag, RefreshCw, X, MapPin, RotateCcw, IndianRupee, User, MessageCircle, WifiOff, CalendarClock, Clock } from 'lucide-react';
 import { authApi, storeApi } from '../services/api';
 import { requestErrorMessage } from '../utils/networkError';
 import { readTrackingTokens } from '../utils/guestTracking';
@@ -34,6 +34,7 @@ const CANCEL_REASONS: Array<{ value: string; label: string }> = [
 function OrderDetailSheet({
   order, onClose, onOrderAgain, nextOpenLabel, whatsappNumber, fallbackName, fallbackPhone,
   canCancel, confirmCancel, cancelling, cancelError, onCancel, onRequestCancel, onDismissConfirm,
+  estimatedDelivery,
 }: {
   order: any;
   onClose: () => void;
@@ -49,8 +50,12 @@ function OrderDetailSheet({
   onCancel: (order: any, reason: string) => void;
   onRequestCancel: (order: any) => void;
   onDismissConfirm: () => void;
+  estimatedDelivery?: string;
 }) {
   const nextOpenWhen = nextOpenLabel || order.scheduledForLabel || null;
+  const eta = estimatedDelivery?.trim() || '10-15 mins';
+  const outsideHoursPending = order.placedOutsideHours
+    && (order.status === 'pending' || order.status === 'confirmed');
   const cancellationPolicy = order.cancellationPolicy;
   const canRequestCancellation = order.status === 'preparing' && !order.cancellationRequestedAt;
   const isCancellationRequest = order.status === 'preparing';
@@ -206,6 +211,16 @@ function OrderDetailSheet({
               );
             })()}
           </div>
+
+          {!ALL_CLOSED.includes(order.status) && !outsideHoursPending && order.deliveryPreference !== 'scheduled' && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
+              <Clock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-200">Estimated delivery</p>
+                <p className="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Expected in {eta}</p>
+              </div>
+            </div>
+          )}
 
           {/* Scheduled delivery window chosen by the customer */}
           {order.deliveryPreference === 'scheduled' && order.scheduledForLabel && (
@@ -404,9 +419,9 @@ function OrderDetailSheet({
 }
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
-interface Props { onBack?: () => void; whatsappNumber?: string; nextOpenLabel?: string | null; }
+interface Props { onBack?: () => void; whatsappNumber?: string; nextOpenLabel?: string | null; estimatedDelivery?: string; }
 
-export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, nextOpenLabel }: Props) {
+export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, nextOpenLabel, estimatedDelivery }: Props) {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -779,7 +794,7 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
           </div>
         ) : <>
           {activeOrders.map(order => <ActiveOrderCard key={order.id} order={order} whatsappNumber={whatsappNumber}
-            nextOpenLabel={nextOpenWhen} onViewDetails={setSelectedOrder} />)}
+            nextOpenLabel={nextOpenWhen} estimatedDelivery={estimatedDelivery} onViewDetails={setSelectedOrder} />)}
           {deliveredOrders.map(order => <DeliveredOrderCard key={order.id} order={order}
             onViewDetails={setSelectedOrder} onOrderAgain={handleOrderAgain} />)}
         </>)}
@@ -798,6 +813,7 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
           <OrderDetailSheet order={selectedOrder} onClose={() => setSelectedOrder(null)}
             onOrderAgain={handleOrderAgain} nextOpenLabel={nextOpenWhen}
             whatsappNumber={whatsappNumber}
+            estimatedDelivery={estimatedDelivery}
             canCancel={['pending', 'confirmed'].includes(selectedOrder.status) && typeof selectedOrder.trackingToken === 'string' && selectedOrder.trackingToken.length > 0}
             confirmCancel={confirmCancel} cancelling={cancelling} cancelError={cancelError}
             onCancel={handleCancel}
@@ -916,6 +932,7 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
             {activeOrders.map(order => (
               <ActiveOrderCard key={order.id} order={order} whatsappNumber={whatsappNumber}
                 nextOpenLabel={nextOpenWhen}
+                estimatedDelivery={estimatedDelivery}
                 fallbackName={customerName} fallbackPhone={customerPhone}
                 onViewDetails={setSelectedOrder} />
             ))}
@@ -957,6 +974,7 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
           onOrderAgain={handleOrderAgain}
           nextOpenLabel={nextOpenWhen}
           whatsappNumber={whatsappNumber}
+          estimatedDelivery={estimatedDelivery}
           fallbackName={customerName}
           fallbackPhone={customerPhone}
           canCancel={['pending', 'confirmed'].includes(selectedOrder.status)}
