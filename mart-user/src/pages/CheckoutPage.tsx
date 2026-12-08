@@ -1576,19 +1576,18 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
           <div className={card}>
             <div className="divide-y divide-gray-50 dark:divide-slate-700">
               {items.map(item => (
-                <div key={`${item.productId}-${item.unit}`} className={`flex items-center gap-3 px-4 py-3 ${item.unavailable ? 'select-none opacity-50 blur-[0.6px]' : ''}`}>
+                <div key={`${item.productId}-${item.unit}`} className={`flex items-center gap-3 px-4 py-3 ${item.unavailable ? 'bg-amber-50/40 dark:bg-amber-950/10' : ''}`}>
                   <SmartImage
                     src={item.smallUrl || item.thumbnailUrl || item.photoUrl}
                     alt={item.productName}
-                    className="w-12 h-12 rounded-xl flex-shrink-0"
+                    className={`w-12 h-12 rounded-xl flex-shrink-0 ${item.unavailable ? 'grayscale opacity-70' : ''}`}
                     imgClassName="object-cover"
                     fallback={<div className="w-12 h-12 rounded-xl bg-gokez-50 dark:bg-gokez-900/20 flex items-center justify-center flex-shrink-0 text-xl">🥦</div>}
                   />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">{item.productName}</p>
-                    <p className="text-xs text-gray-500 dark:text-slate-400">
-                      {item.unit} · ₹{item.price}{item.unavailable ? ' · Out of stock' : ''}
-                    </p>
+                    <p className={`text-sm font-semibold truncate ${item.unavailable ? 'text-gray-700 dark:text-slate-200' : 'text-gray-900 dark:text-white'}`}>{item.productName}</p>
+                    <p className="text-xs text-gray-500 dark:text-slate-400">{item.unit} · ₹{item.price}</p>
+                    {item.unavailable && <p className="mt-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">Out of stock</p>}
                   </div>
                   <div className="flex items-center gap-1.5 flex-shrink-0">
                     <button type="button" onClick={() => updateQty(item.productId, item.unit, item.quantity - 1)} disabled={loading}
@@ -1603,7 +1602,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
                       <Plus className="w-3.5 h-3.5" strokeWidth={3.5} />
                     </button>
                   </div>
-                  <p className="text-sm font-bold text-gray-900 dark:text-white w-12 text-right flex-shrink-0">
+                  <p className={`text-sm font-bold w-12 text-right flex-shrink-0 ${item.unavailable ? 'text-gray-400 dark:text-slate-500 line-through' : 'text-gray-900 dark:text-white'}`}>
                     ₹{(item.price * item.quantity).toFixed(0)}
                   </p>
                 </div>
