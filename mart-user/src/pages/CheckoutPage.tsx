@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback, useId, type ReactNode } from 'react';
 import { useFinePointer } from '../utils/useFinePointer';
-import { Loader2, Plus, Minus, Trash2, X, Tag, MessageCircle, ChevronRight, Clock, User, ShoppingBag } from 'lucide-react';
+import { Loader2, Plus, Minus, Trash2, X, Tag, MessageCircle, ChevronRight, User, ShoppingBag } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
 import { storeApi, campaignApi, authApi, recommendationApi, referralApi } from '../services/api';
 import type { PublicSettings, StoreOpeningHours, RecommendationResult, Product, ReferralCredit } from '../services/api';
@@ -718,6 +718,8 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
   const [error, setError] = useState('');
   const [validationField, setValidationField] = useState<CheckoutValidationField>(null);
   const [showMissingDetails, setShowMissingDetails] = useState(false);
+  const [stickyNote, setStickyNote] = useState(false);
+  const noteSentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Campaign / coupon
   const cartSubtotal = subtotal(); // early calc for useEffect
@@ -756,6 +758,14 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
       setPinnedSuggestion(null);
     }
   }, [items, pinnedSuggestion]);
+
+  useEffect(() => {
+    const el = noteSentinelRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(([entry]) => setStickyNote(!entry.isIntersecting), { threshold: 0 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
 
   const visibleSuggestions = useMemo(() => {
     const cartIds = new Set(activeItems.map(i => i.productId));
@@ -1534,7 +1544,18 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
   return (
     <div className="page-shell bg-gray-50 dark:bg-slate-900">
       {/* Header */}
-      <PageHeader title="My Cart" onBack={onBack} backLabel="Back to shopping" backStyle="square" backSize="md" />
+      <PageHeader title="My Cart" onBack={onBack} backLabel="Back to shopping" backStyle="square" backSize="md" position="static" />
+      <div ref={noteSentinelRef} className="h-px" aria-hidden="true" />
+      <div className={`sticky top-0 z-20 border-b px-4 pb-2 dark:border-slate-700 ${stickyNote ? 'border-[#7bd69a]/80 bg-[#ADFBBD] pt-[max(0.5rem,env(safe-area-inset-top))] dark:bg-[#18191a]' : 'border-gokez-100 bg-gokez-50 pt-2 dark:border-gokez-900 dark:bg-gokez-900/10'}`}>
+        <p className={`mx-auto max-w-lg text-center text-xs font-semibold ${stickyNote ? 'text-gokez-900 dark:text-slate-200' : 'text-gokez-800 dark:text-gokez-300'}`}>
+          <span>No Big Warehouses! Freshness from your local trusted shops at best price!</span>
+          <span className={`ml-1.5 font-bold ${stickyNote ? 'text-gokez-950 dark:text-white' : 'text-gokez-700 dark:text-gokez-400'}`}>
+            {deliveryPreference === 'scheduled' && scheduledSlot
+              ? `Scheduled: ${slotLabel(schedule, scheduledSlot)}`
+              : `Delivery in ${estimatedDelivery}`}
+          </span>
+        </p>
+      </div>
 
       {/* noValidate: the required-field guidance is our own dialog, which knows
           about the whole order, not the browser's per-field bubble. Without it
@@ -1816,26 +1837,8 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
             referralSection={referralSection}
           />
 
-          {/* ── Delivery summary + note ── */}
+          {/* ── Delivery note ── */}
           <div className={`${card} !overflow-visible`}>
-            <div className="flex w-full items-center gap-3 px-4 py-3">
-              <div className="w-9 h-9 rounded-xl bg-gokez-50 dark:bg-gokez-900/20 flex items-center justify-center flex-shrink-0">
-                <Clock className="w-4 h-4 text-gokez-700 dark:text-gokez-400" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider mb-0.5">Estimated delivery</p>
-                <p className="text-sm text-gray-900 dark:text-white font-medium">
-                  {deliveryPreference === 'scheduled' && scheduledSlot
-                    ? <>{slotLabel(schedule, scheduledSlot)}</>
-                    : <>Delivery in {estimatedDelivery}</>}
-                </p>
-              </div>
-            </div>
-
-            {/* Divider */}
-            <div className="border-t border-gray-50 dark:border-slate-700" />
-
-            {/* Delivery note */}
             <div className="relative flex items-center gap-3 px-4 py-3">
               <div className="w-9 h-9 rounded-xl bg-gokez-50 dark:bg-gokez-900/20 flex items-center justify-center flex-shrink-0">
                 <MessageCircle className="w-4 h-4 text-gokez-700 dark:text-gokez-400" />
@@ -1897,6 +1900,17 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
                   </span>
                 </span>
               </div>
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-gray-600 dark:text-slate-400">Platform fee</span>
+                <span className="text-right font-semibold text-gokez-700 dark:text-gokez-400">No platform fee here!</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-gray-600 dark:text-slate-400">Packaging fee</span>
+                <span className="text-right">
+                  <span className="block font-semibold text-gokez-700 dark:text-gokez-400">Simple packaging</span>
+                  <span className="block text-xs font-medium text-gokez-700 dark:text-gokez-400">No extra cost!</span>
+                </span>
+              </div>
               {displayedCampaignDiscount > 0 && (
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-gokez-700 dark:text-gokez-400">{appliedCampaign?.requires_scheduled_delivery ? 'Scheduled delivery discount' : appliedCampaign?.title || 'Discount'}</span>
@@ -1914,8 +1928,9 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
                 <span className="text-base font-extrabold text-gray-900 dark:text-white">₹{total.toFixed(0)}</span>
               </div>
               {totalSavings > 0 && (
-                <div className="flex w-full items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-500 px-3 py-2 text-xs font-bold text-amber-950 shadow-sm">
-                    <span aria-hidden="true">🎉</span> You saved ₹{totalSavings.toFixed(0)} on this order
+                <div className="flex w-full items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-gradient-to-r from-amber-400 to-yellow-500 px-3 py-2 text-xs font-bold text-amber-950 shadow-sm">
+                  <span aria-hidden="true">🎉</span>
+                  <span>You saved ₹{totalSavings.toFixed(0)} on this order!</span>
                 </div>
               )}
               {freeAbove > 0 && deliveryCharge > 0 && !freeDeliveryUnlocked && (
