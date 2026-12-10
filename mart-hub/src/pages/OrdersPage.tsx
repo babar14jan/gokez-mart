@@ -703,6 +703,8 @@ export default function OrdersPage() {
             const awaitingNextOpen = order.confirmedNextOpen
               && (order.status === 'pending' || order.status === 'confirmed');
             const isActive = !TERMINAL.includes(order.status);
+            const orderTotalSavings = isMemberView ? 0
+              : (Number(order.itemSavings) || 0) + (Number(order.freeDeliverySaving) || 0) + Math.floor(Number(order.campaignDiscount) || 0) + (Number(order.referralDiscount) || 0);
             const timeStr = new Date(order.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
             const duration = deliveryDuration(order);
             const isAssignedDeliveryHandler = order.deliveryById === currentUserId;
@@ -822,9 +824,14 @@ export default function OrdersPage() {
                           </span>
                         )}
                     </div>
-                    <div className="flex items-center gap-1 flex-shrink-0" title={isMemberView ? 'Your items subtotal' : 'Order total'}>
-                      <IndianRupee className="w-3.5 h-3.5 text-gray-900 dark:text-white" />
-                      <span className="text-base font-bold text-gray-900 dark:text-white">{isMemberView ? order.viewerSubtotal : order.total}</span>
+                    <div className="flex-shrink-0 text-right" title={isMemberView ? 'Your items subtotal' : 'Order total'}>
+                      <div className="flex items-center justify-end gap-1">
+                        <IndianRupee className="w-3.5 h-3.5 text-gray-900 dark:text-white" />
+                        <span className="text-base font-bold text-gray-900 dark:text-white">{isMemberView ? order.viewerSubtotal : order.total}</span>
+                      </div>
+                      {!isMemberView && orderTotalSavings > 0 && (
+                        <p className="mt-0.5 text-[11px] text-gray-400 dark:text-slate-500">Saved ₹{orderTotalSavings.toFixed(0)}</p>
+                      )}
                     </div>
                   </div>
 
@@ -853,33 +860,38 @@ export default function OrdersPage() {
                     </div>
                   </div>
 
-                  {/* Row 3: Address + notes — hidden until expanded */}
+                  {/* Address: always visible for active orders; inside collapse for terminal orders */}
+                  {(!TERMINAL.includes(order.status) || isExpanded) && (
+                    <div className="flex items-start gap-1.5 bg-gray-50 dark:bg-slate-700/50 rounded-xl px-3 py-2 mt-2">
+                      <MapPin className={`flex-shrink-0 mt-0.5 ${isActive ? 'w-4 h-4 text-gray-600 dark:text-slate-300' : 'w-3.5 h-3.5 text-gray-500 dark:text-slate-400'}`} />
+                      <p className={`leading-relaxed flex-1 ${isActive ? 'text-[13px] font-medium text-gray-900 dark:text-slate-100' : 'text-xs text-gray-600 dark:text-slate-300'}`}>{order.guestAddress}</p>
+                      {!TERMINAL.includes(order.status) && (
+                        <button onClick={e => { e.stopPropagation(); openGoogleMaps(order.guestAddress, order.deliveryLatitude, order.deliveryLongitude); }}
+                          className="flex-shrink-0 p-1 rounded-lg text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
+                          <Navigation className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+
+                  {/* Notes / reasons — hidden until expanded */}
                   {isExpanded && (
                     <>
-                      <div className="flex items-start gap-1.5 bg-gray-50 dark:bg-slate-700/50 rounded-xl px-3 py-2">
-                        <MapPin className="w-3.5 h-3.5 text-gray-500 dark:text-slate-400 flex-shrink-0 mt-0.5" />
-                        <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed flex-1">{order.guestAddress}</p>
-                        {!["delivered","cancelled","failed_delivery","terminated"].includes(order.status) && (
-                          <button onClick={e => { e.stopPropagation(); openGoogleMaps(order.guestAddress, order.deliveryLatitude, order.deliveryLongitude); }}
-                            className="flex-shrink-0 p-1 rounded-lg text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
-                            <Navigation className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
                       {order.deliveryNote && !TERMINAL.includes(order.status) && (
-                        <div className="flex items-start gap-1.5 bg-amber-50 dark:bg-amber-900/10 rounded-xl px-3 py-2">
+                        <div className="flex items-start gap-1.5 bg-amber-50 dark:bg-amber-900/10 rounded-xl px-3 py-2 mt-2">
                           <span className="text-sm flex-shrink-0">📝</span>
                           <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">{order.deliveryNote}</p>
                         </div>
                       )}
                       {order.notes && !TERMINAL.includes(order.status) && (
-                        <div className="flex items-start gap-1.5 bg-blue-50 dark:bg-blue-900/10 rounded-xl px-3 py-2">
+                        <div className="flex items-start gap-1.5 bg-blue-50 dark:bg-blue-900/10 rounded-xl px-3 py-2 mt-2">
                           <span className="text-sm flex-shrink-0">💬</span>
                           <p className="text-xs text-blue-700 dark:text-blue-400 leading-relaxed">{order.notes}</p>
                         </div>
                       )}
                       {order.cancellationRequestedAt && !order.cancellationRequestDecision && (
-                        <div className="flex items-start gap-1.5 bg-amber-50 dark:bg-amber-900/10 rounded-xl px-3 py-2">
+                        <div className="flex items-start gap-1.5 bg-amber-50 dark:bg-amber-900/10 rounded-xl px-3 py-2 mt-2">
                           <XCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
                           <div className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
                             <p className="font-semibold">Customer requested cancellation</p>
@@ -890,7 +902,7 @@ export default function OrdersPage() {
                       {/* Why the order stopped — the customer's own reason for a
                           self-service cancel, or the staff reason otherwise. */}
                       {['cancelled', 'terminated'].includes(order.status) && order.cancellationReason && (
-                        <div className="flex items-start gap-1.5 bg-red-50 dark:bg-red-900/10 rounded-xl px-3 py-2">
+                        <div className="flex items-start gap-1.5 bg-red-50 dark:bg-red-900/10 rounded-xl px-3 py-2 mt-2">
                           <XCircle className="w-3.5 h-3.5 text-red-500 dark:text-red-400 flex-shrink-0 mt-0.5" />
                           <div className="text-xs text-red-700 dark:text-red-400 leading-relaxed">
                             <p className="font-semibold">{CANCELLATION_REASON_LABELS[order.cancellationReason] || order.cancellationReason}</p>
@@ -950,6 +962,18 @@ export default function OrdersPage() {
                         className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30"
                       >
                         <XCircle className="h-3.5 w-3.5" /> Cancel
+                      </button>
+                    )}
+                    {canResolveDelivery && resolvingId !== order.id && (
+                      <button
+                        type="button"
+                        aria-label="Resolve delivery"
+                        title="Resolve delivery"
+                        onClick={e => { e.stopPropagation(); setResolutionType('failed_delivery'); setResolutionReason(''); setResolvingId(order.id); }}
+                        disabled={isUpdating}
+                        className="inline-flex items-center justify-center rounded-lg border border-orange-200 bg-orange-50 p-2 text-orange-700 transition-colors hover:bg-orange-100 disabled:opacity-50 dark:border-orange-800 dark:bg-orange-900/20 dark:text-orange-400 dark:hover:bg-orange-900/30"
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
                       </button>
                     )}
                     {canReschedule && order.status !== 'delivered' && (
@@ -1121,7 +1145,7 @@ export default function OrdersPage() {
                     )}
 
                     {/* One delivery-resolution flow keeps failure and termination auditable. */}
-                    {canResolveDelivery && (resolvingId === order.id ? (() => {
+                    {canResolveDelivery && resolvingId === order.id && (() => {
                       const isProcessing = updating === order.id || terminating === order.id;
                       const canTerminateThisOrder = canTerminate;
                       const terminationSelected = resolutionType === 'terminated';
@@ -1163,13 +1187,7 @@ export default function OrdersPage() {
                           </button>
                         </div>
                       );
-                    })() : (
-                      <button onClick={e => { e.stopPropagation(); setResolutionType('failed_delivery'); setResolutionReason(''); setResolvingId(order.id); }} disabled={isUpdating}
-                        className="flex items-center gap-1 px-3 py-2.5 text-xs font-semibold rounded-xl bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-colors disabled:opacity-50">
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Resolve Delivery</span>
-                      </button>
-                    ))}
+                    })()}
 
                     {/* Early order cancellation and late-stage termination remain distinct from delivery resolution. */}
                     {canManage && !TERMINAL.includes(order.status) && order.status !== 'out_for_delivery' && (() => {
@@ -1252,7 +1270,11 @@ export default function OrdersPage() {
 
                 {/* Expand toggle */}
                 <button onClick={() => setExpanded(isExpanded ? null : order.id)}
-                  className="w-full flex items-center justify-between border-t border-gray-200 bg-gray-100 px-4 py-2.5 text-xs text-gray-600 transition-colors hover:bg-gray-200 dark:border-slate-700 dark:bg-slate-700/60 dark:text-slate-300 dark:hover:bg-slate-700">
+                  className={`w-full flex items-center justify-between border-t px-4 py-2.5 text-xs font-semibold transition-colors ${
+                    isExpanded
+                      ? 'bg-emerald-700 border-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-800 dark:border-emerald-700 dark:text-emerald-50 dark:hover:bg-emerald-900'
+                      : 'bg-emerald-100 border-emerald-200 text-emerald-900 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/55'
+                  }`}>
                   <div className="flex items-center gap-1.5">
                     <Package className="w-3.5 h-3.5" />
                     <span>
@@ -1310,16 +1332,9 @@ export default function OrdersPage() {
                         const campaignDiscount = Math.floor(Number(order.campaignDiscount) || 0);
                         const referralDiscount = Number(order.referralDiscount) || 0;
                         const hasCampaign = Boolean(order.campaignId || order.couponCodeUsed);
-                        const totalSavings = itemSavings + freeDeliverySaving + campaignDiscount + referralDiscount;
                         const adjustmentUpdates = getAdjustmentUpdates(order);
                         return (
                           <>
-                            {totalSavings > 0 && (
-                              <div className="flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-yellow-500 px-3 py-1.5 text-amber-950">
-                                <span className="text-xs" aria-hidden="true">🎉</span>
-                                <span className="text-xs font-extrabold">Customer saved ₹{totalSavings.toFixed(0)}</span>
-                              </div>
-                            )}
                             {adjustmentUpdates.length > 0 && (
                               <div className="space-y-1 rounded-lg border border-amber-100 bg-amber-50/60 px-3 py-2 text-[11px] leading-snug text-amber-900 dark:border-amber-900/50 dark:bg-amber-900/10 dark:text-amber-200">
                                 <p className="font-bold">Order updates</p>
