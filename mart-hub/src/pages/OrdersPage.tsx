@@ -741,7 +741,7 @@ export default function OrdersPage() {
                   {/* Row 1: Order number + status badge + amount */}
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-gray-600 dark:text-slate-300">#{order.orderNumber}</span>
+                      <span className="text-xs font-bold text-gray-600 dark:text-slate-300 bg-gray-50 dark:bg-slate-700/40 border border-gray-200 dark:border-slate-600 px-2 py-0.5 rounded-md">#{order.orderNumber}</span>
                       <span className="text-[10px] text-gray-500 dark:text-slate-400 flex items-center gap-1 whitespace-nowrap">
                         <Clock className="w-3 h-3" />{timeStr}
                       </span>
@@ -825,7 +825,7 @@ export default function OrdersPage() {
                         )}
                     </div>
                     <div className="flex-shrink-0 text-right" title={isMemberView ? 'Your items subtotal' : 'Order total'}>
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="inline-flex items-center justify-end gap-1 bg-gray-50 dark:bg-slate-700/40 border border-gray-200 dark:border-slate-600 px-2 py-1 rounded-md">
                         <IndianRupee className="w-3.5 h-3.5 text-gray-900 dark:text-white" />
                         <span className="text-base font-bold text-gray-900 dark:text-white">{isMemberView ? order.viewerSubtotal : order.total}</span>
                       </div>
