@@ -8,7 +8,7 @@ import PushOptInPrompt from './components/PushOptInPrompt';
 import NetworkStatus from './components/NetworkStatus';
 import { registerServiceWorker } from './services/push';
 import { isNativeAndroid } from './services/nativeApp';
-import { hideSplash } from './utils/splash';
+
 
 // The static block in index.html exists only for crawlers that do not run
 // JavaScript. The .js class in <head> already hides it before first paint;
@@ -33,11 +33,7 @@ createRoot(document.getElementById('root')!).render(
 (window as any).__gokezBooted = true;
 try { sessionStorage.setItem('mart-loaded', '1'); } catch {}
 
-// The launch splash is removed by App once the first data load has finished
-// (see App.tsx). This timeout is only a safety net so the overlay can never
-// outlive a failed render, and index.html carries a longer inline fallback for
-// the case where this module never runs at all.
-window.setTimeout(hideSplash, 6000);
+// Launch splash is removed by App once the first load finishes (see App.tsx).
 
 // After the first render on purpose: a throw in service-worker registration
 // would otherwise leave the document empty, with no boundary mounted yet to

@@ -518,6 +518,7 @@ export default function App() {
     setView('fresh');
   };
   const [loading, setLoading] = useState(true);
+  const [homeAssetsReady, setHomeAssetsReady] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogRequest, setCatalogRequest] = useState(0);
 
@@ -955,22 +956,46 @@ export default function App() {
     return () => { cancelled = true; };
   }, [catalogRequest]);
 
-  // Keep the launch splash up for a short brand moment while the first screen
-  // loads. Data fetching runs behind it; the overlay comes down as soon as BOTH
-  // the app is ready and the minimum hold has passed. No fade, so it never sits
-  // over the loaded app. A build swap still holds it until the reload lands.
-  // main.tsx and the inline timeout in index.html are safety nets.
-  const updateSwapPending = useUpdateStore((s) => s.swapPending);
+  // Preload key home images behind the splash so the home screen doesn't pop in
+  // with missing images after handoff.
   useEffect(() => {
     if (loading) return;
-    // A forced swap is under way: the splash is the cover for it.
+    let cancelled = false;
+    const urls = new Set<string>();
+    for (const c of categories) { if (c.icon) urls.add(c.icon); }
+    for (const p of products.slice(0, 24)) {
+      const img = p.thumbnailUrl || p.smallUrl || p.photoUrl || p.photos?.[0] || null;
+      if (img) urls.add(img);
+    }
+    const list = Array.from(urls).filter(u => typeof u === 'string' && (u.startsWith('/') || u.startsWith('http')));
+    if (list.length === 0) { setHomeAssetsReady(true); return; }
+    let done = 0;
+    const finish = () => { done += 1; if (!cancelled && done >= list.length) setHomeAssetsReady(true); };
+    const imgs: HTMLImageElement[] = [];
+    list.forEach(url => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = finish;
+      img.onerror = finish;
+      img.src = url;
+      imgs.push(img);
+    });
+    const timeout = window.setTimeout(() => { if (!cancelled) setHomeAssetsReady(true); }, 3500);
+    return () => { cancelled = true; window.clearTimeout(timeout); imgs.forEach(img => { img.onload = null; img.onerror = null; }); };
+  }, [loading, categories, products]);
+
+  // Keep splash up until app data is ready + home images warmed + min hold passed.
+  // (It will stay longer if loading takes longer.) A build swap still holds it.
+  const updateSwapPending = useUpdateStore((s) => s.swapPending);
+  useEffect(() => {
+    if (loading || !homeAssetsReady) return;
     if (updateSwapPending) return;
     if (!document.getElementById('app-splash')) return;
     const start = (window as unknown as { __splashStart?: number }).__splashStart ?? Date.now();
     const wait = Math.max(0, MIN_SPLASH_MS - (Date.now() - start));
     const timer = window.setTimeout(hideSplash, wait);
     return () => window.clearTimeout(timer);
-  }, [loading, updateSwapPending]);
+  }, [loading, homeAssetsReady, updateSwapPending]);
 
   // Catalog + settings for the active delivery zone. Refires whenever the zone
   // changes (navbar picker, "Use my location", Account toggle, GPS prefill) or
@@ -980,6 +1005,7 @@ export default function App() {
     if (!isApiConfigured) return;
     let cancelled = false;
     setLoading(true);
+    setHomeAssetsReady(false);
     setCatalogError(null);
     // A cold load (or a zone switch) always downloads for real; the stamp only
     // gates the silent poll, never the first paint or an explicit store change.

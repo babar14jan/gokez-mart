@@ -20,11 +20,10 @@ const FADE_MS = 0;
 const REMOVE_DELAY_MS = FADE_MS;
 
 /**
- * Short brand moment while the first screen loads. Data fetching runs behind
- * the splash; a slower load keeps it up longer, but a fast one is not held for
- * the full 6s GIF.
+ * Minimum splash hold so the brand/slogan is readable. The splash still waits
+ * longer if the app isn't ready yet (handoff happens at max(hold, load-ready)).
  */
-export const MIN_SPLASH_MS = 3000;
+export const MIN_SPLASH_MS = 2000;
 
 /**
  * Drop the launch-only canvas flag.
@@ -73,11 +72,23 @@ export function hideSplash(): void {
   const splash = document.getElementById('app-splash');
   if (!splash) { releaseCanvas(); return; }
   if (splash.getAttribute('data-swapping') === '1') return;
+  const cleanup = () => {
+    try { const t = (window as unknown as { __splashTimer?: number }).__splashTimer; if (t) { clearInterval(t); (window as unknown as { __splashTimer?: number | null }).__splashTimer = null; } } catch {}
+    try { const anim = (window as unknown as { __splashAnim?: { destroy?: () => void } }).__splashAnim; if (anim?.destroy) anim.destroy(); (window as unknown as { __splashAnim?: null }).__splashAnim = null; } catch {}
+  };
   if (splash.dataset.hiding === '1') {
-    window.setTimeout(() => { splash.remove(); releaseCanvas(); }, REMOVE_DELAY_MS);
+    window.setTimeout(() => {
+      cleanup();
+      splash.remove();
+      releaseCanvas();
+    }, REMOVE_DELAY_MS);
     return;
   }
   splash.dataset.hiding = '1';
   splash.classList.add('is-leaving');
-  window.setTimeout(() => { splash.remove(); releaseCanvas(); }, REMOVE_DELAY_MS);
+  window.setTimeout(() => {
+    cleanup();
+    splash.remove();
+    releaseCanvas();
+  }, REMOVE_DELAY_MS);
 }
