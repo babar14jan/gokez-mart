@@ -778,14 +778,14 @@ export default function OrdersPage() {
                       )}
                         {/* Express ETA is meaningless on an after-hours order,
                             and the scheduled window has its own badge below. */}
-                        {order.deliveryPreference && order.deliveryPreference !== 'scheduled' && (!TERMINAL.includes(order.status) || order.status === 'delivered') && (!order.placedOutsideHours || order.status === 'delivered') && (
+                        {order.deliveryPreference && order.deliveryPreference !== 'scheduled' && !duration && (!TERMINAL.includes(order.status) || order.status === 'delivered') && (!order.placedOutsideHours || order.status === 'delivered') && (
                           <span className="text-[11px] font-bold bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded-full">
                             {PREF_LABELS[order.deliveryPreference]}
                           </span>
                         )}
                         {duration && (
                           <span title={`Delivered in ${duration.minutes} minutes`} className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${duration.color}`}>
-                            Delivered in {duration.minutes} min
+                            {order.deliveryPreference === 'within_15' ? '⚡ ' : ''}Delivered in {duration.minutes} min
                           </span>
                         )}
                         {/* Customer booked a later delivery window. Staff plan
