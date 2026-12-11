@@ -132,10 +132,10 @@ const STATUS_TABS: { id: StatusFilter; label: string; dot: string }[] = [
 ];
 
 const PREF_LABELS: Record<string, string> = {
-  within_15: '⚡ Fastest',
+  within_15: '⚡',
   within_30: '🕐 30 mins',
   within_60: '🕑 1 hour',
-  scheduled: '📅 Scheduled',
+  scheduled: '🗓️ Scheduled',
 };
 
 function deliveryDuration(order: any): { minutes: number; color: string } | null {
@@ -720,7 +720,7 @@ export default function OrdersPage() {
 
             return (
               <div key={order.id}
-                className={`bg-white dark:bg-slate-800 rounded-2xl border overflow-hidden shadow-sm transition-all ${
+                className={`bg-white dark:bg-slate-800 rounded-t-none rounded-b-2xl border overflow-hidden shadow-sm transition-all ${
                   staleMin ? 'border-amber-200 dark:border-amber-800' : 'border-gray-200 dark:border-slate-700'
                 }`}>
 
@@ -739,24 +739,24 @@ export default function OrdersPage() {
                 {/* Card header */}
                 <div className="px-4 pt-4 pb-3">
                   {/* Row 1: Order number + status badge + amount */}
-                  <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center justify-between gap-2 -mx-4 -mt-4 mb-3 px-4 py-2.5 border-b border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-900/20">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-gray-600 dark:text-slate-300 bg-gray-50 dark:bg-slate-700/40 border border-gray-200 dark:border-slate-600 px-2 py-0.5 rounded-md">#{order.orderNumber}</span>
-                      <span className="text-[10px] text-gray-500 dark:text-slate-400 flex items-center gap-1 whitespace-nowrap">
+                      <span className="text-xs font-bold text-emerald-900 dark:text-emerald-100">#{order.orderNumber}</span>
+                      <span className="text-[11px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 flex items-center gap-1 whitespace-nowrap">
                         <Clock className="w-3 h-3" />{timeStr}
                       </span>
                       {isMemberView && (
-                        <span className="text-[10px] font-semibold bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-full">
+                        <span className="text-[11px] font-bold bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-full">
                           Your store&apos;s items
                         </span>
                       )}
                       {isMemberView && fulfilment && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${FULFILMENT_COLORS[fulfilment.status] || FULFILMENT_COLORS.pending}`}>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${FULFILMENT_COLORS[fulfilment.status] || FULFILMENT_COLORS.pending}`}>
                           Your store: {FULFILMENT_LABELS[fulfilment.status] || fulfilment.status}
                         </span>
                       )}
                       {order.status !== 'delivered' && (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${STATUS_COLORS[order.status] || 'bg-gray-100 text-gray-600'}`}>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${STATUS_COLORS[order.status] || 'bg-gray-100 text-gray-600'}`}>
                           {STATUS_LABELS[order.status] || order.status}
                         </span>
                       )}
@@ -766,25 +766,25 @@ export default function OrdersPage() {
                       {order.status === 'cancelled' && order.cancellationReason && (
                         <span
                           title={CANCELLATION_REASON_LABELS[order.cancellationReason] || order.cancellationReason}
-                          className="text-[10px] font-semibold bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300 px-2 py-0.5 rounded-full"
+                          className="text-[11px] font-bold bg-rose-50 dark:bg-rose-900/20 text-rose-700 dark:text-rose-300 px-2 py-0.5 rounded-full"
                         >
                           {CANCELLATION_REASON_LABELS[order.cancellationReason] || order.cancellationReason}
                         </span>
                       )}
                       {order.cancellationRequestedAt && !order.cancellationRequestDecision && (
-                        <span className="text-[10px] font-semibold bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full">
+                        <span className="text-[11px] font-bold bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full">
                           Cancellation requested
                         </span>
                       )}
                         {/* Express ETA is meaningless on an after-hours order,
                             and the scheduled window has its own badge below. */}
                         {order.deliveryPreference && order.deliveryPreference !== 'scheduled' && (!TERMINAL.includes(order.status) || order.status === 'delivered') && (!order.placedOutsideHours || order.status === 'delivered') && (
-                          <span className="text-[10px] font-semibold bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded-full">
+                          <span className="text-[11px] font-bold bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded-full">
                             {PREF_LABELS[order.deliveryPreference]}
                           </span>
                         )}
                         {duration && (
-                          <span title={`Delivered in ${duration.minutes} minutes`} className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${duration.color}`}>
+                          <span title={`Delivered in ${duration.minutes} minutes`} className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${duration.color}`}>
                             Delivered in {duration.minutes} min
                           </span>
                         )}
@@ -793,7 +793,7 @@ export default function OrdersPage() {
                         {order.deliveryPreference === 'scheduled' && order.scheduledForLabel && (
                           <span
                             title={`Scheduled delivery · ${order.scheduledForLabel}`}
-                            className="text-[10px] font-semibold bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-400 px-2 py-0.5 rounded-full"
+                            className="text-[11px] font-bold bg-violet-50 dark:bg-violet-900/20 text-violet-700 dark:text-violet-400 px-2 py-0.5 rounded-full"
                           >
                             Scheduled · {order.scheduledForLabel}
                           </span>
@@ -806,7 +806,7 @@ export default function OrdersPage() {
                             title={order.closedReason === 'manual'
                               ? 'Store was manually closed when this was placed'
                               : `Outside posted hours — expected from ${order.scheduledForLabel || 'the next opening'}`}
-                            className="text-[10px] font-semibold bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded-full"
+                            className="text-[11px] font-bold bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded-full"
                           >
                             {order.closedReason === 'manual' ? 'Store closed' : `After hours${order.scheduledForLabel ? ` · ${order.scheduledForLabel}` : ''}`}
                           </span>
@@ -818,19 +818,19 @@ export default function OrdersPage() {
                         {awaitingNextOpen && (
                           <span
                             title="Accepted for delivery at the next opening hours"
-                            className="text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-full"
+                            className="text-[11px] font-bold bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-full"
                           >
                             Confirmed · next opening
                           </span>
                         )}
                     </div>
                     <div className="flex-shrink-0 text-right" title={isMemberView ? 'Your items subtotal' : 'Order total'}>
-                      <div className="inline-flex items-center justify-end gap-1 bg-gray-50 dark:bg-slate-700/40 border border-gray-200 dark:border-slate-600 px-2 py-1 rounded-md">
-                        <IndianRupee className="w-3.5 h-3.5 text-gray-900 dark:text-white" />
-                        <span className="text-base font-bold text-gray-900 dark:text-white">{isMemberView ? order.viewerSubtotal : order.total}</span>
+                      <div className="flex items-center justify-end gap-1">
+                        <IndianRupee className="w-3.5 h-3.5 text-emerald-900 dark:text-emerald-100" />
+                        <span className="text-base font-bold text-emerald-900 dark:text-emerald-100">{isMemberView ? order.viewerSubtotal : order.total}</span>
                       </div>
                       {!isMemberView && orderTotalSavings > 0 && (
-                        <p className="mt-0.5 text-[11px] text-gray-400 dark:text-slate-500">Saved ₹{orderTotalSavings.toFixed(0)}</p>
+                        <p className="mt-0.5 text-xs font-semibold text-gray-500 dark:text-slate-400">Saved ₹{orderTotalSavings.toFixed(0)}</p>
                       )}
                     </div>
                   </div>
@@ -838,10 +838,10 @@ export default function OrdersPage() {
                   {/* Row 2: Customer name + time */}
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div>
-                      <p className="text-sm font-bold text-gray-900 dark:text-white">{orderDisplayName(order)}</p>
+                      <p className="text-base font-bold text-gray-900 dark:text-white">{orderDisplayName(order)}</p>
                       <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                         {order.status === 'delivered' && order.paymentCollectedAt && (
-                          <span className={`text-xs font-semibold ${PAYMENT_COLORS[order.paymentMethod] || 'text-gray-500'}`}>
+                          <span className={`text-sm font-semibold ${PAYMENT_COLORS[order.paymentMethod] || 'text-gray-500'}`}>
                             {PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod}
                           </span>
                         )}
@@ -852,9 +852,9 @@ export default function OrdersPage() {
                         <JourneyButton onClick={e => { e.stopPropagation(); setDetailsOrder(order); }} />
                       ) : (
                         <button onClick={e => { e.stopPropagation(); window.open(`tel:${order.guestPhone}`); }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-900/30 transition-colors">
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-900/30 transition-colors">
                           <Phone className="w-3.5 h-3.5 hidden sm:inline" />
-                          <span className="text-xs font-semibold">{order.guestPhone}</span>
+                          <span className="text-sm font-bold">{order.guestPhone}</span>
                         </button>
                       )}
                     </div>
@@ -864,7 +864,7 @@ export default function OrdersPage() {
                   {(!TERMINAL.includes(order.status) || isExpanded) && (
                     <div className="flex items-start gap-1.5 bg-gray-50 dark:bg-slate-700/50 rounded-xl px-3 py-2 mt-2">
                       <MapPin className={`flex-shrink-0 mt-0.5 ${isActive ? 'w-4 h-4 text-gray-600 dark:text-slate-300' : 'w-3.5 h-3.5 text-gray-500 dark:text-slate-400'}`} />
-                      <p className={`leading-relaxed flex-1 ${isActive ? 'text-[13px] font-medium text-gray-900 dark:text-slate-100' : 'text-xs text-gray-600 dark:text-slate-300'}`}>{order.guestAddress}</p>
+                      <p className={`leading-relaxed flex-1 ${isActive ? 'text-sm font-semibold text-gray-900 dark:text-slate-100' : 'text-[13px] font-medium text-gray-700 dark:text-slate-200'}`}>{order.guestAddress}</p>
                       {!TERMINAL.includes(order.status) && (
                         <button onClick={e => { e.stopPropagation(); openGoogleMaps(order.guestAddress, order.deliveryLatitude, order.deliveryLongitude); }}
                           className="flex-shrink-0 p-1 rounded-lg text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
@@ -881,21 +881,21 @@ export default function OrdersPage() {
                       {order.deliveryNote && !TERMINAL.includes(order.status) && (
                         <div className="flex items-start gap-1.5 bg-amber-50 dark:bg-amber-900/10 rounded-xl px-3 py-2 mt-2">
                           <span className="text-sm flex-shrink-0">📝</span>
-                          <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">{order.deliveryNote}</p>
+                          <p className="text-sm font-medium text-amber-700 dark:text-amber-400 leading-relaxed">{order.deliveryNote}</p>
                         </div>
                       )}
                       {order.notes && !TERMINAL.includes(order.status) && (
                         <div className="flex items-start gap-1.5 bg-blue-50 dark:bg-blue-900/10 rounded-xl px-3 py-2 mt-2">
                           <span className="text-sm flex-shrink-0">💬</span>
-                          <p className="text-xs text-blue-700 dark:text-blue-400 leading-relaxed">{order.notes}</p>
+                          <p className="text-sm font-medium text-blue-700 dark:text-blue-400 leading-relaxed">{order.notes}</p>
                         </div>
                       )}
                       {order.cancellationRequestedAt && !order.cancellationRequestDecision && (
                         <div className="flex items-start gap-1.5 bg-amber-50 dark:bg-amber-900/10 rounded-xl px-3 py-2 mt-2">
                           <XCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                          <div className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-                            <p className="font-semibold">Customer requested cancellation</p>
-                            <p className="mt-0.5">{CANCELLATION_REASON_LABELS[order.cancellationRequestReason] || order.cancellationRequestReason}</p>
+                          <div className="text-sm text-amber-800 dark:text-amber-300 leading-relaxed">
+                            <p className="font-bold">Customer requested cancellation</p>
+                            <p className="mt-0.5 font-medium">{CANCELLATION_REASON_LABELS[order.cancellationRequestReason] || order.cancellationRequestReason}</p>
                           </div>
                         </div>
                       )}
@@ -904,9 +904,9 @@ export default function OrdersPage() {
                       {['cancelled', 'terminated'].includes(order.status) && order.cancellationReason && (
                         <div className="flex items-start gap-1.5 bg-red-50 dark:bg-red-900/10 rounded-xl px-3 py-2 mt-2">
                           <XCircle className="w-3.5 h-3.5 text-red-500 dark:text-red-400 flex-shrink-0 mt-0.5" />
-                          <div className="text-xs text-red-700 dark:text-red-400 leading-relaxed">
-                            <p className="font-semibold">{CANCELLATION_REASON_LABELS[order.cancellationReason] || order.cancellationReason}</p>
-                            {order.cancellationCustomerMessage && <p className="mt-0.5">{order.cancellationCustomerMessage}</p>}
+                          <div className="text-sm text-red-700 dark:text-red-400 leading-relaxed">
+                            <p className="font-bold">{CANCELLATION_REASON_LABELS[order.cancellationReason] || order.cancellationReason}</p>
+                            {order.cancellationCustomerMessage && <p className="mt-0.5 font-medium">{order.cancellationCustomerMessage}</p>}
                           </div>
                         </div>
                       )}
@@ -917,10 +917,10 @@ export default function OrdersPage() {
                   {(order.status === 'out_for_delivery' || order.status === 'picked_up') && order.deliveryByName && (
                     <div className="flex items-center gap-2 mt-2 bg-violet-50 dark:bg-violet-900/20 rounded-xl px-3 py-2">
                       <span className="text-xs">🛵</span>
-                      <span className="flex-1 min-w-0 text-xs font-semibold text-violet-700 dark:text-violet-400 break-words">{order.deliveryByName}</span>
+                      <span className="flex-1 min-w-0 text-sm font-bold text-violet-700 dark:text-violet-400 break-words">{order.deliveryByName}</span>
                       {order.deliveryByPhone && (
                         <button onClick={e => { e.stopPropagation(); window.open(`tel:${order.deliveryByPhone}`); }}
-                          className="ml-auto text-[10px] text-violet-600 dark:text-violet-400 font-semibold hover:underline">
+                          className="ml-auto text-xs text-violet-600 dark:text-violet-400 font-bold hover:underline">
                           {order.deliveryByPhone}
                         </button>
                       )}
@@ -1272,8 +1272,8 @@ export default function OrdersPage() {
                 <button onClick={() => setExpanded(isExpanded ? null : order.id)}
                   className={`w-full flex items-center justify-between border-t px-4 py-2.5 text-xs font-semibold transition-colors ${
                     isExpanded
-                      ? 'bg-emerald-700 border-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-800 dark:border-emerald-700 dark:text-emerald-50 dark:hover:bg-emerald-900'
-                      : 'bg-emerald-100 border-emerald-200 text-emerald-900 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:border-emerald-800 dark:text-emerald-100 dark:hover:bg-emerald-900/55'
+                      ? 'bg-gray-700 border-gray-700 text-white hover:bg-gray-800 dark:bg-slate-600 dark:border-slate-500 dark:text-slate-50 dark:hover:bg-slate-500'
+                      : 'bg-gray-200 border-gray-300 text-gray-800 hover:bg-gray-300 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-600'
                   }`}>
                   <div className="flex items-center gap-1.5">
                     <Package className="w-3.5 h-3.5" />
