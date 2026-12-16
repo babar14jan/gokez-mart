@@ -21,9 +21,9 @@ describe('welcome visual', () => {
   test('the normal page always shows both supplied images and the fallback copy', () => {
     const html = render();
     assert.match(html, /login-brand-bg/);
-    assert.match(html, /<img[^>]+src="\/logo_and_brand_white_g\.webp"/);
-    assert.ok(existsSync(new URL('../public/logo_and_brand_white_g.webp', import.meta.url)));
-    assertWebp('logo_and_brand_white_g.webp');
+    assert.match(html, /<img[^>]+src="\/logo_and_brand_no_slogan\.webp"/);
+    assert.ok(existsSync(new URL('../public/logo_and_brand_no_slogan.webp', import.meta.url)));
+    assertWebp('logo_and_brand_no_slogan.webp');
     assert.match(html, /login-brand-unit block h-auto max-w-full select-none object-contain/);
     assert.doesNotMatch(html, /welcome-brand-unit/);
     assert.match(html, /<img[^>]+src="\/welcome_image\.webp"/);
@@ -68,11 +68,11 @@ describe('welcome visual', () => {
 
   test('the login page uses one combined brand image instead of three parts', () => {
     const account = readSrc('../src/pages/AccountPage.tsx');
-    assert.match(account, /src="\/logo_and_brand_white_g\.webp"/);
+    assert.match(account, /src="\/logo_and_brand_no_slogan\.webp"/);
     assert.doesNotMatch(account, /gokez_mart_logo-header\.png/);
     assert.doesNotMatch(account, /mart_brand_new\.webp/);
     assert.doesNotMatch(account, /login-brand-tagline/);
-    assert.match(account, /Your local shops,<br \/>\s*now delivered in minutes\./);
+    assert.match(account, /Your Neighbourhood Shops,[\s\S]*?Now Delivering in Minutes!/);
     assert.match(account, /text-\[#5A4100\] dark:text-\[#F4C400\]/);
     assert.match(account, /login-brand-header relative flex items-start justify-start/);
     const brandHeader = account.slice(account.indexOf('login-brand-header relative'), account.indexOf('login-form-area'));
@@ -80,7 +80,7 @@ describe('welcome visual', () => {
     const css = readSrc('../src/index.css');
     assert.match(css, /\.login-brand-unit \{[\s\S]*?top: 10px;[\s\S]*?width: clamp\(64px, 26vw, 88px\)/);
     const punchline = css.slice(css.indexOf('.login-punchline {'), css.indexOf('@media (max-height: 700px)'));
-    assert.match(punchline, /max-width: min\(260px, calc\(100vw - 2rem/);
+    assert.match(punchline, /max-width: min\(300px, calc\(100vw - 2rem/);
     assert.match(punchline, /white-space: normal/);
     assert.match(punchline, /overflow-wrap: anywhere/);
     assert.doesNotMatch(punchline, /white-space: nowrap/);
@@ -100,7 +100,7 @@ describe('welcome visual', () => {
     const css = readSrc('../src/index.css');
     assert.doesNotMatch(css, /\.login-page-view\.login-brand-bg::before/);
     assert.ok(css.includes(`.login-page-view.login-brand-bg {
-    background-color: #ADFBBD;
+    background-color: #FFD34D;
     background-image: none;
   }`));
     assert.ok(css.includes(`.dark .login-brand-bg,
@@ -128,7 +128,7 @@ describe('welcome visual', () => {
     const html = readSrc('../index.html');
     assert.match(html, /localStorage\.getItem\('mart-theme'\)/);
     assert.match(html, /classList\.add\('dark'\)[\s\S]*?classList\.remove\('dark'\)/);
-    assert.match(html, /setAttribute\('content', isDark \? '#18191a' : '#ADFBBD'\)/);
+    assert.match(html, /setAttribute\('content', isDark \? '#18191a' : '#FFD34D'\)/);
     assert.match(html, /!window\.location\.search/);
     const rootBranch = app.slice(app.indexOf("if (path === '/') {"), app.indexOf('// Unrecognized/private routes'));
     const signedOutRoot = rootBranch.slice(rootBranch.indexOf('if (!welcomeSeen) {'));

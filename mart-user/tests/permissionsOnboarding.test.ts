@@ -15,7 +15,7 @@ const render = () => renderToStaticMarkup(createElement(PermissionsOnboarding, {
 describe('permissions onboarding screen', () => {
   test('uses the same colour pattern without brand art', () => {
     const html = render();
-    assert.ok(html.includes('bg-[#ADFBBD]'));
+    assert.ok(html.includes('bg-[#FFD34D]'));
     assert.ok(html.includes('bg-[#F0FAF1]'));
     assert.ok(html.includes('bg-[#087A43]'));
     assert.ok(html.includes('bg-[#F4C400]'));

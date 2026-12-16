@@ -23,17 +23,17 @@ const REMOVE_DELAY_MS = FADE_MS;
  * Minimum splash hold so the brand/slogan is readable. The splash still waits
  * longer if the app isn't ready yet (handoff happens at max(hold, load-ready)).
  */
-export const MIN_SPLASH_MS = 2000;
+export const MIN_SPLASH_MS = 3200;
 
 /**
  * Drop the launch-only canvas flag.
  *
  * The theme colour is owned by App.tsx now: it knows the active route and sets
- * the login page's light green. Touching the meta tag here would overwrite that
+ * the login page's amber yellow. Touching the meta tag here would overwrite that
  * when the splash comes down three seconds into an open on the login screen.
  */
 function releaseCanvas(): void {
-  document.documentElement.classList.remove('splash-active');
+  document.documentElement.classList.remove('splash-active', 'splash-products-phase');
 }
 
 /**
@@ -74,6 +74,7 @@ export function hideSplash(): void {
   if (splash.getAttribute('data-swapping') === '1') return;
   const cleanup = () => {
     try { const t = (window as unknown as { __splashTimer?: number }).__splashTimer; if (t) { clearInterval(t); (window as unknown as { __splashTimer?: number | null }).__splashTimer = null; } } catch {}
+    try { const p = (window as unknown as { __splashPhaseTimer?: number }).__splashPhaseTimer; if (p) { clearTimeout(p); (window as unknown as { __splashPhaseTimer?: number | null }).__splashPhaseTimer = null; } } catch {}
     try { const anim = (window as unknown as { __splashAnim?: { destroy?: () => void } }).__splashAnim; if (anim?.destroy) anim.destroy(); (window as unknown as { __splashAnim?: null }).__splashAnim = null; } catch {}
   };
   if (splash.dataset.hiding === '1') {

@@ -490,7 +490,7 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
                   {brandImgError && <span className="login-brand-fallback font-extrabold leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]" role="img" aria-label="Gokez Mart — Shop Local. Support Local.">Gokez Mart</span>}
                   <p className="login-punchline w-full text-left font-black leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]">
                     <span className="whitespace-nowrap text-black dark:text-white" style={{ fontSize: 'calc(1em - 3px)' }}>Your Neighbourhood Shops,</span><br />
-                    <span className="whitespace-nowrap text-[#087A43] dark:text-[#ADFBBD]">Now Delivered in Minutes!</span>
+                    <span className="whitespace-nowrap text-black dark:text-white">Now Delivering in Minutes!</span>
                   </p>
                 </div>
               </div>
