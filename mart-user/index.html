@@ -10,7 +10,7 @@
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180-xmas.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png" />
     <!-- iOS launch images. Without these an installed PWA flashes a blank white
          frame while it boots; these paint the branded splash immediately and work
          offline because iOS caches them natively at install time. Regenerate with
@@ -213,6 +213,9 @@
           if (splash) { if (window.__splashAnim && window.__splashAnim.destroy) { try { window.__splashAnim.destroy(); } catch(e){} } splash.remove(); }
           if (window.__splashPhaseTimer) { window.clearTimeout(window.__splashPhaseTimer); window.__splashPhaseTimer = null; }
           document.documentElement.classList.remove('splash-active', 'splash-products-phase');
+          if (window.__splashRootBg !== undefined) { document.documentElement.style.backgroundColor = window.__splashRootBg; window.__splashRootBg = undefined; }
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta && window.__splashThemeColor) { themeMeta.setAttribute('content', window.__splashThemeColor); window.__splashThemeColor = undefined; }
         }, 8000);
       }
     </script>
@@ -445,8 +448,16 @@
         }
         if (!skip && splash) {
           window.__splashPhaseTimer = window.setTimeout(function () {
+            var root = document.documentElement;
+            window.__splashRootBg = root.style.backgroundColor;
+            root.style.backgroundColor = '#FFFFFF';
+            var themeMeta = document.querySelector('meta[name="theme-color"]');
+            if (themeMeta) {
+              window.__splashThemeColor = themeMeta.getAttribute('content');
+              themeMeta.setAttribute('content', '#FFFFFF');
+            }
             splash.setAttribute('data-phase', 'products');
-            document.documentElement.classList.add('splash-products-phase');
+            root.classList.add('splash-products-phase');
             if (!reduce) show();
           }, 1100);
         }

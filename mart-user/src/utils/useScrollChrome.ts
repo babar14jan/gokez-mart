@@ -11,7 +11,7 @@ const BOTTOM_SLACK_PX = 2;  // sub-pixel slack for the end-of-page test
 // guard: bobbing on the last pixel must not blink the bar.
 const FLIP_COOLDOWN_MS = 250;
 // When the nav hides on scroll, bring it back after the user stays still.
-const IDLE_NAV_REVEAL_MS = 2000;
+const IDLE_NAV_REVEAL_MS = 1200;
 
 /**
  * ONE scroll controller for the app chrome: the Navbar delivery row and the
