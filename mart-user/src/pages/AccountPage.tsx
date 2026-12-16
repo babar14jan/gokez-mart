@@ -390,6 +390,27 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
     const area = formAreaRef.current;
     const content = formContentRef.current;
     if (!area || !content) return;
+    const captureBrandMetrics = () => {
+      const brand = loginHeaderRef.current;
+      if (!brand || document.documentElement.classList.contains('kb-open')) return;
+      const brandHeader = brand.querySelector<HTMLElement>('.login-brand-header');
+      const logo = brand.querySelector<HTMLElement>('.login-brand-unit');
+      const punchline = brand.querySelector<HTMLElement>('.login-punchline');
+      if (!brandHeader || !logo || !punchline) return;
+      const heroStyle = getComputedStyle(brand);
+      const headerStyle = getComputedStyle(brandHeader);
+      const logoStyle = getComputedStyle(logo);
+      const punchStyle = getComputedStyle(punchline);
+      brand.style.setProperty('--login-hero-pad', heroStyle.paddingTop);
+      brand.style.setProperty('--login-header-h', headerStyle.height);
+      brand.style.setProperty('--login-logo-top', logoStyle.top);
+      brand.style.setProperty('--login-logo-w', logoStyle.width);
+      brand.style.setProperty('--login-logo-max', logoStyle.maxWidth);
+      brand.style.setProperty('--login-punch-mt', punchStyle.marginTop);
+      brand.style.setProperty('--login-punch-fs', punchStyle.fontSize);
+      brand.style.setProperty('--login-punch-max', punchStyle.maxWidth);
+    };
+    captureBrandMetrics();
     const measure = () => {
       const headerHeight = loginHeaderRef.current?.getBoundingClientRect().height ?? 0;
       area.style.setProperty('--login-header-height', `${Math.max(0, Math.round(headerHeight))}px`);
@@ -402,12 +423,18 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
     measure();
     const observer = new MutationObserver(measure);
     observer.observe(area, { childList: true, subtree: true, characterData: true });
+    const kbObserver = new MutationObserver(() => {
+      if (document.documentElement.classList.contains('kb-open')) return;
+      requestAnimationFrame(captureBrandMetrics);
+    });
+    kbObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const header = loginHeaderRef.current;
     const headerObserver = header && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     if (header) headerObserver?.observe(header);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
+      kbObserver.disconnect();
       headerObserver?.disconnect();
       window.removeEventListener('resize', measure);
     };
@@ -493,8 +520,8 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
                     onError={() => setBrandImgError(true)}
                   />
                   {brandImgError && <span className="login-brand-fallback font-extrabold leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]" role="img" aria-label="Gokez Mart — Shop Local. Support Local.">Gokez Mart</span>}
-                  <p className="login-punchline w-full text-left font-black leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]">
-                    <span className="whitespace-nowrap text-black dark:text-white" style={{ fontSize: 'calc(1em - 3px)' }}>Your Neighbourhood Shops,</span><br />
+                  <p className="login-punchline w-full text-center font-black leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]">
+                    <span className="whitespace-nowrap text-black dark:text-white">Your Neighbourhood Shops,</span><br />
                     <span className="whitespace-nowrap text-black dark:text-white">Now Delivering in Minutes!</span>
                   </p>
                 </div>
@@ -519,7 +546,7 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
                   ? 'space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6'
                   : 'space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2'
             }`}>
-            {showBrandHeader && <h1 className="mb-0 text-center text-[18px] font-black text-gray-900 dark:text-white">Log in or Sign up</h1>}
+            {showBrandHeader && <h1 className="mb-0 text-center text-[18px] font-black text-gray-500 dark:text-slate-400">Log in or Sign up</h1>}
             <div className={showBrandHeader ? "-mt-2" : undefined}>
 <LoginFlow
               variant="page"

@@ -475,7 +475,7 @@ export default function LoginFlow({ onClose, onSuccess, pendingCheckout, onGuest
 
                 <label htmlFor="login-phone" className="sr-only">Mobile number</label>
                 <div className="flex items-center gap-3 rounded-2xl border border-gray-300 bg-slate-50 px-4 focus-within:border-gray-400 focus-within:ring-2 focus-within:ring-gray-200 dark:border-slate-600 dark:bg-slate-700/60 dark:focus-within:border-slate-400 dark:focus-within:ring-slate-500/30">
-                  <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-gray-700 dark:text-slate-200">
+                  <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-gray-500 dark:text-slate-400">
                     <svg aria-hidden="true" viewBox="0 0 90 60" className="h-6 w-9 shrink-0 overflow-hidden rounded-[2px] border border-slate-300 shadow-sm">
                       <rect width="90" height="20" fill="#ff9933" />
                       <rect y="20" width="90" height="20" fill="#ffffff" />

@@ -1,4 +1,4 @@
-import { BRAND_NAME, BRAND_SLOGAN } from '../constants/brand';
+import { BRAND_NAME } from '../constants/brand';
 import { useCartStore } from '../store/cartStore';
 
 export default function BrandFooter() {
@@ -14,7 +14,6 @@ export default function BrandFooter() {
 
         <div className="mt-4 border-t border-[#C9CDD3]/40 pt-4 text-[#C9CDD3]">
           <p className="text-base font-bold leading-tight sm:text-lg">{BRAND_NAME}</p>
-          <p className="mt-0.5 text-[11px] font-medium sm:text-xs">{BRAND_SLOGAN}</p>
         </div>
       </div>
     </footer>

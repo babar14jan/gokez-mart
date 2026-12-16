@@ -34,7 +34,9 @@ export interface ClosedNoticeVisibility {
 }
 
 export function shouldShowClosedNotice(input: ClosedNoticeVisibility): boolean {
-  return input.view === 'home' && !input.isEmbed && !input.onboardingActive && !input.loginActive && !input.checkoutActive;
+  // The closure copy is not a home-screen banner: the customer only needs it
+  // when they are placing an order, where the order gate explains the closure.
+  return input.checkoutActive && !input.isEmbed && !input.onboardingActive && !input.loginActive;
 }
 
 /** Remember the store's wording, so it is available during an outage. */

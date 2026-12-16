@@ -22,14 +22,20 @@ interface NavbarProps {
   deliveryHidden?: boolean;
   cartActive?: boolean;
   estimatedDelivery?: string;
+  /**
+   * When the store is closed, the reopening label (e.g. "8:00 AM today")
+   * that replaces the "Delivery in ..." ETA line.
+   */
+  storeClosedResumeLabel?: string | null;
 }
 
 interface ZoneDropdownProps {
   onUseMyLocation?: () => void | Promise<ZoneAction | void>;
   estimatedDelivery?: string;
+  storeClosedResumeLabel?: string | null;
 }
 
-function ZoneDropdown({ onUseMyLocation, estimatedDelivery }: ZoneDropdownProps) {
+function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLabel }: ZoneDropdownProps) {
   const zones = useZoneStore(s => s.zones);
   const selectedZone = useZoneStore(s => s.selectedZone);
   const locationBusy = useZoneStore(s => s.locating);
@@ -41,6 +47,11 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery }: ZoneDropdownProps)
   const clearCart = useCartStore(s => s.clearCart);
 
   const deliveryEta = estimatedDelivery?.trim() || '10-15 mins';
+  // While the store is closed there is no ETA to promise; the line says
+  // when delivery starts instead, matching the closed-store notice.
+  const deliveryLine = storeClosedResumeLabel
+    ? `Start Delivering from ${storeClosedResumeLabel}`
+    : `Delivery in ${deliveryEta}`;
 
   const selectZone = (zone: (typeof zones)[number]) => {
     if (zone.id !== selectedZone?.id && totalItems > 0) {
@@ -95,7 +106,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery }: ZoneDropdownProps)
           <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">Delivery in {deliveryEta}</p>
+              <p className="text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
               <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone.name}
               </p>
@@ -108,7 +119,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery }: ZoneDropdownProps)
             className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">Delivery in {deliveryEta}</p>
+              <p className="text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
               <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone ? selectedZone.name : 'Select area'}
               </p>
@@ -172,7 +183,7 @@ const navItems = [
   { id: 'account',    label: 'Account',    Icon: User },
 ] as const;
 
-export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery }: NavbarProps) {
+export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel }: NavbarProps) {
   const totalItems = useCartStore(s => s.totalItems());
 
   return (
@@ -202,7 +213,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                 changes width (zone picker vs. account greeting). */}
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               <div className={`min-w-0 ${activeView === 'account' ? 'hidden' : 'flex items-center'}`}>
-                <ZoneDropdown onUseMyLocation={onUseMyLocation} estimatedDelivery={estimatedDelivery} />
+                <ZoneDropdown onUseMyLocation={onUseMyLocation} estimatedDelivery={estimatedDelivery} storeClosedResumeLabel={storeClosedResumeLabel} />
               </div>
               {activeView === 'account' && <AccountGreeting />}
             </div>

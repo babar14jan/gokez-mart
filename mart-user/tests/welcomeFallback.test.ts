@@ -78,7 +78,7 @@ describe('welcome visual', () => {
     const brandHeader = account.slice(account.indexOf('login-brand-header relative'), account.indexOf('login-form-area'));
     assert.doesNotMatch(brandHeader, /-translate-y-/);
     const css = readSrc('../src/index.css');
-    assert.match(css, /\.login-brand-unit \{[\s\S]*?top: 10px;[\s\S]*?width: clamp\(64px, 26vw, 88px\)/);
+    assert.match(css, /\.login-brand-unit \{[\s\S]*?top: 15px;[\s\S]*?width: clamp\(64px, 26vw, 88px\)/);
     const punchline = css.slice(css.indexOf('.login-punchline {'), css.indexOf('@media (max-height: 700px)'));
     assert.match(punchline, /max-width: min\(300px, calc\(100vw - 2rem/);
     assert.match(punchline, /white-space: normal/);

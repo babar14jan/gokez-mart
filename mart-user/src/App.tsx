@@ -1710,6 +1710,7 @@ export default function App() {
           deliveryHidden={chromeHidden}
           cartActive={checkoutActive}
           estimatedDelivery={settings.estimated_delivery}
+          storeClosedResumeLabel={openState?.isOpen === false ? storeResumeLabel : null}
         />
       )}
 

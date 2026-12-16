@@ -195,13 +195,13 @@ html, body { overscroll-behavior-y: none; }
 
       .login-brand-unit {
         position: relative;
-        top: 10px;
+        top: 15px;
         width: clamp(64px, 26vw, 88px);
         max-width: 30vw;
       }
 
       .login-punchline {
-        margin-top: 45px;
+        margin-top: 55px;
         max-width: 300px;
         max-width: min(300px, calc(100vw - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
         font-size: 19px;
@@ -214,12 +214,12 @@ html, body { overscroll-behavior-y: none; }
          height: clamp(120px, 17vh, 132px);
        }
        .login-brand-unit {
-         top: 8px;
+         top: 13px;
          width: clamp(56px, 22vw, 75px);
          max-width: 28vw;
        }
         .login-punchline {
-          margin-top: 38px;
+          margin-top: 48px;
           max-width: 230px;
           max-width: min(230px, calc(100vw - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
           font-size: 17px;
@@ -231,12 +231,12 @@ html, body { overscroll-behavior-y: none; }
            height: clamp(92px, 13vh, 104px);
          }
          .login-brand-unit {
-           top: 6px;
+           top: 11px;
            width: clamp(48px, 19vw, 60px);
            max-width: 23vw;
          }
           .login-punchline {
-            margin-top: 24px;
+            margin-top: 34px;
             max-width: 200px;
             max-width: min(200px, calc(100vw - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
             font-size: 14px;
@@ -825,6 +825,26 @@ html, body { overscroll-behavior-y: none; }
 
   .kb-open .login-form-area {
     --login-extra-offset: 0px !important;
+  }
+
+  .kb-open .login-page-view .login-brand-hero {
+    padding-top: var(--login-hero-pad, clamp(12px, calc(4.4vh + env(safe-area-inset-top, 0px)), calc(36px + env(safe-area-inset-top, 0px))));
+  }
+
+  .kb-open .login-page-view .login-brand-header {
+    height: var(--login-header-h, clamp(144px, 19vh, 156px));
+  }
+
+  .kb-open .login-page-view .login-brand-unit {
+    top: var(--login-logo-top, 15px);
+    width: var(--login-logo-w, clamp(64px, 26vw, 88px));
+    max-width: var(--login-logo-max, 30vw);
+  }
+
+  .kb-open .login-page-view .login-punchline {
+    margin-top: var(--login-punch-mt, 55px);
+    max-width: var(--login-punch-max, min(300px, calc(100vw - 2rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))));
+    font-size: var(--login-punch-fs, 19px);
   }
 
   .login-art {

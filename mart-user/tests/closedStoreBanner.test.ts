@@ -137,14 +137,14 @@ describe('closed store banner', () => {
     assert.match(html, /We will be back later\./);
   });
 
-  test('the strip and arrival card mount only on an uncovered Home view', () => {
+  test('the strip mounts only when the customer is placing an order', () => {
     const base = { view: 'home', isEmbed: false, onboardingActive: false, loginActive: false, checkoutActive: false };
-    assert.equal(shouldShowClosedNotice(base), true);
+    assert.equal(shouldShowClosedNotice(base), false);
+    assert.equal(shouldShowClosedNotice({ ...base, checkoutActive: true }), true);
     assert.equal(shouldShowClosedNotice({ ...base, view: 'login' }), false);
     assert.equal(shouldShowClosedNotice({ ...base, view: 'welcome' }), false);
     assert.equal(shouldShowClosedNotice({ ...base, view: 'permissions' }), false);
     assert.equal(shouldShowClosedNotice({ ...base, loginActive: true }), false);
-    assert.equal(shouldShowClosedNotice({ ...base, checkoutActive: true }), false);
     assert.equal(shouldShowClosedNotice({ ...base, isEmbed: true }), false);
   });
 
