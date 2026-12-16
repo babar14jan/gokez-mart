@@ -10,7 +10,7 @@
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180-xmas.png" />
     <!-- iOS launch images. Without these an installed PWA flashes a blank white
          frame while it boots; these paint the branded splash immediately and work
          offline because iOS caches them natively at install time. Regenerate with
@@ -52,8 +52,8 @@
          the browser scrolls a fixed-height page around the caret. iOS Safari
          ignores this directive, which is why --kb exists as well. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#ADFBBD" />
-    <meta name="msapplication-navbutton-color" content="#ADFBBD" />
+    <meta name="theme-color" content="#FFD34D" />
+    <meta name="msapplication-navbutton-color" content="#FFD34D" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Gokez Mart" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -200,7 +200,7 @@
         || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       if (mobileUA) {
         var themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute('content', pullRefresh ? '#ADFBBD' : '#FFFFFF');
+        if (themeMeta) themeMeta.setAttribute('content', pullRefresh ? '#FFD34D' : '#FFFFFF');
       }
       window.__splashStart = Date.now();
       // Last-resort fallback: only if the app module never booted. Otherwise the
@@ -238,7 +238,7 @@
         }
         if (isDark) root.classList.add('dark'); else root.classList.remove('dark');
         var themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute('content', isDark ? '#18191a' : '#ADFBBD');
+        if (themeMeta) themeMeta.setAttribute('content', isDark ? '#18191a' : '#FFD34D');
       })();
     </script>
     <style>
@@ -310,19 +310,20 @@
         height: min(44px, 13vw);
         object-fit: contain;
         transform-origin: center bottom;
-        animation: splash-prod-pop 2.4s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+        opacity: 0;
+        animation: splash-prod-pop 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite both;
         will-change: transform, opacity;
         filter: drop-shadow(0 4px 7px rgba(0,0,0,0.08));
       }
-      #app-splash .splash-prod.p2 { animation-delay: 0.16s; }
-      #app-splash .splash-prod.p3 { animation-delay: 0.32s; }
+      #app-splash .splash-prod.p2 { animation-delay: 0.45s; }
+      #app-splash .splash-prod.p3 { animation-delay: 0.9s; }
       @keyframes splash-prod-pop {
         0% { opacity: 0; transform: translateY(38px) scale(0.7); }
-        12% { opacity: 1; transform: translateY(-10px) scale(1.06); }
-        22% { opacity: 1; transform: translateY(3px) scale(0.98); }
-        32% { opacity: 1; transform: translateY(-3px) scale(1.01); }
-        42% { opacity: 1; transform: translateY(0) scale(1); }
-        74% { opacity: 1; transform: translateY(0) scale(1); }
+        10% { opacity: 1; transform: translateY(-10px) scale(1.06); }
+        18% { opacity: 1; transform: translateY(3px) scale(0.98); }
+        26% { opacity: 1; transform: translateY(-3px) scale(1.01); }
+        34% { opacity: 1; transform: translateY(0) scale(1); }
+        78% { opacity: 1; transform: translateY(0) scale(1); }
         100% { opacity: 0; transform: translateY(14px) scale(0.9); }
       }
       #app-splash .app-splash-copy {
@@ -381,7 +382,7 @@
           <img id="splash-prod-2" class="splash-prod p3" src="/splash-icons/carrot.webp" alt="" width="44" height="44" decoding="async" fetchpriority="high" />
         </div>
         <div class="app-splash-copy">
-          <p class="app-splash-slogan">Bringing from your neighbourhood<br />shops to your doorsteps</p>
+          <p class="app-splash-slogan">Bringing Your Neighbourhood Shops Online</p>
         </div>
       </div>
     </div>
@@ -396,12 +397,14 @@
           ['/splash-icons/apple.webp', '/splash-icons/cabbage.webp', '/splash-icons/milk.webp']
         ];
         var idx = 0;
+        var delays = [0, 0.45, 0.9];
         function show() {
           var g = groups[idx % groups.length];
           for (var i = 0; i < 3; i++) {
             var el = document.getElementById('splash-prod-' + i);
             if (!el) continue;
             el.style.animation = 'none';
+            el.style.animationDelay = delays[i] + 's';
             el.src = g[i];
             void el.offsetWidth;
             el.style.animation = '';
@@ -409,7 +412,7 @@
           idx++;
         }
         groups.forEach(function (g) { g.forEach(function (src) { var im = new Image(); im.src = src; }); });
-        window.__splashTimer = window.setInterval(show, 2400);
+        window.__splashTimer = window.setInterval(show, 3400);
       })();
     </script>
     <div id="root"></div>

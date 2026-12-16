@@ -686,7 +686,7 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
 
   const bandTabs = bandSlot
     ? createPortal(
-        <div className="bg-[#ADFBBD] dark:bg-[#18191a]">
+        <div className="bg-[#FFD34D] dark:bg-[#18191a]">
           <div className="band-row mx-auto w-full max-w-lg page-x pb-1">{tabsRow}</div>
         </div>,
         bandSlot,
@@ -694,7 +694,7 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
     : null;
 
   const inlineTabs = !bandSlot ? (
-    <div className="sticky top-0 z-30 band-row app-bleed-x bg-[#ADFBBD] dark:bg-[#18191a] px-4 pb-1 sm:px-6 lg:px-8">
+    <div className="sticky top-0 z-30 band-row app-bleed-x bg-[#FFD34D] dark:bg-[#18191a] px-4 pb-1 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-lg">{tabsRow}</div>
     </div>
   ) : null;

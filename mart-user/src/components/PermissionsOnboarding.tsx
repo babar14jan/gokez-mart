@@ -56,9 +56,9 @@ export default function PermissionsOnboarding({ onAllow, onMaybeLater }: Permiss
     <section
       ref={sectionRef}
       aria-labelledby="permissions-heading"
-      className="relative flex h-full flex-col overflow-hidden bg-[#ADFBBD]"
+      className="relative flex h-full flex-col overflow-hidden bg-[#FFD34D]"
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#ADFBBD] to-transparent" aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#FFD34D] to-transparent" aria-hidden="true" />
       <button
         type="button"
         onClick={onMaybeLater}

@@ -1620,7 +1620,7 @@ export default function App() {
 
   return (
     <AppShell
-      className={welcomeActive ? 'welcome-active bg-[#ADFBBD]' : permissionsActive ? 'permissions-active bg-[#ADFBBD]' : loginPageActive ? 'login-active bg-[#ADFBBD]' : view === 'deals' ? 'bg-[#f0fdf4]' : 'bg-white'}
+      className={welcomeActive ? 'welcome-active bg-[#FFD34D]' : permissionsActive ? 'permissions-active bg-[#FFD34D]' : loginPageActive ? 'login-active bg-[#FFD34D]' : view === 'deals' ? 'bg-[#f0fdf4]' : 'bg-white'}
       scrollRef={scrollRef}
       onTouchStart={handlePullTouchStart}
       onTouchMove={handlePullTouchMove}

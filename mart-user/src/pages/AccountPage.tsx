@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Phone, MessageCircle, Bell, Navigation, ShieldCheck, FileText, ChevronRight, Headphones, MessageSquare, Share, Moon, Sun, X, Sparkles, Info, Gift } from 'lucide-react';
 import { authApi, referralApi, suggestionApi, type ReferralMeData } from '../services/api';
@@ -481,7 +481,7 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
               <div className="mx-auto w-full max-w-sm px-4 sm:px-6">
                 <div className="flex min-w-0 flex-col items-start">
                   <img
-                    src="/logo_and_brand_white_g.webp"
+                    src="/logo_and_brand_no_slogan.webp"
                     alt="Gokez Mart — Shop Local. Support Local."
                     className={`login-brand-unit block h-auto max-w-full select-none object-contain${brandImgError ? ' hidden' : ''}`}
                     draggable={false}
@@ -489,8 +489,8 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
                   />
                   {brandImgError && <span className="login-brand-fallback font-extrabold leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]" role="img" aria-label="Gokez Mart — Shop Local. Support Local.">Gokez Mart</span>}
                   <p className="login-punchline w-full text-left font-black leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]">
-                    Your local shops,<br />
-                    now delivered in minutes.
+                    <span className="whitespace-nowrap text-black dark:text-white" style={{ fontSize: 'calc(1em - 3px)' }}>Your Neighbourhood Shops,</span><br />
+                    <span className="whitespace-nowrap text-[#087A43] dark:text-[#ADFBBD]">Now Delivered in Minutes!</span>
                   </p>
                 </div>
               </div>
@@ -504,7 +504,7 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
             </div>
           </div>
         )}
-        <div ref={formAreaRef} className="login-form-area relative min-h-0 w-full flex-1 overflow-y-auto">
+        <div ref={formAreaRef} className="login-form-area relative min-h-0 w-full flex-1 overflow-y-auto" style={{ '--login-extra-offset': showBrandHeader ? '160px' : '0px' } as CSSProperties}>
           <div className="flex min-h-full flex-col">
             <div className="login-form-spacer" aria-hidden="true" />
             <div ref={formContentRef} className={`mx-auto w-full max-w-sm px-4 sm:px-6 ${

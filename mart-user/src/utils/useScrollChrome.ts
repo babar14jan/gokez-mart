@@ -10,6 +10,8 @@ const BOTTOM_SLACK_PX = 2;  // sub-pixel slack for the end-of-page test
 // The end-of-page flag drives the nav on its own, so it gets an anti-flutter
 // guard: bobbing on the last pixel must not blink the bar.
 const FLIP_COOLDOWN_MS = 250;
+// When the nav hides on scroll, bring it back after the user stays still.
+const IDLE_NAV_REVEAL_MS = 2000;
 
 /**
  * ONE scroll controller for the app chrome: the Navbar delivery row and the
@@ -61,6 +63,7 @@ export function useScrollChrome(
 ): ScrollChromeState {
   const [hidden, setHidden] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
+  const [idleReveal, setIdleReveal] = useState(false);
 
   useEffect(() => {
     // The band's height is published as a custom property on the frame, so the
@@ -70,6 +73,7 @@ export function useScrollChrome(
     if (!enabled) {
       setHidden(false);
       setAtEnd(false);
+      setIdleReveal(false);
       shell?.style.removeProperty('--band-collapse');
       return;
     }
@@ -81,14 +85,36 @@ export function useScrollChrome(
     // Fresh page / fresh scroller set: always start visible.
     setHidden(false);
     setAtEnd(false);
+    setIdleReveal(false);
 
     // Local shadows of the state, so the logic does not depend on a re-render
     // having landed yet.
     let shown = true;
+    let idleTimer: number | null = null;
+    const clearIdleTimer = () => {
+      if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
+    const scheduleIdleReveal = () => {
+      clearIdleTimer();
+      if (!shown) return;
+      idleTimer = window.setTimeout(() => {
+        if (shown) setIdleReveal(true);
+      }, IDLE_NAV_REVEAL_MS);
+    };
     const flip = (next: boolean) => {
       if (next === shown) return;
       shown = next;
       setHidden(next);
+      if (next) {
+        setIdleReveal(false);
+        scheduleIdleReveal();
+      } else {
+        clearIdleTimer();
+        setIdleReveal(false);
+      }
     };
     let endState = false;
     let lastEndAt = 0;
@@ -118,6 +144,7 @@ export function useScrollChrome(
     for (const el of elements) {
       state.set(el, { last: el.scrollTop, atEnd: false });
       const onScroll = () => {
+        if (shown) { setIdleReveal(false); scheduleIdleReveal(); }
         const s = state.get(el);
         if (!s) return;
         const y = el.scrollTop;
@@ -164,10 +191,11 @@ export function useScrollChrome(
     }
 
     return () => {
+      clearIdleTimer();
       for (const fn of detach) fn();
       shell?.style.removeProperty('--band-collapse');
     };
   }, [enabled, scrollRef, extraScrollEl]);
 
-  return { hidden, navHidden: hidden && !atEnd };
+  return { hidden, navHidden: hidden && !atEnd && !idleReveal };
 }

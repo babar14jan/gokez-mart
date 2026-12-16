@@ -2,7 +2,7 @@ export const BRAND_NAME = 'Gokez Mart';
 export const BRAND_SLOGAN = 'Shop Local. Support Local.';
 export const BRAND_DESCRIPTION =
   'Gokez Mart is an online marketplace for ordering everyday essentials from nearby stores.';
-export const APP_CHROME_LIGHT = '#ADFBBD';
+export const APP_CHROME_LIGHT = '#FFD34D';
 export const APP_CHROME_DARK = '#18191a';
 export const ALWAYS_LIGHT_PATHS: readonly string[] = ['/welcome', '/permissions', '/login'];
 export const WELCOME_SEEN_KEY = 'gokez_mart_welcome_seen_v1';

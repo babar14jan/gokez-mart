@@ -9,7 +9,7 @@ export default function WelcomeVisual() {
       <div className="onboarding-scroll relative h-full w-full overflow-y-auto px-4 sm:px-6">
         <div className="mx-auto flex min-h-full w-full max-w-sm flex-col">
           <img
-            src="/logo_and_brand_white_g.webp"
+            src="/logo_and_brand_no_slogan.webp"
             alt="Gokez Mart — Shop Local. Support Local."
             className={`login-brand-unit block h-auto max-w-full select-none object-contain${logoFailed ? ' hidden' : ''}`}
             draggable={false}

@@ -56,7 +56,7 @@ export default function PageHeader({
       ? 'min-h-[calc(64px_+_env(safe-area-inset-top))] gap-3 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]'
       : 'min-h-[calc(2.75rem+env(safe-area-inset-top))] gap-1 px-2 pt-[env(safe-area-inset-top)]';
   const gradientClass =
-    gradient === 'r' ? 'bg-[#ADFBBD]' : 'bg-[#ADFBBD]';
+    gradient === 'r' ? 'bg-[#FFD34D]' : 'bg-[#FFD34D]';
   const darkClass = darkTo === '#14532d' ? 'dark:bg-[#18191a]' : 'dark:bg-[#18191a]';
 
   const backClass =
@@ -79,8 +79,8 @@ export default function PageHeader({
 
       {title && (
         <div className="min-w-0 flex-1">
-          <h1 className="min-w-0 truncate text-base font-bold text-gokez-950 dark:text-white">{title}</h1>
-          {subtitle && <p className="truncate text-xs text-gokez-900/75 dark:text-slate-300">{subtitle}</p>}
+          <h1 className="min-w-0 truncate text-base font-bold text-black dark:text-white">{title}</h1>
+          {subtitle && <p className="truncate text-xs text-black/80 dark:text-slate-300">{subtitle}</p>}
         </div>
       )}
 

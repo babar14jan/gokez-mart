@@ -1546,10 +1546,10 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
       {/* Header */}
       <PageHeader title="My Cart" onBack={onBack} backLabel="Back to shopping" backStyle="square" backSize="md" position="static" />
       <div ref={noteSentinelRef} className="h-px" aria-hidden="true" />
-      <div className={`sticky top-0 z-20 border-b px-4 pb-2 dark:border-slate-700 ${stickyNote ? 'border-[#7bd69a]/80 bg-[#ADFBBD] pt-[max(0.5rem,env(safe-area-inset-top))] dark:bg-[#18191a]' : 'border-gokez-100 bg-gokez-50 pt-2 dark:border-gokez-900 dark:bg-gokez-900/10'}`}>
-        <p className={`mx-auto max-w-lg text-center text-xs font-semibold ${stickyNote ? 'text-gokez-900 dark:text-slate-200' : 'text-gokez-800 dark:text-gokez-300'}`}>
+      <div className={`sticky top-0 z-20 border-b px-4 pb-2 dark:border-slate-700 ${stickyNote ? 'border-[#7bd69a]/80 bg-[#FFD34D] pt-[max(0.5rem,env(safe-area-inset-top))] dark:bg-[#18191a]' : 'border-gokez-100 bg-gokez-50 pt-2 dark:border-gokez-900 dark:bg-gokez-900/10'}`}>
+        <p className={`mx-auto max-w-lg text-center text-xs font-semibold ${stickyNote ? 'text-black dark:text-slate-200' : 'text-gokez-800 dark:text-gokez-300'}`}>
           <span>No Big Warehouses! Freshness from your local trusted shops at best price!</span>
-          <span className={`ml-1.5 font-bold ${stickyNote ? 'text-gokez-950 dark:text-white' : 'text-gokez-700 dark:text-gokez-400'}`}>
+          <span className={`ml-1.5 font-bold ${stickyNote ? 'text-black dark:text-white' : 'text-gokez-700 dark:text-gokez-400'}`}>
             {deliveryPreference === 'scheduled' && scheduledSlot
               ? `Scheduled: ${slotLabel(schedule, scheduledSlot)}`
               : `Delivery in ${estimatedDelivery}`}
