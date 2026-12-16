@@ -28,12 +28,23 @@ export const MIN_SPLASH_MS = 3200;
 /**
  * Drop the launch-only canvas flag.
  *
- * The theme colour is owned by App.tsx now: it knows the active route and sets
- * the login page's amber yellow. Touching the meta tag here would overwrite that
- * when the splash comes down three seconds into an open on the login screen.
+ * The theme colour is owned by App.tsx outside the splash. The second splash
+ * phase temporarily forces the canvas and status bar white, so this restores
+ * whatever they held before that phase began.
  */
 function releaseCanvas(): void {
-  document.documentElement.classList.remove('splash-active', 'splash-products-phase');
+  const root = document.documentElement;
+  root.classList.remove('splash-active', 'splash-products-phase');
+  const splashState = window as unknown as { __splashRootBg?: string; __splashThemeColor?: string };
+  if (splashState.__splashRootBg !== undefined) {
+    root.style.backgroundColor = splashState.__splashRootBg;
+    splashState.__splashRootBg = undefined;
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && splashState.__splashThemeColor !== undefined) {
+    meta.setAttribute('content', splashState.__splashThemeColor);
+    splashState.__splashThemeColor = undefined;
+  }
 }
 
 /**
