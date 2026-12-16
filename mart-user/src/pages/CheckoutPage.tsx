@@ -12,6 +12,7 @@ import { type AddressCoordinates } from '../components/AddressForm';
 import AddressSheet from '../components/AddressSheet';
 import AddressButton from '../components/AddressButton';
 import PageHeader from '../components/PageHeader';
+import StartDeliveringFromLabel from '../components/StartDeliveringFromLabel';
 import ProductCard from '../components/ProductCard';
 import SmartImage from '../components/SmartImage';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -515,6 +516,12 @@ function OffersPanel(props: OffersPanelProps) {
 export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBack, onHome, onSuccess, confirmOrder, onLogin }: CheckoutPageProps) {
   const formId = `checkout-form-${useId().replace(/:/g, '')}`;
   const estimatedDelivery = settings.estimated_delivery?.trim() || '10-15 mins';
+  // While the store is closed there is no ETA to promise; the line says
+  // when delivery starts instead, matching the navbar.
+  const storeOpenState = settings.openState;
+  const storeClosedResumeLabel = storeOpenState?.isOpen === false
+    ? (storeOpenState.closedUntilLabel ?? storeOpenState.nextOpenLabel ?? null)
+    : null;
   const finePointer = useFinePointer();
   const orderRequestKey = useRef(crypto.randomUUID());
   const guestNameInput = useRef<HTMLInputElement>(null);
@@ -1552,7 +1559,9 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
           <span className={`ml-1.5 font-bold ${stickyNote ? 'text-black dark:text-white' : 'text-gokez-700 dark:text-gokez-400'}`}>
             {deliveryPreference === 'scheduled' && scheduledSlot
               ? `Scheduled: ${slotLabel(schedule, scheduledSlot)}`
-              : `Delivery in ${estimatedDelivery}`}
+              : storeClosedResumeLabel
+                ? <StartDeliveringFromLabel label={storeClosedResumeLabel} />
+                : `Delivery in ${estimatedDelivery}`}
           </span>
         </p>
       </div>

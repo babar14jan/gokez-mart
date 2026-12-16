@@ -3,6 +3,7 @@ import { ChevronDown, Check, Home, ShoppingCart, LayoutGrid, Package, User, Sear
 import { useCartStore } from '../store/cartStore';
 import { useZoneStore, type ZoneAction } from '../store/zoneStore';
 import AccountGreeting from './AccountGreeting';
+import StartDeliveringFromLabel from './StartDeliveringFromLabel';
 import ConfirmDialog from './ConfirmDialog';
 
 type View = 'home' | 'categories' | 'orders' | 'account' | 'fresh';
@@ -50,7 +51,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
   // While the store is closed there is no ETA to promise; the line says
   // when delivery starts instead, matching the closed-store notice.
   const deliveryLine = storeClosedResumeLabel
-    ? `Start Delivering from ${storeClosedResumeLabel}`
+    ? <StartDeliveringFromLabel label={storeClosedResumeLabel} />
     : `Delivery in ${deliveryEta}`;
 
   const selectZone = (zone: (typeof zones)[number]) => {
