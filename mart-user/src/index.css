@@ -827,26 +827,6 @@ html, body { overscroll-behavior-y: none; }
     --login-extra-offset: 0px !important;
   }
 
-  .kb-open .login-page-view .login-brand-hero {
-    padding-top: var(--login-hero-pad, calc(35px + env(safe-area-inset-top, 0px)));
-  }
-
-  .kb-open .login-page-view .login-brand-header {
-    height: var(--login-header-h, 152px);
-  }
-
-  .kb-open .login-page-view .login-brand-unit {
-    top: var(--login-logo-top, 10px);
-    width: var(--login-logo-w, clamp(64px, 26vw, 88px));
-    max-width: var(--login-logo-max, 30vw);
-  }
-
-  .kb-open .login-page-view .login-punchline {
-    margin-top: var(--login-punch-mt, 45px);
-    max-width: var(--login-punch-max, 300px);
-    font-size: var(--login-punch-fs, 19px);
-  }
-
   .login-art {
     max-height: 100svh;
     transition: max-height 200ms ease-out;
