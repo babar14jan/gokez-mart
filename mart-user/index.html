@@ -408,6 +408,7 @@
         <div class="splash-brand-intro">
           <img class="splash-brand-mark" src="/logo_and_brand_no_slogan.webp" alt="Gokez Mart" width="722" height="272" decoding="async" fetchpriority="high" />
           <p class="app-splash-slogan">Shop Local. Support Local.</p>
+          <p class="app-splash-slogan">Bringing Your Neighbourhood Shops Online</p>
         </div>
         <div class="splash-products">
           <div class="splash-stage" aria-hidden="true">
@@ -421,51 +422,6 @@
         </div>
       </div>
     </div>
-    <script>
-      (function () {
-        var skip = document.documentElement.classList.contains('skip-launch-splash');
-        var reduce = false;
-        try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-        var splash = document.getElementById('app-splash');
-        var groups = [
-          ['/splash-icons/tomato.webp', '/splash-icons/banana.webp', '/splash-icons/carrot.webp'],
-          ['/splash-icons/apple.webp', '/splash-icons/cabbage.webp', '/splash-icons/milk.webp']
-        ];
-        var idx = 0;
-        var delays = [0, 0.45, 0.9];
-        function show() {
-          var g = groups[idx % groups.length];
-          for (var i = 0; i < 3; i++) {
-            var el = document.getElementById('splash-prod-' + i);
-            if (!el) continue;
-            el.style.animation = 'none';
-            el.style.animationDelay = delays[i] + 's';
-            el.src = g[i];
-            void el.offsetWidth;
-            el.style.animation = '';
-          }
-          idx++;
-        }
-        if (!skip && splash) {
-          window.__splashPhaseTimer = window.setTimeout(function () {
-            var root = document.documentElement;
-            window.__splashRootBg = root.style.backgroundColor;
-            root.style.backgroundColor = '#FFFFFF';
-            var themeMeta = document.querySelector('meta[name="theme-color"]');
-            if (themeMeta) {
-              window.__splashThemeColor = themeMeta.getAttribute('content');
-              themeMeta.setAttribute('content', '#FFFFFF');
-            }
-            splash.setAttribute('data-phase', 'products');
-            root.classList.add('splash-products-phase');
-            if (!reduce) show();
-          }, 1100);
-        }
-        if (skip || reduce) return;
-        groups.forEach(function (g) { g.forEach(function (src) { var im = new Image(); im.src = src; }); });
-        window.__splashTimer = window.setInterval(show, 3400);
-      })();
-    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <!-- Safety net for a stale cached shell: if the app module never boots
