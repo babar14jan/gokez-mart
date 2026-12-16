@@ -72,7 +72,7 @@ describe('welcome visual', () => {
     assert.doesNotMatch(account, /gokez_mart_logo-header\.png/);
     assert.doesNotMatch(account, /mart_brand_new\.webp/);
     assert.doesNotMatch(account, /login-brand-tagline/);
-    assert.match(account, /Your Neighbourhood Shops,[\s\S]*?Now Delivering in Minutes!/);
+    assert.match(account, /Your Neighbourhood Shops,[\s\S]*?Now Delivering in Minutes\s*<span aria-hidden="true">💚<\/span>/);
     assert.match(account, /text-\[#5A4100\] dark:text-\[#F4C400\]/);
     assert.match(account, /login-brand-header relative flex items-start justify-start/);
     const brandHeader = account.slice(account.indexOf('login-brand-header relative'), account.indexOf('login-form-area'));

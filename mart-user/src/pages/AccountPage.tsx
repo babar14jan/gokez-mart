@@ -520,9 +520,9 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
                     onError={() => setBrandImgError(true)}
                   />
                   {brandImgError && <span className="login-brand-fallback font-extrabold leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]" role="img" aria-label="Gokez Mart — Shop Local. Support Local.">Gokez Mart</span>}
-                  <p className="login-punchline w-full text-center font-black leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]">
-                    <span className="whitespace-nowrap text-black dark:text-white">Your Neighbourhood Shops,</span><br />
-                    <span className="whitespace-nowrap text-black dark:text-white">Now Delivering in Minutes!</span>
+                  <p className="login-punchline w-full text-left font-black leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]">
+                    <span className="whitespace-nowrap text-black dark:text-white">Your neighbourhood shops,</span><br />
+                    <span className="whitespace-nowrap text-black dark:text-white">now delivering in minutes <span aria-hidden="true">💚</span></span>
                   </p>
                 </div>
               </div>
