@@ -521,8 +521,7 @@ export default function LoginFlow({ onClose, onSuccess, pendingCheckout, onGuest
                     placeholder="Enter mobile number"
                     inputMode="numeric" autoComplete="tel"
                     aria-invalid={Boolean(error)}
-                    className="flex-1 bg-transparent py-2.5 text-[15px] font-medium tracking-wide text-slate-900 dark:text-white placeholder:text-gray-500 placeholder:font-normal placeholder:tracking-normal focus:outline-none"
-                    autoFocus={finePointer} />
+                    className="flex-1 bg-transparent py-2.5 text-[15px] font-medium tracking-wide text-slate-900 dark:text-white placeholder:text-gray-500 placeholder:font-normal placeholder:tracking-normal focus:outline-none" />
                 </div>
 
                 {referralOpen && (
