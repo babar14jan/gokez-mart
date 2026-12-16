@@ -390,27 +390,6 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
     const area = formAreaRef.current;
     const content = formContentRef.current;
     if (!area || !content) return;
-    const captureBrandMetrics = () => {
-      const brand = loginHeaderRef.current;
-      if (!brand || document.documentElement.classList.contains('kb-open')) return;
-      const brandHeader = brand.querySelector<HTMLElement>('.login-brand-header');
-      const logo = brand.querySelector<HTMLElement>('.login-brand-unit');
-      const punchline = brand.querySelector<HTMLElement>('.login-punchline');
-      if (!brandHeader || !logo || !punchline) return;
-      const heroStyle = getComputedStyle(brand);
-      const headerStyle = getComputedStyle(brandHeader);
-      const logoStyle = getComputedStyle(logo);
-      const punchStyle = getComputedStyle(punchline);
-      brand.style.setProperty('--login-hero-pad', heroStyle.paddingTop);
-      brand.style.setProperty('--login-header-h', headerStyle.height);
-      brand.style.setProperty('--login-logo-top', logoStyle.top);
-      brand.style.setProperty('--login-logo-w', logoStyle.width);
-      brand.style.setProperty('--login-logo-max', logoStyle.maxWidth);
-      brand.style.setProperty('--login-punch-mt', punchStyle.marginTop);
-      brand.style.setProperty('--login-punch-fs', punchStyle.fontSize);
-      brand.style.setProperty('--login-punch-max', punchStyle.maxWidth);
-    };
-    captureBrandMetrics();
     const measure = () => {
       const headerHeight = loginHeaderRef.current?.getBoundingClientRect().height ?? 0;
       area.style.setProperty('--login-header-height', `${Math.max(0, Math.round(headerHeight))}px`);
@@ -423,18 +402,12 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
     measure();
     const observer = new MutationObserver(measure);
     observer.observe(area, { childList: true, subtree: true, characterData: true });
-    const kbObserver = new MutationObserver(() => {
-      if (document.documentElement.classList.contains('kb-open')) return;
-      requestAnimationFrame(captureBrandMetrics);
-    });
-    kbObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const header = loginHeaderRef.current;
     const headerObserver = header && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     if (header) headerObserver?.observe(header);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
-      kbObserver.disconnect();
       headerObserver?.disconnect();
       window.removeEventListener('resize', measure);
     };
