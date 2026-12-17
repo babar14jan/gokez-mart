@@ -183,4 +183,10 @@ describe('welcome visual', () => {
     const loginFlow = readSrc('../src/components/LoginFlow.tsx');
     assert.match(loginFlow, /OTP Verification[\s\S]*?className="mt-6 space-y-2"/);
   });
+
+  test('the account version label follows package.json at build time', () => {
+    assert.match(readSrc('../src/pages/AccountPage.tsx'), /Version: v\{__APP_VERSION__\}/);
+    assert.match(readSrc('../vite.config.ts'), /__APP_VERSION__: JSON\.stringify\(pkg\.version\)/);
+    assert.match(readSrc('../src/vite-env.d.ts'), /declare const __APP_VERSION__: string/);
+  });
 });

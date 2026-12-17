@@ -844,7 +844,7 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
         </section>
 
         <section className="pt-1 text-center">
-          <p className="mt-6 text-xs text-gray-400 dark:text-slate-500">Version: v0.1.8</p>
+          <p className="mt-6 text-xs text-gray-400 dark:text-slate-500">Version: v{__APP_VERSION__}</p>
           {footer}
         </section>
       </div>

@@ -11,3 +11,9 @@
  * shown a stale app for minutes.
  */
 declare const __BUILD_ID__: string;
+
+/**
+ * The customer-facing app version from mart-user/package.json, injected at
+ * build time so in-app version labels never drift from the package version.
+ */
+declare const __APP_VERSION__: string;

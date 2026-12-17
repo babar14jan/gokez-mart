@@ -32,10 +32,11 @@ function gitShortSha() {
  */
 function versionPlugin() {
   const buildId = `${gitShortSha()}-${Date.now().toString(36)}`;
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')) as { version: string };
   return {
     name: 'version-json',
     config() {
-      return { define: { __BUILD_ID__: JSON.stringify(buildId) } };
+      return { define: { __BUILD_ID__: JSON.stringify(buildId), __APP_VERSION__: JSON.stringify(pkg.version) } };
     },
     closeBundle() {
       const payload = `${JSON.stringify({ v: buildId })}\n`;
