@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
 const OUT = join(PUBLIC, 'splash');
-const APP_ICON = join(PUBLIC, 'hub_app_icon.jpg');
+const APP_ICON = join(PUBLIC, 'hub_app_icon_new.png');
 
 function sourceBackground() {
   const pixel = execFileSync(
