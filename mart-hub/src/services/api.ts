@@ -671,6 +671,7 @@ export interface PromotionAudienceCustomer {
   address2: string;
   deliveredOrders: number;
   lastDeliveredAt: string | null;
+  lastSignInAt: string | null;
   isSignedIn: boolean;
   cohorts: AudienceCohort[];
   eligible: boolean;

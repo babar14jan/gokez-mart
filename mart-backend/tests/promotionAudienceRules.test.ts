@@ -128,4 +128,11 @@ describe('promotion audience rules', () => {
     databaseRows = [{ destination_url: 'https://example.com' }];
     assert.equal(await PromotionService.registerClick('promotion-id'), 'http://localhost:5177/');
   });
+
+  test('orders audience customers by latest delivery or sign-in and exposes sign-in date', async () => {
+    databaseRows = [{ total: 0, customers: [] }];
+    await PromotionService.customers({ zoneIds: [], audienceRules: {} });
+    assert.match(lastQuery?.text || '', /GREATEST\(last_delivered_at, last_sign_in_at\) DESC NULLS LAST/);
+    assert.match(lastQuery?.text || '', /'lastSignInAt', last_sign_in_at/);
+  });
 });

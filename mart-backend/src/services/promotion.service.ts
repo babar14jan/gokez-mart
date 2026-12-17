@@ -56,6 +56,7 @@ export interface AudienceCustomer {
   address2: string;
   deliveredOrders: number;
   lastDeliveredAt: string | null;
+  lastSignInAt: string | null;
   isSignedIn: boolean;
   cohorts: AudienceCohort[];
   eligible: boolean;
@@ -272,12 +273,20 @@ const audienceBaseSql = (zoneIds: string[], cohorts: AudienceCohort[]) => ({
              AND sent_at >= NOW() - INTERVAL '7 days'
            GROUP BY customer_id
          ),
+         customer_sign_ins AS MATERIALIZED (
+           SELECT customer_id,
+             MAX(COALESCE(last_successful_login_at, verified_at)) AS last_sign_in_at
+           FROM mart_customer_leads
+           WHERE verified_at IS NOT NULL
+           GROUP BY customer_id
+         ),
          audience AS MATERIALIZED (
            SELECT c.id AS customer_id, c.marketing_consent,
              EXISTS (
                SELECT 1 FROM mart_customer_leads lead
                WHERE lead.customer_id = c.id AND lead.verified_at IS NOT NULL
              ) AS is_signed_in,
+             cs.last_sign_in_at,
              EXISTS (SELECT 1 FROM mart_push_subscriptions ps WHERE ps.customer_id = c.id) AS has_subscription,
              COALESCE(ds.delivered_orders, 0) AS delivered_orders, ds.last_delivered_at,
              lzo.zone_id, COALESCE(sent.sent_promotion_last_7d, 0) AS sent_promotion_last_7d,
@@ -315,6 +324,7 @@ const audienceBaseSql = (zoneIds: string[], cohorts: AudienceCohort[]) => ({
            LEFT JOIN delivery_stats ds ON ds.customer_id = c.id
            LEFT JOIN latest_zone_order lzo ON lzo.customer_id = c.id
            LEFT JOIN promotion_sends sent ON sent.customer_id = c.id
+           LEFT JOIN customer_sign_ins cs ON cs.customer_id = c.id
          ),
          staged AS MATERIALIZED (
            SELECT *,
@@ -411,6 +421,7 @@ const audienceCustomersSql = (
              COALESCE(NULLIF(TRIM(c.address2), ''), '') AS address2,
              matched.delivered_orders,
              matched.last_delivered_at,
+             matched.last_sign_in_at,
              matched.is_signed_in,
              matched.cohort_hits,
              (eligible.customer_id IS NOT NULL) AS eligible,
@@ -452,15 +463,16 @@ const audienceCustomersSql = (
                'address2', address2,
                'deliveredOrders', delivered_orders,
                'lastDeliveredAt', last_delivered_at,
+               'lastSignInAt', last_sign_in_at,
                'isSignedIn', is_signed_in,
                'cohorts', cohorts,
                'eligible', eligible,
                'exclusionReason', exclusion_reason,
                'referralCode', referral_code
-             ) ORDER BY last_delivered_at DESC NULLS LAST, name ASC NULLS LAST, id)
+             ) ORDER BY GREATEST(last_delivered_at, last_sign_in_at) DESC NULLS LAST, name ASC NULLS LAST, id)
              FROM (
                SELECT * FROM audience_customers
-               ORDER BY last_delivered_at DESC NULLS LAST, name ASC NULLS LAST, id
+               ORDER BY GREATEST(last_delivered_at, last_sign_in_at) DESC NULLS LAST, name ASC NULLS LAST, id
                LIMIT $4 OFFSET $5
              ) page
            ), '[]'::jsonb) AS customers`,
