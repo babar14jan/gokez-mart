@@ -140,6 +140,7 @@ describe('welcome visual', () => {
     assert.match(nav, /dark:bg-slate-900/);
     assert.match(css, /\.app-tint-bottom \{[\s\S]*?background-color: #f7f8fa;/);
     assert.match(css, /\.dark \.app-tint-bottom \{[\s\S]*?background-color: #18191a;/);
+    assert.match(css, /\.app-shell\.permissions-active \.app-tint-bottom \{[\s\S]*?background-color: #FFD34D;/);
     assert.match(app, /if \(!window\.location\.search\) \{\s*window\.history\.replaceState\(\{\}, '', '\/login'\);/);
     assert.match(themeStore, /if \(isEffectiveAlwaysLightRoute\(\)\)/);
     assert.match(nativeApp, /!isEffectiveAlwaysLightRoute\(\) && document\.documentElement\.classList\.contains\('dark'\)/);

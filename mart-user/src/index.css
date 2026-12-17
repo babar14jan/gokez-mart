@@ -450,7 +450,11 @@ html, body { overscroll-behavior-y: none; }
   }
 
   .app-shell.login-active .app-tint-top,
-  .app-shell.login-active .app-tint-bottom {
+  .app-shell.login-active .app-tint-bottom,
+  .app-shell.welcome-active .app-tint-top,
+  .app-shell.welcome-active .app-tint-bottom,
+  .app-shell.permissions-active .app-tint-top,
+  .app-shell.permissions-active .app-tint-bottom {
     background-color: #FFD34D;
   }
 
