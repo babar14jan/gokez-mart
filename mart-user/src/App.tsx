@@ -796,6 +796,12 @@ export default function App() {
     setNativeStatusBar(themeColor, effectiveDark).catch(() => {});
   }, [isDark, loginActive, loginPageActive, permissionsActive, welcomeActive]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('onboarding-page-open', onboardingActive);
+    return () => root.classList.remove('onboarding-page-open');
+  }, [onboardingActive]);
+
   // Per-route <head> metadata. index.html ships the homepage defaults; this keeps
   // title, description, canonical and robots correct as the view changes, and
   // marks private/transactional views noindex. Runs on first mount too, so a deep
