@@ -38,6 +38,24 @@ describe('welcome visual', () => {
     assert.match(html, /bg-\[#F4C400\]/);
   });
 
+  test('combined brand art uses the separate logo and wordmark assets', () => {
+    const generator = readSrc('../scripts/gen-brand-assets.mjs');
+    assert.match(generator, /const LOGO = join\(PUBLIC, 'gokez_mart_logo\.webp'\)/);
+    assert.match(generator, /const WORDMARK = join\(PUBLIC, 'gokez_mart_brand_name\.webp'\)/);
+    assert.match(generator, /combinedBrand\(join\(PUBLIC, 'logo_and_brand_no_slogan\.webp'\)\)/);
+    assert.doesNotMatch(generator, /logo_and_brand\.webp/);
+    assert.doesNotMatch(generator, /mart_brand_new\.webp/);
+    const html = readSrc('../index.html');
+    assert.match(html, /src="\/logo_and_brand_no_slogan\.webp"[^>]*width="722" height="272"/);
+    assert.match(html, /width: min\(calc\(210px - 52pt\), 64vw\)/);
+    assert.match(html, /splash-brand-lockup \.app-splash-slogan \{[\s\S]*?font-size: clamp\(0\.63rem, 3vw, 0\.72rem\)/);
+    assert.match(html, /app-splash-punchline \{[\s\S]*?margin-top: 40px/);
+    assert.match(html, /splash-brand-lockup[\s\S]*?app-splash-slogan">Shop Local\. Support Local\.<\/p>/);
+    assert.match(html, /transform: translateY\(-10pt\)/);
+    assert.match(html, /app-splash-punchline">Bringing Your Neighbourhood<br \/><span class="app-splash-punch-tail">Shops Online<span class="app-splash-loading-dots"/);
+    assert.match(html, /@keyframes app-splash-dot-loader/);
+  });
+
   test('missing brand art falls back to text instead of a broken image', () => {
     const visual = readSrc('../src/components/WelcomeVisual.tsx');
     assert.match(visual, /onError=\{\(\) => setLogoFailed\(true\)\}/);

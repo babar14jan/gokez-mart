@@ -2,10 +2,9 @@
 // public/splash/. iOS shows these instead of a blank white frame while an
 // installed PWA boots, so a cold launch is branded rather than white.
 //
-// The launch image is built from the canonical transparent customer logo
-// (gokez_mart_logo_source.png), centred on the light background sampled from
-// the customer app icon (gokez_mart_logo.jpg). Every device canvas gets the same
-// treatment, so the logo stays legible on phones and tablets alike.
+// The launch image is built from the final customer logo (gokez_mart_logo_new.webp),
+// centred on the existing amber app-icon background. Every device canvas gets the
+// same treatment, so the logo stays legible on phones and tablets alike.
 //
 // Requires ImageMagick (`magick`) on PATH. Re-run it whenever the splash
 // artwork or splash colour changes, then keep the
@@ -30,8 +29,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
 const OUT = join(PUBLIC, 'splash');
 
-const LOGO = join(PUBLIC, 'gokez_mart_logo_source.png');
-const SOURCE = join(PUBLIC, 'gokez_mart_logo.jpg');
+const LOGO = join(PUBLIC, 'gokez_mart_logo_new.webp');
+const SOURCE = join(PUBLIC, 'icons', 'icon-512.png'); // use app icon amber background
 
 // [pixelWidth, pixelHeight, pointWidth, pointHeight, devicePixelRatio]
 // pointWidth/pointHeight/dpr are what the media queries in index.html must match.

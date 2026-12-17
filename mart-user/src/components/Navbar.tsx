@@ -42,8 +42,6 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
   const locationBusy = useZoneStore(s => s.locating);
   const [zoneOpen, setZoneOpen] = useState(false);
   const [pendingZone, setPendingZone] = useState<(typeof zones)[number] | null>(null);
-  const [logoSource, setLogoSource] = useState<'webp' | 'png'>('webp');
-  const [logoFailed, setLogoFailed] = useState(false);
   const totalItems = useCartStore(s => s.totalItems());
   const clearCart = useCartStore(s => s.clearCart);
 
@@ -83,20 +81,11 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
     }
   };
 
-  const zoneLogo = logoFailed ? (
-    <Home
-      className={`h-[26px] w-[26px] flex-shrink-0 text-gokez-700 dark:text-gokez-400 ${locationBusy ? 'animate-pulse' : ''}`}
-      aria-hidden="true"
-    />
-  ) : (
+  const zoneLogo = (
     <img
-      src={logoSource === 'webp' ? '/icons/gokez_mart_nav.webp' : '/icons/gokez_mart_nav.png'}
+      src="/gokez_mart_logo.webp"
       alt=""
       className={`h-[26px] w-[26px] flex-shrink-0 object-contain ${locationBusy ? 'animate-pulse' : ''}`}
-      onError={() => {
-        if (logoSource === 'webp') setLogoSource('png');
-        else setLogoFailed(true);
-      }}
     />
   );
 

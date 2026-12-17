@@ -267,19 +267,14 @@ describe('referral integration points', () => {
     );
     assertIncludes('src/pages/AccountPage.tsx', ['aria-label="Refer and Earn - log in"']);
     assertIncludes('src/components/BottomNav.tsx', [
-      "import GokezMarkIcon from './GokezMarkIcon'",
-      '<GokezMarkIcon className="h-6 w-6" />',
-    ]);
-    assertIncludes('src/components/GokezMarkIcon.tsx', [
-      'viewBox="0 0 127 128"',
-      'fillRule="evenodd"',
-      'fill="#fff"',
+      'src="/gokez_mart_logo.webp"',
+      "opacity-60 grayscale",
     ]);
     assertIncludes('src/components/Navbar.tsx', [
-      "'/icons/gokez_mart_nav.webp'",
-      "'/icons/gokez_mart_nav.png'",
-      'setLogoFailed(true)',
+      'src="/gokez_mart_logo.webp"',
+      'h-[26px] w-[26px]',
     ]);
+    assert.doesNotMatch(source('src/components/Navbar.tsx'), /gokez_mart_nav/);
     assertIncludes('src/pages/ReferralPage.tsx', [
       'How it works',
       'Your referral benefit',

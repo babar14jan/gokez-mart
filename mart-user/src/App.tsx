@@ -1728,7 +1728,7 @@ export default function App() {
       }
       floatingCart={<FloatingCart onOpen={handleCheckout} hidden={checkoutActive || !productPage || onboardingActive || (view as string) === 'product'} />}
       bottomNavHidden={navHidden || (view as string) === 'product'}
-      bottomNav={!checkoutActive && view !== 'login' && !onboardingActive && (view as string) !== 'product' ? (
+      bottomNav={!checkoutActive && !loginPageActive && !onboardingActive && (view as string) !== 'product' ? (
         <div className="sm:hidden">
           <BottomNav active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh'} onChange={handleNavChange} onOpenSearch={openFreshPage} freshActive={view === 'fresh'} />
         </div>

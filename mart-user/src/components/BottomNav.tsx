@@ -1,7 +1,6 @@
 import { Fragment } from 'react';
 import { User } from 'lucide-react';
 import CategoryGridIcon from './CategoryGridIcon';
-import GokezMarkIcon from './GokezMarkIcon';
 import OrderPackageIcon from './OrderPackageIcon';
 
 type NavView = 'home' | 'categories' | 'orders' | 'account';
@@ -61,7 +60,7 @@ export default function BottomNav({ active, onChange, onOpenSearch, freshActive 
                 ) : Icon ? (
                   <Icon className="h-6 w-6" fill={id === 'account' && isActive ? 'currentColor' : 'none'} strokeWidth={isActive ? 2.4 : 2} />
                 ) : (
-                  <GokezMarkIcon className="h-6 w-6" />
+                  <img src="/gokez_mart_logo.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain transition-[filter,opacity] duration-200 ${isActive ? 'opacity-100' : 'opacity-60 grayscale'}`} />
                 )}
                 <span className={`whitespace-nowrap text-[12px] font-semibold ${isActive ? 'font-bold' : ''}`}>
                   {label}

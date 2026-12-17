@@ -10,12 +10,12 @@ export default function WelcomeVisual() {
         <div className="mx-auto flex min-h-full w-full max-w-sm flex-col">
           <img
             src="/logo_and_brand_no_slogan.webp"
-            alt="Gokez Mart — Shop Local. Support Local."
+            alt="Gokez Mart"
             className={`login-brand-unit block h-auto max-w-full select-none object-contain${logoFailed ? ' hidden' : ''}`}
             draggable={false}
             onError={() => setLogoFailed(true)}
           />
-          {logoFailed && <span className="login-brand-fallback font-extrabold leading-tight tracking-tight text-[#087A43] dark:text-[#F4C400]" role="img" aria-label="Gokez Mart — Shop Local. Support Local.">Gokez Mart</span>}
+          {logoFailed && <span className="login-brand-fallback font-extrabold leading-tight tracking-tight text-[#087A43] dark:text-[#F4C400]" role="img" aria-label="Gokez Mart">Gokez Mart</span>}
 
           <div className="flex flex-1 flex-col items-center justify-center pb-4 text-center">
             <img

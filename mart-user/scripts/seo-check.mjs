@@ -112,7 +112,7 @@ if (JSON.stringify(locs) !== JSON.stringify(expected)) {
 } else ok(`sitemap.xml declares exactly the ${expected.length} public URLs`);
 
 const imageLocs = [...sitemap.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)].map(m => m[1]);
-const expectedImages = [`${ORIGIN}/gokez_mart_logo_removebg.png`];
+const expectedImages = [`${ORIGIN}/gokez_mart_logo.webp`];
 if (!sitemap.includes('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"')) {
   fail('public/sitemap.xml must declare the Google image sitemap namespace');
 }

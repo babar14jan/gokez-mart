@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RES = join(ROOT, 'android', 'app', 'src', 'main', 'res');
-const SOURCE = join(ROOT, 'public', 'gokez_mart_logo.jpg');
-const LOGO = join(ROOT, 'public', 'gokez_mart_logo_source.png');
+const SOURCE = join(ROOT, 'public', 'icons', 'icon-512.png'); // amber app-icon background
+const LOGO = join(ROOT, 'public', 'gokez_mart_logo_new.webp');
 
 const DIRS = [
   'drawable',

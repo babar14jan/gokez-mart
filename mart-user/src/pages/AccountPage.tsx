@@ -514,12 +514,12 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
                 <div className="flex min-w-0 flex-col items-start">
                   <img
                     src="/logo_and_brand_no_slogan.webp"
-                    alt="Gokez Mart — Shop Local. Support Local."
+                    alt="Gokez Mart"
                     className={`login-brand-unit block h-auto max-w-full select-none object-contain${brandImgError ? ' hidden' : ''}`}
                     draggable={false}
                     onError={() => setBrandImgError(true)}
                   />
-                  {brandImgError && <span className="login-brand-fallback font-extrabold leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]" role="img" aria-label="Gokez Mart — Shop Local. Support Local.">Gokez Mart</span>}
+                  {brandImgError && <span className="login-brand-fallback font-extrabold leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]" role="img" aria-label="Gokez Mart">Gokez Mart</span>}
                   <p className="login-punchline w-full text-left font-black leading-tight tracking-tight text-[#5A4100] dark:text-[#F4C400]">
                     <span className="whitespace-nowrap text-black dark:text-white">Your neighbourhood shops,</span><br />
                     <span className="whitespace-nowrap text-black dark:text-white">now delivering in minutes <span aria-hidden="true">💚</span></span>
