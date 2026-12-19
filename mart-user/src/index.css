@@ -93,7 +93,8 @@ html, body { overscroll-behavior-y: none; }
   transform: translate3d(0, 0, 0);
 }
 
-.pdp-bottom-bar-page {
+.pdp-bottom-bar-page,
+.pdp-bottom-bar-sheet {
   margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
 }
 
