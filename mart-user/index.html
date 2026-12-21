@@ -196,11 +196,11 @@
         if (themeMeta) themeMeta.setAttribute('content', '#f7f8fa');
       }
       window.__splashStart = Date.now();
-      // Last-resort fallback: only if the app module never booted. Otherwise the
-      // app removes the splash itself once loading is complete.
+      // Last-resort fallback: the app normally removes the splash once loading
+      // is complete, but a slow/failed catalog, a stuck build swap, or a render
+      // error must never leave the customer staring at the splash forever.
       if (!pullRefresh) {
         window.setTimeout(function () {
-          if (window.__gokezBooted) return;
           var splash = document.getElementById('app-splash');
           if (splash) { if (window.__splashAnim && window.__splashAnim.destroy) { try { window.__splashAnim.destroy(); } catch(e){} } splash.remove(); }
           if (window.__splashPhaseTimer) { window.clearTimeout(window.__splashPhaseTimer); window.__splashPhaseTimer = null; }
@@ -456,16 +456,16 @@
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <!-- Safety net for a stale cached shell: if the app module never boots
-         (its entry chunk was replaced by a deploy while a cached index.html
-         still points at the old one), drop the service worker and caches and
-         reload once. This runs from the HTML itself, so it works even when the
-         app's JavaScript never executes — the exact blank-screen-with-a-
-         connection case. Skipped offline, where a reload could not help. -->
+    <!-- Safety net for a stale cached shell or a failed first render: if the
+         entry chunk was replaced by a deploy, or the module ran but never
+         mounted React, drop the service worker and caches and reload once.
+         This runs from the HTML itself, so it works even when the app's
+         JavaScript never executes. Skipped offline, where a reload cannot help. -->
     <script>
       (function () {
         window.setTimeout(function () {
-          if (window.__gokezBooted || !navigator.onLine) return;
+          var root = document.getElementById('root');
+          if ((window.__gokezBooted && root && root.childElementCount > 0) || !navigator.onLine) return;
           try {
             var last = Number(sessionStorage.getItem('gokez-recover-at') || 0);
             if (Date.now() - last < 60000) return;

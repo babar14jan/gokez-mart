@@ -53,8 +53,10 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
         onClick={onFreshness}
         aria-label="Freshness"
         aria-current={freshActive ? 'page' : undefined}
-        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_4px_16px_rgba(20,32,26,0.12)] ring-1 ring-black/[0.04] transition-[filter,opacity] duration-200 dark:bg-slate-800 dark:ring-white/10 ${
-          freshActive ? 'opacity-100' : inactiveImageClass
+        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_4px_16px_rgba(20,32,26,0.12)] transition-shadow duration-200 dark:bg-slate-800 ${
+          freshActive
+            ? 'ring-2 ring-gokez-600 dark:ring-gokez-300'
+            : 'ring-1 ring-black/[0.04] dark:ring-white/10'
         }`}
       >
         <img src="/fresh_icon.webp" alt="" width={40} height={40} decoding="async" className="h-10 w-10 object-contain" />

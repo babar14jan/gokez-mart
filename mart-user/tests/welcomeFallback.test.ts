@@ -159,6 +159,14 @@ describe('welcome visual', () => {
     assert.ok(loginNormalizeAt >= 0 && lastViewAt > loginNormalizeAt);
   });
 
+  test('the inline splash fallback cannot be blocked by boot state', () => {
+    const html = readSrc('../index.html');
+    assert.doesNotMatch(html, /if \(window\.__gokezBooted\) return;/);
+    assert.match(html, /Last-resort fallback:[\s\S]*?must never leave the customer staring at the splash forever/);
+    assert.match(html, /var splash = document\.getElementById\('app-splash'\);/);
+    assert.match(html, /window\.__gokezBooted && root && root\.childElementCount > 0/);
+  });
+
   test('the mobile app shell uses four compact tabs and a shared brand theme', () => {
     const nav = readSrc('../src/components/BottomNav.tsx');
     const sheet = readSrc('../src/components/CatalogSearchSheet.tsx');
@@ -174,6 +182,7 @@ describe('welcome visual', () => {
     assert.match(nav, /src="\/fresh_icon\.webp"/);
     assert.match(nav, /h-12 w-12 shrink-0/);
     assert.match(nav, /h-10 w-10 object-contain/);
+    assert.match(nav, /ring-2 ring-gokez-600/);
     assert.doesNotMatch(nav, /bg-white\/|backdrop-blur/);
     assert.match(nav, /shadow-\[0_6px_24px/);
     assert.match(css, /left: var\(--app-bottom-nav-side, 1rem\)/);
