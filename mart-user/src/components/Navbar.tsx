@@ -187,10 +187,10 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
           Profile header so every header matches.
 
           Kept at a fixed height on every device so the scrollport never
-          changes; its content slides up inside the band, leaving the search
+          changes; the row slides up inside the band, leaving the search
           row visible while page content keeps moving with the finger. */}
       <div className="band-delivery grid">
-        <div className="band-slide min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-hidden">
           <div className="mx-auto flex min-h-[44px] max-w-6xl items-center gap-3 page-x">
 
             {/* Location / account identity — left. flex-1 + min-w-0 gives it half of

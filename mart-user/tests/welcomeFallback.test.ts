@@ -187,16 +187,19 @@ describe('welcome visual', () => {
     const nav = readSrc('../src/components/BottomNav.tsx');
     assert.match(chrome, /--band-collapse/);
     assert.match(chrome, /NAV_IDLE_REVEAL_MS/);
-    assert.match(css, /\.band-slide/);
+    assert.match(css, /\.band-delivery \{/);
     assert.match(css, /transform: translate3d\(0, calc\(-1 \* var\(--band-collapse, 0px\)\), 0\)/);
     assert.doesNotMatch(css, /height: calc\(var\(--app-delivery-h[^\n]*--band-collapse/);
     assert.match(css, /\.band-delivery \{\s*height: var\(--app-delivery-h, 2\.75rem\);/);
-    assert.match(navbar, /band-slide/);
+    assert.doesNotMatch(css, /\.band-slide/);
+    assert.match(navbar, /<div className="min-h-0 overflow-hidden">/);
     assert.match(navbar, /hidden flex-1 items-center justify-end gap-1 sm:flex/);
     assert.doesNotMatch(navbar, /deliveryHidden|band-collapsed|text-\[13px\] font-extrabold/);
     assert.doesNotMatch(app, /deliveryHidden|chromeHidden/);
     assert.match(nav, /whitespace-nowrap text-\[10px\]/);
     assert.doesNotMatch(nav, /truncate text-\[11px\]/);
+    assert.match(nav, /h-6 w-6/);
+    assert.match(nav, /width=\{24\} height=\{24\}/);
   });
 
   test('the effective light route uses the resolved route, not the raw path', () => {

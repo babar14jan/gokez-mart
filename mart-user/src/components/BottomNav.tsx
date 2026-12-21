@@ -36,13 +36,13 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
             }`}
           >
             {tab.id === 'categories' ? (
-              <CategoryGridIcon className="h-5 w-5" filled={tab.selected} />
+              <CategoryGridIcon className="h-6 w-6" filled={tab.selected} />
             ) : tab.id === 'account' ? (
-              <User className="h-5 w-5" fill="currentColor" strokeWidth={tab.selected ? 2.4 : 2} />
+              <User className="h-6 w-6" fill="currentColor" strokeWidth={tab.selected ? 2.4 : 2} />
             ) : tab.id === 'home' ? (
-              <img src="/gokez_mart_logo.webp" alt="" width={20} height={20} decoding="async" className={`h-5 w-5 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+              <img src="/gokez_mart_logo.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             ) : (
-              <img src="/Daily.webp" alt="" width={20} height={20} decoding="async" className={`h-5 w-5 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+              <img src="/Daily.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             )}
             <span className={`whitespace-nowrap text-[10px] font-semibold leading-none tracking-tight sm:text-[11px] ${tab.selected ? 'font-bold' : ''}`}>
               {tab.label}
