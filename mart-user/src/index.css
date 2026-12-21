@@ -44,6 +44,43 @@ html, body { overscroll-behavior-y: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 
+.compact-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.compact-tabs::-webkit-scrollbar { display: none; }
+.compact-tab {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--app-compact-tab-h, 2.25rem);
+  padding: 0.25rem 0.75rem 0.375rem;
+  border-radius: 0.75rem;
+  color: #4b5563;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.dark .compact-tab { color: #b0b3b8; }
+.compact-tab[aria-current="true"],
+.compact-tab[aria-selected="true"] {
+  color: var(--app-green, #087a43);
+  background-color: #effbf4;
+  font-weight: 700;
+}
+.dark .compact-tab[aria-current="true"],
+.dark .compact-tab[aria-selected="true"] {
+  color: #86dbb0;
+  background-color: rgba(8, 122, 67, 0.16);
+}
+
 @keyframes search-prompt-enter {
   from { opacity: 0; transform: translateY(0.8em); }
   to { opacity: 1; transform: translateY(0); }
@@ -98,13 +135,6 @@ html, body { overscroll-behavior-y: none; }
   margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
 }
 
-/* The centre Fresh icon stays fully contained inside the fixed-height
-   navigation row, clear of both the top border and lower safe-area padding. */
-.nav-veg-icon {
-  height: 54px;
-  width: 54px;
-}
-
 /* The checkout footer is a position:sticky child of the scrolling checkout
    overlay, so it shares the scroller with the cart list above it. Whenever the
    cart changes in the same frame as the "To pay" text changes, iOS WebKit
@@ -139,7 +169,18 @@ html, body { overscroll-behavior-y: none; }
   /* Viewport geometry published by useKeyboardInset(): --kb is the visible
      height lost at the bottom, --vv-top is the keyboard pan and --chrome-top is
      the toolbar offset. Defaults keep opt-in rules at a plain full-height page. */
-  :root { --kb: 0px; --vv-top: 0px; --vv-bottom: 0px; --chrome-top: 0px; }
+  :root {
+    --kb: 0px;
+    --vv-top: 0px;
+    --vv-bottom: 0px;
+    --chrome-top: 0px;
+    --app-yellow: #FFD34D;
+    --app-green: #087a43;
+    --app-nav-bg: #f7f8fa;
+    --app-delivery-h: 2.75rem;
+    --app-compact-tab-h: 2.25rem;
+    --app-bottom-nav-h: 3.5rem;
+  }
 
   /* Full-height page shell for pages rendered inside .app-scroll and inside the
      full-screen fixed overlays (checkout, order details, legal pages).
@@ -364,6 +405,16 @@ html, body { overscroll-behavior-y: none; }
   .installed-pwa .app-viewport-overlay {
     top: 0;
     bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  }
+
+  html:not(.installed-pwa) .catalog-overlay.app-viewport-overlay {
+    top: var(--chrome-top, 0px);
+  }
+
+  @media (min-width: 768px) {
+    html:not(.installed-pwa) .catalog-overlay.app-viewport-overlay {
+      top: calc(3.5rem + env(safe-area-inset-top, 0px) + 1px);
+    }
   }
 
   .kb-open .app-shell.login-active {
@@ -703,7 +754,7 @@ html, body { overscroll-behavior-y: none; }
      of it is what read as a 44px bump under a centred product card. Desktop
      pins the row open: the centred nav pills live in it. */
   .band-delivery {
-    height: calc(2.75rem - var(--band-collapse, 0px));
+    height: calc(var(--app-delivery-h, 2.75rem) - var(--band-collapse, 0px));
     /* Clip the sliding row (see .band-slide) at the header edge. */
     overflow: hidden;
   }
@@ -757,17 +808,17 @@ html, body { overscroll-behavior-y: none; }
      scrollTop never change, so hide/show is immune to clamping.
 
      The scroller therefore reserves the nav's height with a CONSTANT bottom
-     padding (4rem row + safe area — keep in sync with the h-16 row and
-     .mobile-bottom-nav's padding). Content clears the bar exactly as it did
+      padding (--app-bottom-nav-h row + safe area — keep in sync with the h-14 row
+      and .mobile-bottom-nav's padding). Content clears the bar exactly as it did
      when the nav was in flow, and nothing shifts when the chrome toggles. */
   @media (max-width: 639.98px) {
-    .app-scroll {
-      padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+    .app-shell.has-bottom-nav .app-scroll {
+      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the nav is display:none, so drop the reserved strip too —
        otherwise the page ends a nav's height short above the keyboard. */
-    .input-focused .app-scroll {
+    .input-focused .app-shell.has-bottom-nav .app-scroll {
       padding-bottom: 0;
     }
   }
@@ -896,21 +947,21 @@ html, body { overscroll-behavior-y: none; }
   }
 
   @media (max-width: 639.98px) {
-    .categories-pane {
-      height: calc(100% + 4rem + env(safe-area-inset-bottom, 0px));
+    .app-shell.has-bottom-nav .categories-pane {
+      height: calc(100% + var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the scroller drops its reserved strip (see .input-focused
        .app-scroll), so the pane must not overflow past the shortened scrollport. */
-    .input-focused .categories-pane {
+    .input-focused .app-shell.has-bottom-nav .categories-pane {
       height: 100%;
     }
 
-    .categories-pane .categories-scroll {
-      padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+    .app-shell.has-bottom-nav .categories-pane .categories-scroll {
+      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
     }
 
-    .input-focused .categories-pane .categories-scroll {
+    .input-focused .app-shell.has-bottom-nav .categories-pane .categories-scroll {
       padding-bottom: 0;
     }
   }

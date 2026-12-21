@@ -158,6 +158,27 @@ describe('welcome visual', () => {
     assert.ok(loginNormalizeAt >= 0 && lastViewAt > loginNormalizeAt);
   });
 
+  test('the mobile app shell uses four compact tabs and a shared brand theme', () => {
+    const nav = readSrc('../src/components/BottomNav.tsx');
+    const sheet = readSrc('../src/components/CatalogSearchSheet.tsx');
+    const css = readSrc('../src/index.css');
+    const html = readSrc('../index.html');
+    const manifest = JSON.parse(readSrc('../public/manifest.json'));
+    assert.equal((nav.match(/label: '/g) || []).length, 4);
+    assert.match(nav, /grid-cols-4/);
+    assert.match(nav, /onFreshness/);
+    assert.doesNotMatch(nav, /id: 'explore'|id: 'orders'|nav-veg-icon/);
+    assert.match(sheet, /compact-tabs/);
+    assert.doesNotMatch(sheet, /CategoryIcon/);
+    assert.match(css, /--app-bottom-nav-h: 3\.5rem/);
+    assert.match(css, /\.app-shell\.has-bottom-nav \.app-scroll/);
+    assert.match(css, /\.compact-tab\[aria-selected="true"\]/);
+    assert.doesNotMatch(css, /\.nav-veg-icon/);
+    assert.doesNotMatch(html, /fresh_icon\.webp/);
+    assert.equal(manifest.theme_color, '#FFD34D');
+    assert.equal(manifest.background_color, '#FFD34D');
+  });
+
   test('the effective light route uses the resolved route, not the raw path', () => {
     const previous = (globalThis as any).localStorage;
     const store = new Map<string, string>();

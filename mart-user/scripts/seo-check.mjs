@@ -272,6 +272,12 @@ const manifest = JSON.parse(read(join(PUBLIC, 'manifest.json')));
 if (manifest.start_url !== '/') fail(`manifest start_url must be "/" (is "${manifest.start_url}")`);
 if (manifest.scope !== '/') fail(`manifest scope must be "/" (is "${manifest.scope}")`);
 if (manifest.display !== 'standalone') fail(`manifest display must be "standalone" (is "${manifest.display}")`);
+const chromeYellow = '#FFD34D';
+if (manifest.theme_color !== chromeYellow) fail(`manifest theme_color must be "${chromeYellow}" (is "${manifest.theme_color}")`);
+if (manifest.background_color !== chromeYellow) fail(`manifest background_color must be "${chromeYellow}" (is "${manifest.background_color}")`);
+const themeMeta = (html.match(/<meta name="theme-color" content="([^"]+)"/) || [])[1];
+if (themeMeta !== chromeYellow) fail(`index.html theme-color must be "${chromeYellow}" (is "${themeMeta}")`);
+ok(`manifest and theme-color use the brand header yellow ${chromeYellow}`);
 ok('manifest start_url="/", scope="/", display="standalone"');
 
 const pngSize = (file) => {

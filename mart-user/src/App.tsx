@@ -1718,7 +1718,7 @@ export default function App() {
       {!isEmbed && !accountSubPage && !onboardingActive && view !== 'product' && view !== 'login' && (
         <Navbar
           onUseMyLocation={useMyLocation}
-          activeView={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh' | 'explore'}
+          activeView={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh'}
           onNavChange={handleNavChange}
           onCheckout={handleCheckout}
           onSearchOpen={() => openCatalogSearch()}
@@ -1746,7 +1746,7 @@ export default function App() {
       bottomNavHidden={navHidden || (view as string) === 'product' || view === 'orders'}
       bottomNav={!checkoutActive && !loginPageActive && !onboardingActive && (view as string) !== 'product' && view !== 'orders' ? (
         <div className="sm:hidden">
-          <BottomNav active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'explore' | 'account' | 'fresh'} onChange={handleNavChange} onOpenSearch={openFreshPage} freshActive={view === 'fresh'} />
+          <BottomNav active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'account' | 'fresh'} onChange={handleNavChange} onFreshness={openFreshPage} freshActive={view === 'fresh'} />
         </div>
       ) : null}
       footer={(view === 'home' || view === 'account' || view === 'fresh') && !checkoutActive && !loginPageActive ? <BrandFooter /> : undefined}
@@ -1958,7 +1958,7 @@ export default function App() {
             <div className="hidden bg-[#FFD34D] dark:bg-[#18191a] sm:block">
               <div className="band-row mx-auto w-full max-w-6xl page-x pb-1">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
                   <input
                     type="text"
                     readOnly
@@ -1966,7 +1966,7 @@ export default function App() {
                     onClick={() => openCatalogSearch()}
                     onKeyDown={event => { if (event.key === 'Enter') openCatalogSearch(); }}
                     aria-label="Search products"
-                    className="w-full cursor-pointer rounded-xl border border-gokez-400 bg-white py-2.5 pl-10 pr-9 text-base leading-5 text-gray-900 shadow-sm transition-colors hover:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-gokez-400/50 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600"
+                    className="w-full cursor-pointer rounded-xl border border-gokez-400 bg-white py-2 pl-9 pr-9 text-base leading-5 text-gray-900 shadow-sm transition-colors hover:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-gokez-400/50 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600"
                   />
                 </div>
               </div>

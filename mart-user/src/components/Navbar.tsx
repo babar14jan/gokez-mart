@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Check, Compass, Home, ShoppingCart, LayoutGrid, User, Search, Loader2, LocateFixed } from 'lucide-react';
+import { ChevronDown, Check, Home, ShoppingCart, LayoutGrid, User, Search, Loader2, LocateFixed } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
 import { useCustomerAuthStore } from '../store/customerAuthStore';
 import { useZoneStore, type ZoneAction } from '../store/zoneStore';
@@ -7,7 +7,7 @@ import { useZoneStore, type ZoneAction } from '../store/zoneStore';
 import StartDeliveringFromLabel from './StartDeliveringFromLabel';
 import ConfirmDialog from './ConfirmDialog';
 
-type View = 'home' | 'categories' | 'orders' | 'account' | 'fresh' | 'explore';
+type View = 'home' | 'categories' | 'orders' | 'account' | 'fresh';
 
 interface NavbarProps {
   onUseMyLocation?: () => void | Promise<ZoneAction | void>;
@@ -97,11 +97,11 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
     <>
       {zones.length <= 1 ? (
         selectedZone && (
-          <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
+          <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="whitespace-nowrap text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
-              <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
+              <p className="whitespace-nowrap text-[13px] font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
+              <p className="truncate text-[11px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone.name}
               </p>
             </div>
@@ -110,11 +110,11 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
       ) : (
         <div className="relative">
           <button onClick={() => setZoneOpen(o => !o)}
-            className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
+            className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="whitespace-nowrap text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
-              <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
+              <p className="whitespace-nowrap text-[13px] font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
+              <p className="truncate text-[11px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone ? selectedZone.name : 'Select area'}
               </p>
             </div>
@@ -173,7 +173,6 @@ const navItems = [
   { id: 'home',       label: 'Home',       Icon: Home },
   { id: 'categories', label: 'Categories', Icon: LayoutGrid },
   { id: 'fresh',      label: 'Freshness',  image: '/Daily.webp' },
-  { id: 'explore',    label: 'Explore',    Icon: Compass },
 ] as const;
 
 export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel }: NavbarProps) {
@@ -223,19 +222,19 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
             {/* ── Desktop layout ── */}
             {/* Center: nav items + Cart. Pinned to the container centre by the two
                 equal-width side slots so the nav is stable across views. */}
-            <nav className="hidden sm:flex shrink-0 items-center gap-1">
+            <nav className="hidden sm:flex shrink-0 items-center gap-0.5">
               {navItems.map(item => {
                 const { id, label } = item;
                 const isActive = activeView === id;
                 return (
-                  <button key={id} onClick={() => onNavChange(id)} aria-label={label}
-                    className={`flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 lg:px-4 ${
+                  <button key={id} onClick={() => onNavChange(id)} aria-label={label} aria-current={isActive ? 'page' : undefined}
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 ${
                       isActive ? 'bg-gokez-700 text-white shadow-sm' : 'text-black/75 hover:bg-white/35 hover:text-black dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white'
                     }`}>
                     {'Icon' in item
-                      ? <item.Icon className="w-4 h-4" />
-                      : <img src={item.image} alt="" className={`h-5 w-5 object-contain transition-[filter,opacity] duration-200 ${isActive ? 'opacity-100 grayscale-0' : 'opacity-60 grayscale'}`} />}
-                    <span className="hidden lg:inline">{label}</span>
+                      ? <item.Icon className="h-3.5 w-3.5" />
+                      : <img src={item.image} alt="" className={`h-4 w-4 object-contain transition-[filter,opacity] duration-200 ${isActive ? 'opacity-100 grayscale-0' : 'opacity-60 grayscale'}`} />}
+                    <span>{label}</span>
                   </button>
                 );
               })}
@@ -281,8 +280,8 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
       {activeView !== 'account' && activeView !== 'orders' && activeView !== 'categories' && activeView !== 'fresh' && (
         <div className="band-row sm:hidden page-x pb-1">
           <button type="button" onClick={onSearchOpen} className="relative block w-full text-left">
-            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
-            <span className="block w-full overflow-hidden whitespace-nowrap rounded-xl border border-gokez-400 bg-white py-2.5 pl-10 pr-3 text-base leading-5 text-gray-700 shadow-sm transition-colors hover:bg-cream-50 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600"><span key={searchPrompt} className="search-prompt-text">{searchPrompt}</span></span>
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
+            <span className="block w-full overflow-hidden whitespace-nowrap rounded-xl border border-gokez-400 bg-white py-2 pl-9 pr-3 text-[15px] leading-5 text-gray-700 shadow-sm transition-colors hover:bg-cream-50 dark:bg-slate-700 dark:text-slate-300 dark:hover:bg-slate-600"><span key={searchPrompt} className="search-prompt-text">{searchPrompt}</span></span>
           </button>
         </div>
       )}

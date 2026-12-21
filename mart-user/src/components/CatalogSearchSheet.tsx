@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { createPortal } from 'react-dom';
 import { ChevronLeft, RefreshCw, Search, X } from 'lucide-react';
 import type { Category, Product } from '../services/api';
-import CategoryIcon from './CategoryIcon';
 import ProductCard from './ProductCard';
 import PageHeader from './PageHeader';
 import BottomNav from './BottomNav';
@@ -35,9 +34,9 @@ interface CatalogSearchSheetProps {
   /** Render as an in-flow page (no overlay chrome); the app shell provides header/cart/nav. */
   inline?: boolean;
   /** Active app view, so the in-search bottom nav can highlight the current tab. */
-  activeView?: 'home' | 'categories' | 'explore' | 'account';
+  activeView?: 'home' | 'categories' | 'account';
   /** Close the search and hand the tab change to the parent (returns to the page). */
-  onNavigate?: (view: 'home' | 'categories' | 'explore' | 'account') => void;
+  onNavigate?: (view: 'home' | 'categories' | 'account') => void;
 }
 
 /**
@@ -87,13 +86,13 @@ export default function CatalogSearchSheet({
   // Fresh tabs: the configured slugs, in order, limited to categories that
   // actually have products. No "All products" tab by design.
   const freshTabs = useMemo(() => {
-    if (!freshMode) return [] as Array<{ id: string; name: string; icon?: string | null }>;
+    if (!freshMode) return [] as Array<{ id: string; name: string }>;
     const bySlug = new Map(categoriesWithProducts.map(category => [String(category.slug).toLowerCase(), category]));
-    const tabs: Array<{ id: string; name: string; icon?: string | null }> = (freshCategorySlugs || [])
+    const tabs: Array<{ id: string; name: string }> = (freshCategorySlugs || [])
       .map(slug => bySlug.get(String(slug).toLowerCase()))
       .filter((category): category is Category => Boolean(category))
-      .map(category => ({ id: category.id, name: category.name, icon: category.icon }));
-    if ((freshComboProducts?.length ?? 0) > 0) tabs.push({ id: '__combos__', name: 'Combos', icon: '📦' });
+      .map(category => ({ id: category.id, name: category.name }));
+    if ((freshComboProducts?.length ?? 0) > 0) tabs.push({ id: '__combos__', name: 'Combos' });
     return tabs;
   }, [freshMode, freshCategorySlugs, categoriesWithProducts, freshComboProducts]);
   // The catalogue opens on a concrete category instead of an "All" view.
@@ -261,7 +260,7 @@ export default function CatalogSearchSheet({
   }, [onRefresh]);
 
   return (
-    <div className={inline ? "flex flex-col" : "fixed inset-0 z-50 md:top-[calc(3.5rem+env(safe-area-inset-top,0px)+1px)] md:z-30"} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-label="Search products" onClick={inline ? undefined : handleSurfaceClick}>
+    <div className={inline ? "flex flex-col" : "catalog-overlay app-viewport-overlay fixed inset-0 z-50 md:z-30"} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-label="Search products" onClick={inline ? undefined : handleSurfaceClick}>
       <section className={inline ? "flex flex-col bg-white dark:bg-slate-900" : "absolute inset-0 flex flex-col overflow-hidden bg-white dark:bg-slate-900"}>
         {!inline && (<div className={`shrink-0 ${(!freshMode && query) ? 'bg-yellow-100/60 dark:bg-yellow-950/40' : 'bg-white dark:bg-slate-900'}`}>
           {/* Mobile chrome only. On desktop the site header stays visible above
@@ -350,7 +349,7 @@ export default function CatalogSearchSheet({
             <div className="bg-[#FFD34D] dark:bg-[#18191a]">
               <div className="band-row mx-auto w-full max-w-6xl page-x pb-1">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
                   <input
                     ref={inputRef}
                     type="text"
@@ -361,10 +360,10 @@ export default function CatalogSearchSheet({
                     onKeyDown={handleSearchKeyDown}
                     placeholder=""
                     aria-label={placeholder}
-                    className="w-full rounded-xl border border-gokez-400 bg-white py-2.5 pl-10 pr-9 text-base leading-5 text-gray-900 shadow-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-gokez-400/50 dark:bg-slate-700 dark:text-white dark:placeholder:text-slate-300"
+                    className="w-full rounded-xl border border-gokez-400 bg-white py-2 pl-9 pr-9 text-base leading-5 text-gray-900 shadow-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-gokez-400/50 dark:bg-slate-700 dark:text-white dark:placeholder:text-slate-300"
                   />
                   {!search && (
-                    <span className="pointer-events-none absolute left-10 top-1/2 -translate-y-1/2 text-base text-gray-700 dark:text-slate-300">
+                    <span className="pointer-events-none absolute left-9 top-1/2 -translate-y-1/2 text-base text-gray-700 dark:text-slate-300">
                       Search Fresh <span className="font-medium text-gray-600 dark:text-slate-400">Vegetables</span> and <span className="font-medium text-gray-600 dark:text-slate-400">Fruits</span>
                     </span>
                   )}
@@ -401,19 +400,13 @@ export default function CatalogSearchSheet({
               scrollbar gutters so the white row stays flush with the band. */}
           {!query && freshTabs.length > 0 && (
             <div className={`sticky top-0 z-30 bg-white shadow-sm dark:bg-slate-900 ${inline ? "app-bleed-x" : ""}`}>
-              <div className="mx-auto w-full max-w-6xl page-x pb-1 pt-2">
-                <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
+              <div className="mx-auto w-full max-w-6xl page-x pb-1 pt-1.5">
+                <div className="compact-tabs" role="tablist" aria-label="Fresh categories">
                   {freshTabs.map(category => {
                     const selected = category.id === activeCategoryId;
                     return (
-                      <button type="button" key={category.id} onClick={() => selectCategory(category.id)}
-                        className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 transition-colors ${
-                          selected
-                            ? 'border-gokez-700 bg-gokez-50 text-gokez-800 dark:bg-gokez-950/20 dark:text-gokez-300'
-                            : 'border-gray-100 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-                        }`}>
-                        <CategoryIcon icon={(category as any).icon ?? ""} name={category.name} className="h-6 w-6 object-contain" />
-                        <span className="whitespace-nowrap text-xs font-semibold leading-tight">{category.name}</span>
+                      <button type="button" role="tab" aria-selected={selected} key={category.id} onClick={() => selectCategory(category.id)} className="compact-tab">
+                        {category.name}
                       </button>
                     );
                   })}
@@ -501,7 +494,7 @@ export default function CatalogSearchSheet({
           <BottomNav
             active={activeView ?? 'home'}
             onChange={(v) => { onClose(); onNavigate?.(v); }}
-            onOpenSearch={() => onClose()}
+            onFreshness={() => onClose()}
             freshActive={freshMode}
           />
         </div>

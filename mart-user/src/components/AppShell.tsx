@@ -80,7 +80,7 @@ export default function AppShell({
   footer,
 }: AppShellProps) {
   return (
-    <div className={`app-shell dark:bg-slate-900 font-sans ${className}`}>
+    <div className={`app-shell dark:bg-slate-900 font-sans ${bottomNav ? 'has-bottom-nav' : ''} ${className}`}>
       {overlay}
 
       {/* Fixed header band — OUTSIDE the scroller (see header prop doc). */}

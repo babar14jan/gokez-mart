@@ -125,7 +125,7 @@ export default function CategoriesView({ categories, products, initialCategoryId
   // inside the pane (embed fallback) — identical markup, same state.
   const searchField = (
     <div className="relative">
-      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
       <input
         ref={inputRef}
         type="text"
@@ -139,7 +139,7 @@ export default function CategoriesView({ categories, products, initialCategoryId
         }}
         placeholder="Search any product, all categories"
         aria-label="Search any product, all categories"
-        className="w-full rounded-xl border border-gokez-400 bg-white py-2.5 pl-10 pr-9 text-base leading-5 text-gray-900 shadow-sm placeholder:text-gray-700 focus:outline-none focus:ring-2 focus:ring-gokez-400/50 dark:bg-slate-700 dark:text-white dark:placeholder:text-slate-300"
+        className="w-full rounded-xl border border-gokez-400 bg-white py-2 pl-9 pr-9 text-base leading-5 text-gray-900 shadow-sm placeholder:text-gray-700 focus:outline-none focus:ring-2 focus:ring-gokez-400/50 dark:bg-slate-700 dark:text-white dark:placeholder:text-slate-300"
       />
       {search && (
         <button type="button" onClick={() => setSearch('')} aria-label="Clear search"

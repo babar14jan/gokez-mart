@@ -38,13 +38,6 @@
     <link rel="apple-touch-startup-image" href="/splash/apple-splash-1536-2048.png" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="preload" as="image" href="/logo_and_brand_no_slogan.webp" type="image/webp" fetchpriority="high" />
-    <!-- Bottom nav's centre "Vegetables" button. This is the only image the app
-         shell renders on first paint, and it lives in public/ (not a Vite-hashed
-         bundle asset), so nothing else kicks off its download until React mounts
-         BottomNav. Preloading it puts the request on the HTML round-trip instead
-         of waiting for the JS bundle to parse and render. -->
-    <link rel="preload" as="image" href="/fresh_icon.webp" type="image/webp" fetchpriority="high" />
-
     <!-- interactive-widget=resizes-content: on Android the keyboard shrinks the
          LAYOUT viewport instead of only the visual one, so focused fields stay
          reachable without the whole page reflowing under the customer. The
@@ -200,7 +193,7 @@
         || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       if (mobileUA) {
         var themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute('content', pullRefresh ? '#FFD34D' : '#FFFFFF');
+        if (themeMeta) themeMeta.setAttribute('content', '#FFD34D');
       }
       window.__splashStart = Date.now();
       // Last-resort fallback: only if the app module never booted. Otherwise the
