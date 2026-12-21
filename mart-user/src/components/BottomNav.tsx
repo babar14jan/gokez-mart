@@ -15,7 +15,7 @@ interface BottomNavProps {
 }
 
 export default function BottomNav({ active, onChange, onOpenSearch, freshActive = false }: BottomNavProps) {
-  const inactiveImageClass = 'grayscale contrast-125 brightness-75 dark:contrast-100 dark:brightness-125';
+  const inactiveImageClass = 'grayscale brightness-95 dark:brightness-125';
 
   const tabButton = (id: 'home' | 'categories' | 'explore' | 'account', label: string, isActive: boolean) => (
     <button

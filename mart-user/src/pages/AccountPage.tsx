@@ -254,20 +254,6 @@ export default function AccountPage({ storeName, supportPhone, whatsappNumber }:
   }, [isLoggedIn]);
 
   useEffect(() => {
-    if (!isLoggedIn) {
-      setReferralData(null);
-      return;
-    }
-    let cancelled = false;
-    referralApi.getMe().then((response) => {
-      if (!cancelled) setReferralData(response.data.data);
-    }).catch(() => {
-      if (!cancelled) setReferralData(null);
-    });
-    return () => { cancelled = true; };
-  }, [isLoggedIn]);
-
-  useEffect(() => {
     const refreshNotificationPermission = () => setNotificationPermission(
       isNativePush() ? (hasNativePushToken() ? 'granted' : 'default') : isPushSupported() ? getNotificationPermission() : 'unsupported',
     );

@@ -3,6 +3,7 @@ import type { Product } from '../services/api';
 import BuyAgain from '../components/BuyAgain';
 import ProductCard from '../components/ProductCard';
 import SectionHeading from '../components/ui/SectionHeading';
+import { buildWhatsAppLink } from '../utils/whatsapp';
 
 interface ExplorePageProps {
   products: Product[];
@@ -17,7 +18,7 @@ function navigate(path: string) {
 }
 
 function supportHref(supportPhone?: string | null, whatsappNumber?: string | null): string | null {
-  if (whatsappNumber) return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent('Hi, I need help with Gokez Mart.')}`;
+  if (whatsappNumber) return buildWhatsAppLink(whatsappNumber, 'Hi, I need help with Gokez Mart.');
   if (supportPhone) return `tel:${supportPhone.replace(/\D/g, '')}`;
   return null;
 }
