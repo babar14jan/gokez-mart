@@ -10,12 +10,10 @@ interface AppShellProps {
   onTouchCancel?: TouchEventHandler<HTMLDivElement>;
   /**
    * Header band rendered ABOVE the scroll area, as a fixed flex child of the
-   * frame (e.g. Navbar + StoreStatusStrip). It never scrolls with the page.
-   * Collapsing it only grows the scrollport (never clamps scrollTop); the
-   * reverse is handled in useScrollChrome, which requires more upward travel
-   * than the band's height before revealing. Because the band owns the top of
-   * the frame, any in-page element that must "stay under the header" simply
-   * uses `sticky top-0` inside `.app-scroll` — no magic offsets.
+   * frame (e.g. Navbar + StoreStatusStrip). It never scrolls with the page and
+   * keeps its height, so content scrolls under it at the finger's speed. Any
+   * in-page element that must "stay under the header" uses `sticky top-0`
+   * inside `.app-scroll` — no magic offsets.
    */
   header?: ReactNode;
   /**

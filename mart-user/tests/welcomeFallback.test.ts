@@ -179,6 +179,18 @@ describe('welcome visual', () => {
     assert.equal(manifest.background_color, '#FFD34D');
   });
 
+  test('scrolling keeps the header fixed instead of resizing the scrollport', () => {
+    const chrome = readSrc('../src/utils/useScrollChrome.ts');
+    const css = readSrc('../src/index.css');
+    const navbar = readSrc('../src/components/Navbar.tsx');
+    const app = readSrc('../src/App.tsx');
+    assert.doesNotMatch(chrome, /--band-collapse/);
+    assert.doesNotMatch(css, /--band-collapse|band-collapsed/);
+    assert.match(css, /\.band-delivery \{\s*height: var\(--app-delivery-h, 2\.75rem\);/);
+    assert.doesNotMatch(navbar, /deliveryHidden|band-collapsed/);
+    assert.doesNotMatch(app, /deliveryHidden|chromeHidden/);
+  });
+
   test('the effective light route uses the resolved route, not the raw path', () => {
     const previous = (globalThis as any).localStorage;
     const store = new Map<string, string>();

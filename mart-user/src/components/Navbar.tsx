@@ -16,12 +16,6 @@ interface NavbarProps {
   onCheckout: () => void;
   onSearchOpen: () => void;
   searchPrompt: string;
-  /**
-   * Driven by the app-wide useScrollChrome() hook (App.tsx) — NOT by a local
-   * listener. Passing the shared boolean in is what guarantees the delivery
-   * row flips in the same commit as the rest of the chrome.
-   */
-  deliveryHidden?: boolean;
   cartActive?: boolean;
   estimatedDelivery?: string;
   /**
@@ -175,7 +169,7 @@ const navItems = [
   { id: 'fresh',      label: 'Freshness',  image: '/Daily.webp' },
 ] as const;
 
-export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel }: NavbarProps) {
+export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, cartActive = false, estimatedDelivery, storeClosedResumeLabel }: NavbarProps) {
   const totalItems = useCartStore(s => s.totalItems());
   const name = useCustomerAuthStore(s => s.name);
   const isLoggedIn = useCustomerAuthStore(s => s.isLoggedIn);
@@ -187,20 +181,15 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
         never scrolls with the page. `relative z-40` (not sticky) — it is a
         flex child of the frame now, and the z-index keeps it above in-page
         sticky content (search rows, cards) that pin at top-0 of the scroller. */}
-    <header className={`relative z-40 bg-[#FFD34D] pt-[env(safe-area-inset-top)] shadow-sm dark:bg-[#18191a] ${deliveryHidden ? 'band-collapsed' : ''}`}>
+    <header className="relative z-40 bg-[#FFD34D] pt-[env(safe-area-inset-top)] shadow-sm dark:bg-[#18191a]">
 
       {/* Row 1 — 44px (2.75rem), the same app-bar height as PageHeader and the
           Profile header so every header matches.
 
-          Auto-hide: the row's height is written per scroll event as the
-          --band-collapse custom property (useScrollChrome), so it leaves and
-          returns in step with the finger instead of on a timer — this row is
-          in flow above the scroller, so a timed collapse moved the page
-          content (a 44px bump under a centred product card). The row is
-          clipped, not unmounted, so the zone dropdown keeps its state, and
-          desktop pins it open: the centred nav pills live in this row. */}
+          Kept at a fixed height on every device so the scrollport never
+          changes and page content moves only with the finger. */}
       <div className="band-delivery grid">
-        <div className="band-slide min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-hidden">
           <div className="mx-auto flex min-h-[44px] max-w-6xl items-center gap-3 page-x">
 
             {/* Location / account identity — left. flex-1 + min-w-0 gives it half of

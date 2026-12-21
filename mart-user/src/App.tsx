@@ -702,15 +702,10 @@ export default function App() {
   const desktopCheckoutScrollRef = useRef<HTMLDivElement>(null);
   useContainTopPull(mobileCheckoutScrollRef, checkoutActive);
   useContainTopPull(desktopCheckoutScrollRef, checkoutActive);
-  // ONE controller for the app chrome. The Navbar delivery row and the bottom
-  // nav both consume it (deliveryHidden / bottomNavHidden), so every element
-  // flips in the same commit — the old per-component listeners had different
-  // enable flags and drifted apart, which read as a shake. They diverge at the
-  // end of a page only: the nav (an overlay) returns there, the delivery row
-  // (in-flow) does not. Enabled everywhere the chrome renders, except while an
-  // overlay owns the screen (checkout) or the login flow replaces the header.
+  // ONE controller for the bottom nav. The header stays fixed so page content
+  // scrolls under it at the finger's speed on iOS and Android.
   const chromeAutoHide = !onboardingActive && !checkoutActive && !accountSubPage && view !== 'account';
-  const { hidden: chromeHidden, navHidden } = useScrollChrome(scrollRef, chromeAutoHide, categoriesPaneEl);
+  const { navHidden } = useScrollChrome(scrollRef, chromeAutoHide, categoriesPaneEl);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
   const pullDistance = useRef(0);
   const [pullDistanceVisible, setPullDistanceVisible] = useState(0);
@@ -1723,7 +1718,6 @@ export default function App() {
           onCheckout={handleCheckout}
           onSearchOpen={() => openCatalogSearch()}
           searchPrompt={searchPrompt}
-          deliveryHidden={chromeHidden}
           cartActive={checkoutActive}
           estimatedDelivery={settings.estimated_delivery}
           storeClosedResumeLabel={openState?.isOpen === false ? storeResumeLabel : null}
