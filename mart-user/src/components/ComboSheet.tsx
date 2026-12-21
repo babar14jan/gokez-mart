@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Search, ShoppingCart, X } from 'lucide-react';
 import type { Product } from '../services/api';
-import ProductCard from './ProductCard';
+import ComboRowCard from './ComboRowCard';
 import PageHeader from './PageHeader';
 import { useCartStore } from '../store/cartStore';
 import { useKeyboardDismiss } from '../utils/useKeyboardDismiss';
@@ -17,14 +17,27 @@ interface ComboSheetProps {
 export default function ComboSheet({ title, products, itemNoun = 'combo', onClose, onOpenCart }: ComboSheetProps) {
   const itemNounPlural = itemNoun.endsWith('s') ? itemNoun : `${itemNoun}s`;
   const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('All');
   const totalItems = useCartStore(s => s.totalItems());
   const { ref: inputRef, dismiss, onKeyDown, onSurfaceClick } = useKeyboardDismiss();
+  const chips = useMemo(() => {
+    const names = Array.from(new Set(products.map(p => (p.categoryName || '').trim()).filter(Boolean)));
+    const order = ['vegetable', 'fruit', 'mix'];
+    names.sort((a, b) => {
+      const ia = order.findIndex(o => a.toLowerCase().includes(o));
+      const ib = order.findIndex(o => b.toLowerCase().includes(o));
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+    });
+    return names.length > 1 ? ['All', ...names] : [];
+  }, [products]);
   const query = search.trim().toLowerCase();
-  const matches = products.filter(product => !query ||
-    product.name.toLowerCase().includes(query) ||
-    (product.localName ?? '').toLowerCase().includes(query) ||
-    (product.searchAliases ?? []).some(alias => alias.toLowerCase().includes(query))
-  );
+  const matches = products.filter(product => {
+    if (filter !== 'All' && (product.categoryName || '').trim() !== filter) return false;
+    if (!query) return true;
+    return product.name.toLowerCase().includes(query) ||
+      (product.localName ?? '').toLowerCase().includes(query) ||
+      (product.searchAliases ?? []).some(alias => alias.toLowerCase().includes(query));
+  });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -75,13 +88,23 @@ export default function ComboSheet({ title, products, itemNoun = 'combo', onClos
         </div>
 
         <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-y-auto page-x py-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]" onScroll={dismiss}>
+          {chips.length > 0 && (
+            <div className="mb-3 flex gap-2 overflow-x-auto no-scrollbar">
+              {chips.map(chip => (
+                <button key={chip} type="button" onClick={() => setFilter(chip)}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${filter === chip ? 'bg-gokez-700 text-white' : 'bg-gray-100 text-gray-700 dark:bg-slate-800 dark:text-slate-200'}`}>
+                  {chip}
+                </button>
+              ))}
+            </div>
+          )}
           {matches.length ? (
             <>
               <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
                 {matches.length} {matches.length === 1 ? itemNoun : itemNounPlural}
               </p>
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5">
-                {matches.map(product => <ProductCard key={product.id} product={product} />)}
+              <div className="flex flex-col">
+                {matches.map(product => <ComboRowCard key={product.id} product={product} />)}
               </div>
             </>
           ) : (

@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { ChevronDown, Check, Home, ShoppingCart, LayoutGrid, Package, User, Search, Loader2, LocateFixed } from 'lucide-react';
+import { ChevronDown, Check, Compass, Home, ShoppingCart, LayoutGrid, User, Search, Loader2, LocateFixed } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
+import { useCustomerAuthStore } from '../store/customerAuthStore';
 import { useZoneStore, type ZoneAction } from '../store/zoneStore';
-import AccountGreeting from './AccountGreeting';
+
 import StartDeliveringFromLabel from './StartDeliveringFromLabel';
 import ConfirmDialog from './ConfirmDialog';
 
-type View = 'home' | 'categories' | 'orders' | 'account' | 'fresh';
+type View = 'home' | 'categories' | 'orders' | 'account' | 'fresh' | 'explore';
 
 interface NavbarProps {
   onUseMyLocation?: () => void | Promise<ZoneAction | void>;
@@ -52,6 +53,17 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
     ? <StartDeliveringFromLabel label={storeClosedResumeLabel} />
     : `Delivery in ${deliveryEta}`;
 
+  const zoneLogo = (
+    <img
+      src="/gokez_mart_logo.webp"
+      alt=""
+      width={26}
+      height={26}
+      decoding="async"
+      className={`h-[26px] w-[26px] flex-shrink-0 object-contain ${locationBusy ? 'animate-pulse' : ''}`}
+    />
+  );
+
   const selectZone = (zone: (typeof zones)[number]) => {
     if (zone.id !== selectedZone?.id && totalItems > 0) {
       setPendingZone(zone);
@@ -81,22 +93,14 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
     }
   };
 
-  const zoneLogo = (
-    <img
-      src="/gokez_mart_logo.webp"
-      alt=""
-      className={`h-[26px] w-[26px] flex-shrink-0 object-contain ${locationBusy ? 'animate-pulse' : ''}`}
-    />
-  );
-
   return (
     <>
       {zones.length <= 1 ? (
         selectedZone && (
-          <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
+          <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
+              <p className="whitespace-nowrap text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
               <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone.name}
               </p>
@@ -106,10 +110,10 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
       ) : (
         <div className="relative">
           <button onClick={() => setZoneOpen(o => !o)}
-            className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
+            className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
+              <p className="whitespace-nowrap text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
               <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone ? selectedZone.name : 'Select area'}
               </p>
@@ -168,13 +172,15 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
 const navItems = [
   { id: 'home',       label: 'Home',       Icon: Home },
   { id: 'categories', label: 'Categories', Icon: LayoutGrid },
-  { id: 'fresh',      label: 'Fresh',      image: '/fresh_icon.webp' },
-  { id: 'orders',     label: 'Orders',     Icon: Package },
-  { id: 'account',    label: 'Account',    Icon: User },
+  { id: 'fresh',      label: 'Freshness',  image: '/Daily.webp' },
+  { id: 'explore',    label: 'Explore',    Icon: Compass },
 ] as const;
 
 export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel }: NavbarProps) {
   const totalItems = useCartStore(s => s.totalItems());
+  const name = useCustomerAuthStore(s => s.name);
+  const isLoggedIn = useCustomerAuthStore(s => s.isLoggedIn);
+  const firstName = (name || '').trim().split(/\s+/)[0] || '';
 
   return (
     <>
@@ -182,7 +188,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
         never scrolls with the page. `relative z-40` (not sticky) — it is a
         flex child of the frame now, and the z-index keeps it above in-page
         sticky content (search rows, cards) that pin at top-0 of the scroller. */}
-    <header className={`relative z-40 border-b border-[#7bd69a] bg-[#FFD34D] pt-[env(safe-area-inset-top)] shadow-sm dark:border-slate-700 dark:bg-[#18191a] ${deliveryHidden ? 'band-collapsed' : ''}`}>
+    <header className={`relative z-40 bg-[#FFD34D] pt-[env(safe-area-inset-top)] shadow-sm dark:bg-[#18191a] ${deliveryHidden ? 'band-collapsed' : ''}`}>
 
       {/* Row 1 — 44px (2.75rem), the same app-bar height as PageHeader and the
           Profile header so every header matches.
@@ -202,10 +208,16 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                 the free space so the centred nav never moves when the identity
                 changes width (zone picker vs. account greeting). */}
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <div className={`min-w-0 ${activeView === 'account' ? 'hidden' : 'flex items-center'}`}>
-                <ZoneDropdown onUseMyLocation={onUseMyLocation} estimatedDelivery={estimatedDelivery} storeClosedResumeLabel={storeClosedResumeLabel} />
-              </div>
-              {activeView === 'account' && <AccountGreeting />}
+              {activeView === 'account' ? (
+                <span className="truncate text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">
+                  Hi, {isLoggedIn && firstName ? firstName : 'Guest'}
+                </span>
+              ) : (
+                <div className="flex min-w-0 items-center">
+                  <ZoneDropdown onUseMyLocation={onUseMyLocation} estimatedDelivery={estimatedDelivery} storeClosedResumeLabel={storeClosedResumeLabel} />
+                </div>
+              )}
+
             </div>
 
             {/* ── Desktop layout ── */}
@@ -216,18 +228,33 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                 const { id, label } = item;
                 const isActive = activeView === id;
                 return (
-                  <button key={id} onClick={() => onNavChange(id)} aria-label={id === 'fresh' ? 'Fresh products' : label}
+                  <button key={id} onClick={() => onNavChange(id)} aria-label={label}
                     className={`flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 lg:px-4 ${
                       isActive ? 'bg-gokez-700 text-white shadow-sm' : 'text-black/75 hover:bg-white/35 hover:text-black dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white'
                     }`}>
-                    {'Icon' in item ? <item.Icon className="w-4 h-4" /> : <img src={item.image} alt="" className="h-4 w-4 object-contain" />}
+                    {'Icon' in item
+                      ? <item.Icon className="w-4 h-4" />
+                      : <img src={item.image} alt="" className={`h-5 w-5 object-contain transition-[filter,opacity] duration-200 ${isActive ? 'opacity-100 grayscale-0' : 'opacity-60 grayscale'}`} />}
                     <span className="hidden lg:inline">{label}</span>
                   </button>
                 );
               })}
-              {/* Cart in center */}
+            </nav>
+
+            {/* Right slot — balances the left identity so the nav stays centred.
+                Holds the account button, then the cart at the far right. */}
+            <div className="flex flex-1 items-center justify-end gap-1">
+              {activeView !== 'account' && (
+              <button onClick={() => onNavChange('account')} aria-label="Account"
+                className="hidden items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 dark:text-slate-200 sm:flex lg:px-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/5 text-black dark:bg-white/10 dark:text-white">
+                  <User className="h-5 w-5" fill="currentColor" />
+                </span>
+                <span className="hidden lg:inline">Account</span>
+              </button>
+              )}
               <button onClick={onCheckout} aria-label="Cart"
-                className={`relative ml-1 flex items-center gap-1.5 rounded-full px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 lg:px-4 ${
+                className={`relative hidden items-center gap-1.5 rounded-full px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 sm:flex lg:px-4 ${
                   cartActive ? 'bg-gokez-700 font-bold text-white shadow-sm' : 'font-semibold text-black/75 hover:bg-white/35 hover:text-black dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white'
                 }`}>
                 <ShoppingCart className="w-4 h-4" />
@@ -238,11 +265,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                   </span>
                 )}
               </button>
-            </nav>
-
-            {/* Right slot — balances the left identity so the nav stays centred.
-                Empty by design; never renders content. */}
-            <div className="hidden flex-1 sm:block" aria-hidden="true" />
+            </div>
           </div>
         </div>
       </div>
@@ -252,7 +275,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
           outside the scroller (no scrollbar indicator can overlap it), and it
           stays put while the delivery row collapses. The band's own
           border/shadow then closes the green section, same as on Home. */}
-      {(activeView === 'fresh' || activeView === 'categories' || activeView === 'orders') && <div id="band-search-slot" />}
+      {(activeView === 'fresh' || activeView === 'categories' || activeView === 'orders' || activeView === 'home') && <div id="band-search-slot" />}
 
       {/* Row 2: Search — the Categories view owns its own category-scoped filter. */}
       {activeView !== 'account' && activeView !== 'orders' && activeView !== 'categories' && activeView !== 'fresh' && (

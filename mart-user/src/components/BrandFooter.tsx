@@ -5,7 +5,7 @@ export default function BrandFooter() {
   const hasCart = useCartStore((s) => s.totalItems() > 0);
 
   return (
-    <footer className={`mt-8 bg-[#F5F5F5] px-5 pt-8 dark:bg-slate-800/70 ${hasCart ? 'pb-[calc(10rem+env(safe-area-inset-bottom,0px))]' : 'pb-8'}`}>
+    <footer className={`bg-[#F5F5F5] px-5 pt-8 dark:bg-slate-800/70 ${hasCart ? 'pb-[calc(10rem+env(safe-area-inset-bottom,0px))]' : 'pb-8'}`}>
       <div className="mx-auto max-w-4xl">
         <p className="max-w-none text-left text-[clamp(20px,6.6vw,28px)] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#C9CDD3] sm:text-[34px] lg:text-[38px]">
           <span className="whitespace-nowrap" style={{ fontSize: 'calc(1em - 3pt)' }}>Your neighbourhood shops,</span>{' '}

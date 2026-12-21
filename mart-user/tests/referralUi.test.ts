@@ -240,7 +240,7 @@ describe('referral integration points', () => {
       '{isLoggedIn && (',
       'Refer & Earn',
       'normalizeReferralCode(referralData?.code) || \'—\'',
-      'Redeemable referral balance:',
+      'Redeemable referral',
       'formatReferralRupees(referralData?.stats?.redeemableNow ?? referralData?.stats?.available ?? 0)',
       'handleShareReferral',
       'Share',
@@ -268,7 +268,7 @@ describe('referral integration points', () => {
     assertIncludes('src/pages/AccountPage.tsx', ['aria-label="Refer and Earn - log in"']);
     assertIncludes('src/components/BottomNav.tsx', [
       'src="/gokez_mart_logo.webp"',
-      "opacity-60 grayscale",
+      'inactiveImageClass',
     ]);
     assertIncludes('src/components/Navbar.tsx', [
       'src="/gokez_mart_logo.webp"',
@@ -309,7 +309,7 @@ describe('referral integration points', () => {
 
   test('checkout selects the next referral credit locally until the order is placed', () => {
     const checkout = assertIncludes('src/pages/CheckoutPage.tsx', [
-      'Redeemable referral balance: ₹',
+      'Redeemable referral: ₹',
       'You can use ₹',
       "'Apply'",
       "'Remove'",

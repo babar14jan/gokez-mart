@@ -266,7 +266,7 @@ export default function LoginFlow({ onClose, onSuccess, pendingCheckout, onGuest
     }
     setOtp(chars.join('').slice(0, 6));
     const nextIndex = Math.min(start + digits.length, 5);
-    otpRefs.current[nextIndex]?.focus();
+    otpRefs.current[nextIndex]?.focus({ preventScroll: true });
   };
 
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -277,7 +277,7 @@ export default function LoginFlow({ onClose, onSuccess, pendingCheckout, onGuest
     const chars = otp.padEnd(6, '').split('');
     chars[index] = '';
     setOtp(chars.join('').slice(0, 6));
-    otpRefs.current[prevIndex]?.focus();
+    otpRefs.current[prevIndex]?.focus({ preventScroll: true });
   };
 
   const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>, index: number) => {
@@ -293,7 +293,7 @@ export default function LoginFlow({ onClose, onSuccess, pendingCheckout, onGuest
     }
     setOtp(chars.join('').slice(0, 6));
     const nextIndex = Math.min(6, start + text.length);
-    otpRefs.current[Math.max(0, nextIndex - 1)]?.focus();
+    otpRefs.current[Math.max(0, nextIndex - 1)]?.focus({ preventScroll: true });
   };
 
   // Commits the staged new-customer login. Runs only once the mandatory name (and

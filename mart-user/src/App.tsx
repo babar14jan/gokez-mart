@@ -39,6 +39,7 @@ import BrandFooter from './components/BrandFooter';
 
 import CheckoutPage from './pages/CheckoutPage';
 import DealsPage from './pages/DealsPage';
+import ExplorePage from './pages/ExplorePage';
 import { useCustomerAuthStore } from './store/customerAuthStore';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import { useRotatingSearchPrompt } from './hooks/useRotatingSearchPrompt';
@@ -66,7 +67,7 @@ import { clearNativePushAssociation, consumePendingPushRoute, isNativePush, requ
 
 const FIRST_ORDER_KEY = 'mart_first_order_completed_at';
 
-type View = 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'orders' | 'account' | 'login' | 'privacy' | 'terms' | 'grievance' | 'delete-account' | 'feedback' | 'referral' | 'fresh' | 'welcome' | 'permissions' | 'product';
+type View = 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'orders' | 'account' | 'login' | 'privacy' | 'terms' | 'grievance' | 'delete-account' | 'feedback' | 'referral' | 'addresses' | 'fresh' | 'explore' | 'welcome' | 'permissions' | 'product';
 
 // Canonical URL for each view. Used to give every tab its own history entry so a
 // sub-page opened from it can return there with the back button.
@@ -87,7 +88,9 @@ const VIEW_PATH: Record<View, string> = {
   'delete-account': '/delete-account',
   feedback: '/feedback',
   referral: '/referrals',
+  addresses: '/addresses',
   fresh: '/fresh',
+  explore: '/explore',
   product: '/product',
 };
 
@@ -155,6 +158,7 @@ function recordPermissionPrompt(storageKey: string) {
 }
 
 const OrderHistoryPage = lazyWithRetry(() => import('./pages/OrderHistoryPage'));
+const AddressesPage = lazyWithRetry(() => import('./pages/AddressesPage'));
 const ProductDetailPage = lazyWithRetry(() => import('./pages/ProductDetailPage'));
 const AccountPage = lazyWithRetry(() => import('./pages/AccountPage'));
 const PrivacyPage = lazyWithRetry(() => import('./pages/PrivacyPage'));
@@ -280,6 +284,7 @@ export default function App() {
     if (path === '/orders') return 'orders';
     if (path === '/categories' || path.startsWith('/categories')) return 'categories';
     if (path === '/deals') return 'deals';
+    if (path === '/explore') return 'explore';
     if (path.startsWith('/product/')) return 'product';
     if (path === '/') {
       if (loggedIn) {
@@ -401,7 +406,7 @@ export default function App() {
   // Secondary Account/Profile sub-pages render their own green header (see
   // PageHeader), so the browsing Navbar — with its delivery-zone selector —
   // must not stack above it. Embed mode is already handled by `isEmbed`.
-  const accountSubPage = view === 'feedback' || view === 'grievance' || view === 'privacy' || view === 'terms' || view === 'delete-account' || view === 'about' || view === 'what-is-gokez-mart' || view === 'referral';
+  const accountSubPage = view === 'feedback' || view === 'grievance' || view === 'privacy' || view === 'terms' || view === 'delete-account' || view === 'about' || view === 'what-is-gokez-mart' || view === 'referral' || view === 'orders' || view === 'addresses';
   const productRouteId = view === ('product' as View) ? window.location.pathname.replace(/\/+$/, '').split('/').pop() || '' : '';
 
   // Load the customer's address book from the backend on login.
@@ -859,6 +864,7 @@ export default function App() {
       // screen instead of their order history.
       else if (path === '/orders') setView('orders');
       else if (path === '/referrals') setView('referral');
+      else if (path === '/addresses') setView('addresses');
       else if (path === '/fresh') setView('fresh');
       // Declining login from the account tab returns here, so this path has to
       // resolve to a view. Without it the guest exit fell through to Home.
@@ -1144,6 +1150,10 @@ export default function App() {
   const freshCategorySlugs = freshSection?.config?.categorySlugs?.length
     ? freshSection.config.categorySlugs
     : ['vegetables'];
+  const freshComboProducts = (resolvedHomeSections.find(({ section }) => {
+    const kind = section.kind || section.sectionKey;
+    return kind === 'combo' || kind === 'todays_combos';
+  })?.items ?? []);
 
   // Account tab — show login modal if not logged in, but still navigate
   const handleNavChange = (v: View) => {
@@ -1705,10 +1715,10 @@ export default function App() {
          never scrolls away and page content pins beneath it at top-0. */
       header={
         <>
-      {!isEmbed && !accountSubPage && !onboardingActive && view !== 'product' && !(view === 'login' || (view === 'account' && accountLoginOpen)) && (
+      {!isEmbed && !accountSubPage && !onboardingActive && view !== 'product' && view !== 'login' && (
         <Navbar
           onUseMyLocation={useMyLocation}
-          activeView={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh'}
+          activeView={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh' | 'explore'}
           onNavChange={handleNavChange}
           onCheckout={handleCheckout}
           onSearchOpen={() => openCatalogSearch()}
@@ -1733,13 +1743,13 @@ export default function App() {
         </>
       }
       floatingCart={<FloatingCart onOpen={handleCheckout} hidden={checkoutActive || !productPage || onboardingActive || (view as string) === 'product'} />}
-      bottomNavHidden={navHidden || (view as string) === 'product'}
-      bottomNav={!checkoutActive && !loginPageActive && !onboardingActive && (view as string) !== 'product' ? (
+      bottomNavHidden={navHidden || (view as string) === 'product' || view === 'orders'}
+      bottomNav={!checkoutActive && !loginPageActive && !onboardingActive && (view as string) !== 'product' && view !== 'orders' ? (
         <div className="sm:hidden">
-          <BottomNav active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh'} onChange={handleNavChange} onOpenSearch={openFreshPage} freshActive={view === 'fresh'} />
+          <BottomNav active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'explore' | 'account' | 'fresh'} onChange={handleNavChange} onOpenSearch={openFreshPage} freshActive={view === 'fresh'} />
         </div>
       ) : null}
-      footer={!['welcome','permissions','categories'].includes(view) && !checkoutActive && !loginPageActive ? <BrandFooter /> : undefined}
+      footer={(view === 'home' || view === 'account' || view === 'fresh') && !checkoutActive && !loginPageActive ? <BrandFooter /> : undefined}
     >
 
       {/* One dialog for both checkout mounts. Resolved explicitly in both
@@ -1843,7 +1853,7 @@ export default function App() {
           onClose={() => setCatalogSearchOpen(false)}
           onOpenCart={() => handleCheckout()}
           onRefresh={() => refreshCatalog(activeStoreId, selectedZone?.id, { force: true })}
-          activeView={(view === 'fresh' ? 'home' : view) as 'home' | 'categories' | 'orders' | 'account'}
+          activeView={(view === 'fresh' ? 'home' : view) as 'home' | 'categories' | 'account'}
           onNavigate={(v) => { setCatalogSearchOpen(false); handleNavChange(v); }}
         />
       )}
@@ -1894,16 +1904,26 @@ export default function App() {
             freshColumns={freshSection?.config?.columns ?? 3}
             freshLimit={freshSection?.config?.limit ?? null}
             freshLayout={freshSection?.layout === 'row' ? 'row' : 'grid'}
+            freshComboProducts={freshComboProducts}
             onClose={() => setView('home')}
             onOpenCart={() => handleCheckout()}
             onRefresh={() => refreshCatalog(activeStoreId, selectedZone?.id, { force: true })}
-            activeView={(view === 'fresh' ? 'home' : view) as 'home' | 'categories' | 'orders' | 'account'}
+            activeView={(view === 'fresh' ? 'home' : view) as 'home' | 'categories' | 'account'}
             onNavigate={(v) => { setView(v); }}
           />
         </div>
       ) : view === 'deals' ? (
         <div className={PAGE_BOTTOM}>
           <DealsPage products={products} onBack={() => setView('home')} />
+        </div>
+      ) : view === 'explore' ? (
+        <div className={PAGE_BOTTOM}>
+          <ExplorePage
+            products={products}
+            supportPhone={settings.support_phone}
+            whatsappNumber={settings.whatsapp_number}
+            isLoggedIn={isLoggedIn}
+          />
         </div>
       ) : view === 'grievance' ? (
         <DeferredPage><GrievancePage /></DeferredPage>
@@ -1917,14 +1937,15 @@ export default function App() {
         <DeferredPage><TermsPage embed={isEmbed} /></DeferredPage>
       ) : view === 'orders' ? (
         <div className={productPageBottom}>
-          <DeferredPage><OrderHistoryPage onBack={() => setView('home')} whatsappNumber={settings.whatsapp_number} nextOpenLabel={openState?.nextOpenLabel ?? null} estimatedDelivery={settings.estimated_delivery} /></DeferredPage>
+          <DeferredPage><OrderHistoryPage onBack={() => { window.history.pushState({}, '', '/account'); window.dispatchEvent(new PopStateEvent('popstate')); }} whatsappNumber={settings.whatsapp_number} nextOpenLabel={openState?.nextOpenLabel ?? null} estimatedDelivery={settings.estimated_delivery} /></DeferredPage>
         </div>
       ) : view === 'referral' ? (
         <DeferredPage><ReferralPage /></DeferredPage>
+      ) : view === 'addresses' ? (
+        <DeferredPage><AddressesPage /></DeferredPage>
       ) : view === 'account' || view === 'login' ? (
         <DeferredPage><AccountPage
           storeName={settings.store_name}
-          storeAddress={settings.store_address}
           supportName={settings.support_name}
           supportPhone={settings.support_phone}
           whatsappNumber={settings.whatsapp_number}
@@ -1933,16 +1954,26 @@ export default function App() {
         /* Home */
         <main className={`max-w-6xl mx-auto page-x ${productPageBottom}`}>
 
-          {carouselPosition === 'top' && (
-            <>
-              <button type="button" onClick={() => openCatalogSearch()}
-                className="relative mt-4 mb-4 hidden w-full items-center text-left sm:flex">
-                <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-slate-200" />
-                <span className="w-full overflow-hidden whitespace-nowrap rounded-2xl bg-gray-100 py-3.5 pl-11 pr-4 text-base text-gray-700 ring-1 ring-gray-200 transition-colors hover:bg-gray-50 dark:bg-slate-700 dark:text-slate-300 dark:ring-slate-600 dark:hover:bg-slate-600"><span key={searchPrompt} className="search-prompt-text max-w-full truncate">{searchPrompt}</span></span>
-              </button>
-              <HomeCarousel className="pb-6" />
-            </>
+          {carouselPosition === 'top' && document.getElementById('band-search-slot') && createPortal(
+            <div className="hidden bg-[#FFD34D] dark:bg-[#18191a] sm:block">
+              <div className="band-row mx-auto w-full max-w-6xl page-x pb-1">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
+                  <input
+                    type="text"
+                    readOnly
+                    value={searchPrompt}
+                    onClick={() => openCatalogSearch()}
+                    onKeyDown={event => { if (event.key === 'Enter') openCatalogSearch(); }}
+                    aria-label="Search products"
+                    className="w-full cursor-pointer rounded-xl border border-gokez-400 bg-white py-2.5 pl-10 pr-9 text-base leading-5 text-gray-900 shadow-sm transition-colors hover:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-gokez-400/50 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600"
+                  />
+                </div>
+              </div>
+            </div>,
+            document.getElementById('band-search-slot')!
           )}
+          {carouselPosition === 'top' && <HomeCarousel className="pb-6" />}
 
           {/* Referral banners (above Shop by categories) */}
           {homeSections.filter(s => s.isEnabled && s.kind === 'referral_banner').map(s => (
@@ -2061,7 +2092,7 @@ export default function App() {
             /* Fallback — built-in category-grouped layout when no sections resolve */
             <div className="space-y-6">
               {categories.map(cat => {
-                const catProducts = products.filter(p => p.categoryId === cat.id);
+                const catProducts = products.filter(p => p.categoryId === cat.id && !(p as any).isBundle);
                 if (catProducts.length === 0) return null;
                 return (
                   <div key={cat.id}>
@@ -2078,7 +2109,7 @@ export default function App() {
               })}
               {/* Uncategorised */}
               {(() => {
-                const uncat = products.filter(p => !p.categoryId);
+                const uncat = products.filter(p => !p.categoryId && !(p as any).isBundle);
                 if (uncat.length === 0) return null;
                 return (
                   <div>

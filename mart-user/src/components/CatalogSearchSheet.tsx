@@ -27,15 +27,17 @@ interface CatalogSearchSheetProps {
   freshColumns?: number | null;
   freshLimit?: number | null;
   freshLayout?: 'row' | 'grid';
+  /** Combo products shown in a dedicated Fresh "Combos" tab (same order as home combos). */
+  freshComboProducts?: Product[];
   onClose: () => void;
   onOpenCart: () => void;
   onRefresh: () => Promise<void>;
   /** Render as an in-flow page (no overlay chrome); the app shell provides header/cart/nav. */
   inline?: boolean;
   /** Active app view, so the in-search bottom nav can highlight the current tab. */
-  activeView?: 'home' | 'categories' | 'orders' | 'account';
+  activeView?: 'home' | 'categories' | 'explore' | 'account';
   /** Close the search and hand the tab change to the parent (returns to the page). */
-  onNavigate?: (view: 'home' | 'categories' | 'orders' | 'account') => void;
+  onNavigate?: (view: 'home' | 'categories' | 'explore' | 'account') => void;
 }
 
 /**
@@ -46,6 +48,7 @@ interface CatalogSearchSheetProps {
 export default function CatalogSearchSheet({
   categories, products, searchPrompt, autoFocus = true,
   mode = 'catalog', freshCategorySlugs, freshColumns = 3, freshLimit = null, freshLayout = 'grid',
+  freshComboProducts,
   onClose, onOpenCart, onRefresh,
   activeView, onNavigate,
   inline = false,
@@ -78,18 +81,21 @@ export default function CatalogSearchSheet({
   const placeholder = freshMode ? 'Search Fresh Vegetables and Fruits' : searchPrompt;
   const categoryById = useMemo(() => new Map(categories.map(category => [category.id, category])), [categories]);
   const categoriesWithProducts = useMemo(
-    () => categories.filter(category => products.some(product => product.categoryId === category.id)),
-    [categories, products]
+    () => categories.filter(category => products.some(product => product.categoryId === category.id && (!freshMode || !product.isBundle))),
+    [categories, products, freshMode]
   );
   // Fresh tabs: the configured slugs, in order, limited to categories that
   // actually have products. No "All products" tab by design.
   const freshTabs = useMemo(() => {
-    if (!freshMode) return [] as Category[];
+    if (!freshMode) return [] as Array<{ id: string; name: string; icon?: string | null }>;
     const bySlug = new Map(categoriesWithProducts.map(category => [String(category.slug).toLowerCase(), category]));
-    return (freshCategorySlugs || [])
+    const tabs: Array<{ id: string; name: string; icon?: string | null }> = (freshCategorySlugs || [])
       .map(slug => bySlug.get(String(slug).toLowerCase()))
-      .filter((category): category is Category => Boolean(category));
-  }, [freshMode, freshCategorySlugs, categoriesWithProducts]);
+      .filter((category): category is Category => Boolean(category))
+      .map(category => ({ id: category.id, name: category.name, icon: category.icon }));
+    if ((freshComboProducts?.length ?? 0) > 0) tabs.push({ id: '__combos__', name: 'Combos', icon: '📦' });
+    return tabs;
+  }, [freshMode, freshCategorySlugs, categoriesWithProducts, freshComboProducts]);
   // The catalogue opens on a concrete category instead of an "All" view.
   // Fresh starts on its first configured tab; search falls back to Vegetables,
   // then the first category that has products.
@@ -107,11 +113,12 @@ export default function CatalogSearchSheet({
   const results = useMemo(() => {
     if (!query) return [] as Product[];
     return orderedProducts
+      .filter(product => !freshMode || !product.isBundle)
       .map((product, index) => ({ product, index, score: matchScore(product, query) }))
       .filter(entry => entry.score < 7)
       .sort((a, b) => a.score - b.score || a.index - b.index)
       .map(entry => entry.product);
-  }, [orderedProducts, query]);
+  }, [orderedProducts, query, freshMode]);
   const suggestions = results.slice(0, 8);
   // Before the effect below has run (or while categories are still loading),
   // fall back to the default so the sheet never flashes an "all products" grid.
@@ -122,11 +129,12 @@ export default function CatalogSearchSheet({
     // the page is empty rather than leaking the rest of the catalogue.
     if (freshMode && !activeCategoryId) return [] as Product[];
     if (!freshMode && !query) return [] as Product[];
+    if (freshMode && activeCategoryId === '__combos__') return freshComboProducts ?? [];
     const list = orderedProducts.filter(product =>
-      !activeCategoryId || product.categoryId === activeCategoryId
+      (!activeCategoryId || product.categoryId === activeCategoryId) && (!freshMode || !product.isBundle)
     );
     return freshMode && freshLimit && freshLimit > 0 ? list.slice(0, freshLimit) : list;
-  }, [query, results, orderedProducts, activeCategoryId, freshMode, freshLimit]);
+  }, [query, results, orderedProducts, activeCategoryId, freshMode, freshLimit, freshComboProducts]);
   const gridCols = !query && freshMode && freshLayout === 'grid'
     ? freshColumns === 2 ? 'grid-cols-2 md:grid-cols-6' : freshColumns === 4 ? 'grid-cols-4 md:grid-cols-6' : 'grid-cols-3 md:grid-cols-6'
     : 'grid-cols-3 sm:grid-cols-5 md:grid-cols-6';
@@ -161,7 +169,7 @@ export default function CatalogSearchSheet({
 
   useEffect(() => {
     if (!defaultCategoryId) return;
-    if (!categoryId || !categoriesWithProducts.some(category => category.id === categoryId)) {
+    if (!categoryId || (categoryId !== '__combos__' && !categoriesWithProducts.some(category => category.id === categoryId))) {
       setCategoryId(defaultCategoryId);
     }
   }, [categoryId, categoriesWithProducts, defaultCategoryId]);
@@ -404,7 +412,7 @@ export default function CatalogSearchSheet({
                             ? 'border-gokez-700 bg-gokez-50 text-gokez-800 dark:bg-gokez-950/20 dark:text-gokez-300'
                             : 'border-gray-100 bg-gray-50 text-gray-700 hover:bg-gray-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
                         }`}>
-                        <CategoryIcon icon={category.icon} name={category.name} className="h-6 w-6 object-contain" />
+                        <CategoryIcon icon={(category as any).icon ?? ""} name={category.name} className="h-6 w-6 object-contain" />
                         <span className="whitespace-nowrap text-xs font-semibold leading-tight">{category.name}</span>
                       </button>
                     );
@@ -421,7 +429,7 @@ export default function CatalogSearchSheet({
               {query
                 ? `Showing results for “${search.trim()}”`
                 : freshMode
-                  ? categoryById.get(activeCategoryId ?? '')?.name || 'Products'
+                  ? (activeCategoryId === '__combos__' ? 'Combos' : (categoryById.get(activeCategoryId ?? '')?.name || 'Products'))
                   : 'Products'}
             </h2>
             )}

@@ -75,13 +75,13 @@ export default function ProductCard({ product, width = CARD_W_HOME }: Props) {
           style={{ width, height: width }}
           contentFit="cover"
         />
-        {baseDiscount > 0 && (
+        {baseDiscount > 0 ? (
           <View style={{ position: 'absolute', top: 6, left: 6, backgroundColor: colors.primary, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 }}>
             <Text style={{ color: '#fff', fontSize: 9, fontFamily: 'Inter-Bold' }}>
               {baseDiscount}% OFF
             </Text>
           </View>
-        )}
+        ) : null}
         {/* ADD / Stepper */}
         <View style={{ position: 'absolute', bottom: 6, right: 6 }}>
           {qty === 0 ? (

@@ -30,7 +30,7 @@ interface CategoriesViewProps {
 export default function CategoriesView({ categories, products, initialCategoryId, initialCategorySlug, loading = false, onEmpty, paneScrollRef }: CategoriesViewProps) {
   // Hide categories with no visible products for this store
   const visibleCategories = useMemo(
-    () => categories.filter(category => products.some(product => product.categoryId === category.id)),
+    () => categories.filter(category => products.some(product => product.categoryId === category.id && !product.isBundle)),
     [categories, products],
   );
   const getInitial = () => {
@@ -88,9 +88,12 @@ export default function CategoriesView({ categories, products, initialCategoryId
   // while a category tab is open. With no query the active tab's products show.
   // Ranked with the SAME scorer as the catalog sheet / Fresh page, closest
   // keyword first, so every search surface lists products in the same order.
+  // Bundles/combos are excluded from regular category browsing so they don't
+  // bury staple items; they live in the dedicated Combos section.
   const rankedProducts = useMemo(
     () => (query
       ? orderedProducts
+        .filter(product => !product.isBundle)
         .map((product, index) => ({ product, index, score: matchScore(product, query) }))
         .filter(entry => entry.score < 7)
         .sort((a, b) => a.score - b.score || a.index - b.index)
@@ -100,7 +103,7 @@ export default function CategoriesView({ categories, products, initialCategoryId
   );
   const filteredProducts = query
     ? rankedProducts
-    : orderedProducts.filter(product => product.categoryId === activeCatId);
+    : orderedProducts.filter(product => product.categoryId === activeCatId && !product.isBundle);
   // Same eight live suggestions every other search surface shows.
   const suggestions = rankedProducts.slice(0, 8);
   const categoryById = useMemo(

@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ShoppingBag, RefreshCw, X, MapPin, RotateCcw, IndianRupee, User, MessageCircle, WifiOff, CalendarClock, Clock } from 'lucide-react';
+import { ShoppingBag, RefreshCw, MapPin, RotateCcw, IndianRupee, User, MessageCircle, WifiOff, CalendarClock, Clock } from 'lucide-react';
 import { authApi, storeApi } from '../services/api';
 import { requestErrorMessage } from '../utils/networkError';
 import { readTrackingTokens } from '../utils/guestTracking';
@@ -10,12 +10,11 @@ import { useCustomerAuthStore } from '../store/customerAuthStore';
 import { printReceipt } from '../utils/printReceipt';
 import { buildWhatsAppLink } from '../utils/whatsapp';
 import { getOrderReferralDiscount } from '../utils/referral';
-import { useKeyboardDismiss } from '../utils/useKeyboardDismiss';
 
 import {
-  ActiveOrderCard, ClosedOrderCard, DeliveredOrderCard,
+  ActiveOrderCard, ClosedOrderCard,
 } from '../components/OrderCards';
-import { ALL_CLOSED, STATUS_LABELS, isRecentlyDelivered, hasActiveOrder, formatDateTime } from '../utils/orderStatus';
+import { ALL_CLOSED, STATUS_LABELS, formatDateTime } from '../utils/orderStatus';
 import PageHeader from '../components/PageHeader';
 import SmartImage from '../components/SmartImage';
 
@@ -421,36 +420,23 @@ function OrderDetailSheet({
 // ── Main Page ─────────────────────────────────────────────────────────────────
 interface Props { onBack?: () => void; whatsappNumber?: string; nextOpenLabel?: string | null; estimatedDelivery?: string; }
 
-export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, nextOpenLabel, estimatedDelivery }: Props) {
+export default function OrderHistoryPage({ onBack, whatsappNumber, nextOpenLabel, estimatedDelivery }: Props) {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
   const [reorderToast, setReorderToast] = useState('');
-  const [activeTab, setActiveTab] = useState<'current' | 'past'>('current');
-  // Same band hand-off as Fresh/Categories search: the Current/History tabs are
-  // rendered in the fixed header band ("band-search-slot" in Navbar) so they sit
-  // on the band's green, above the scrollport, with the same py-1 green margin
-  // under them as Home's search row. Resolved after commit, before paint, so it
-  // never flickers. Embed mode has no band and falls back to a sticky row.
-  const [bandSlot, setBandSlot] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    setBandSlot(document.getElementById('band-search-slot'));
-  }, []);
   // Live store opening label ("9:00 AM today") when the app has one; falls
   // back to the opening time captured with the order when the store state
   // hasn't been fetched yet e.g. right after a fresh page load.
   const nextOpenWhen = nextOpenLabel || null;
-  const [pastSearch, setPastSearch] = useState('');
-  const [pastFilter, setPastFilter] = useState<'all' | 'delivered' | 'cancelled'>('all');
+  const header = <PageHeader title="Orders" onBack={onBack} />;
   const [guestLoading, setGuestLoading] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const touchStartX = useRef<number | null>(null);
   const { addItem } = useCartStore();
   const { name: customerName, phone: customerPhone, isLoggedIn } = useCustomerAuthStore();
-  const { ref: searchInputRef, onKeyDown: handleSearchKeyDown, onSurfaceClick: handleSearchSurfaceClick } = useKeyboardDismiss();
 
   // Silent mode must bypass the HTTP cache: order status changes on the server
   // (hub actions, delivery updates) with no write from this client, so a cached
@@ -465,7 +451,6 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchOrders = async (silent = false) => {
-    if (!silent) setRefreshing(true);
     try {
       const r = await authApi.getOrders({ fresh: silent });
       const currentOrders = r.data.data || [];
@@ -475,7 +460,7 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
       return currentOrders;
     } catch (e: any) {
       if (!silent) setLoadError(requestErrorMessage(e, 'We could not load your orders. Please try again.'));
-    } finally { setRefreshing(false); setLoading(false); }
+    } finally { setLoading(false); }
   };
 
   // Guests have no session, so authApi.getOrders() can only ever 401 here.
@@ -620,119 +605,87 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders, isLoggedIn]);
 
-  const activeOrders = orders.filter(o => !ALL_CLOSED.includes(o.status));
-  const deliveredOrders = orders.filter(o => isRecentlyDelivered(o));
-  const pastOrders = orders.filter(o => ALL_CLOSED.includes(o.status) && !isRecentlyDelivered(o));
+  const sortLatestFirst = (a: any, b: any) => {
+    const aTime = new Date(a.updatedAt || a.createdAt || 0).getTime();
+    const bTime = new Date(b.updatedAt || b.createdAt || 0).getTime();
+    return bTime - aTime;
+  };
+  const activeOrders = orders.filter(o => !ALL_CLOSED.includes(o.status)).sort(sortLatestFirst);
+  const historyOrders = orders.filter(o => ALL_CLOSED.includes(o.status)).sort(sortLatestFirst);
 
-  // Smart default tab, same rules for guests and signed-in customers:
-  //   • something to watch (an open order, or one just delivered and still
-  //     shown in Current) -> Current, even when older history exists
-  //   • nothing open but older orders exist -> History
-  //   • nothing at all -> Current (its empty state links to History)
-  // Decided once per load, after the first successful fetch. Polling status
-  // changes and the customer's own taps must never yank them to another tab,
-  // and a tap made while the first load is in flight wins over the default.
-  const tabChoiceMade = useRef(false);
-  const tabAutoApplied = useRef(false);
-
-  // A different audience is a different list, so let the default decide again.
-  useEffect(() => {
-    tabChoiceMade.current = false;
-    tabAutoApplied.current = false;
-  }, [isLoggedIn]);
-
-  useEffect(() => {
-    if (loading || loadError || tabAutoApplied.current) return;
-    tabAutoApplied.current = true;
-    if (tabChoiceMade.current) return;
-    const hasSomethingToWatch = activeOrders.length > 0 || deliveredOrders.length > 0;
-    if (!hasSomethingToWatch && pastOrders.length > 0) setActiveTab('past');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, loadError, orders]);
-  const pastDeliveredCount = pastOrders.filter(o => o.status === 'delivered').length;
-  const pastCancelledCount = pastOrders.filter(o => ['cancelled', 'failed_delivery', 'terminated'].includes(o.status)).length;
-
-  // Filtered past orders
-  const filteredPast = pastOrders.filter(o => {
-    const matchFilter = pastFilter === 'all' ||
-      (pastFilter === 'delivered' && o.status === 'delivered') ||
-      (pastFilter === 'cancelled' && ['cancelled', 'failed_delivery', 'terminated'].includes(o.status));
-    const q = pastSearch.toLowerCase();
-    const matchSearch = !pastSearch ||
-      o.orderNumber?.toLowerCase().includes(q) ||
-      (o.items || []).some((i: any) => i.productName?.toLowerCase().includes(q));
-    return matchFilter && matchSearch;
-  });
-
-  // Both tabs stay selectable even when one is empty. A customer may still want
-  // to verify there is no current order before looking through older orders.
-  const showTab = activeTab;
-
-  // One tab group, rendered either in the splash-coloured band (normal app shell) or as a
-  // sticky fallback in embed mode. Deep green active pill on the light band, muted dark
-  // resting pills, so the row reads as the same surface as Home's search row.
-  const tabsRow = (
-    <div className="flex h-[42px] gap-1 rounded-xl bg-gokez-900/5 p-1 dark:bg-slate-800">
-      <button type="button" onClick={() => { tabChoiceMade.current = true; setActiveTab('current'); }}
-        className={`flex h-full flex-1 items-center justify-center rounded-lg text-sm font-semibold transition-colors ${showTab === 'current' ? 'bg-gokez-700 text-white shadow-sm' : 'text-gokez-900/75 hover:text-gokez-950 dark:text-slate-300 dark:hover:text-white'}`}>
-        Current
-      </button>
-      <button type="button" onClick={() => { tabChoiceMade.current = true; setActiveTab('past'); }}
-        className={`flex h-full flex-1 items-center justify-center rounded-lg text-sm font-semibold transition-colors ${showTab === 'past' ? 'bg-gokez-700 text-white shadow-sm' : 'text-gokez-900/75 hover:text-gokez-950 dark:text-slate-300 dark:hover:text-white'}`}>
-        History
-      </button>
-    </div>
+  const activeSection = activeOrders.length === 0 ? null : (
+    <section className="space-y-3">
+      <div className="flex items-center gap-2 px-1">
+        <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+        </span>
+        <div>
+          <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
+            {activeOrders.length > 1 ? `${activeOrders.length} active orders` : 'Active order'}
+          </p>
+          {activeOrders.length > 1 && (
+            <p className="text-[11px] text-gray-500 dark:text-slate-400">Latest order first</p>
+          )}
+        </div>
+      </div>
+      {activeOrders.map(order => (
+        <ActiveOrderCard key={order.id} order={order} whatsappNumber={whatsappNumber}
+          nextOpenLabel={nextOpenWhen} estimatedDelivery={estimatedDelivery}
+          fallbackName={customerName} fallbackPhone={customerPhone}
+          onViewDetails={setSelectedOrder} />
+      ))}
+    </section>
   );
 
-  const bandTabs = bandSlot
-    ? createPortal(
-        <div className="bg-[#FFD34D] dark:bg-[#18191a]">
-          <div className="band-row mx-auto w-full max-w-lg page-x pb-1">{tabsRow}</div>
-        </div>,
-        bandSlot,
-      )
-    : null;
-
-  const inlineTabs = !bandSlot ? (
-    <div className="sticky top-0 z-30 band-row app-bleed-x bg-[#FFD34D] dark:bg-[#18191a] px-4 pb-1 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-lg">{tabsRow}</div>
-    </div>
-  ) : null;
-
-  const handleTouchStart = (e: React.TouchEvent) => { touchStartX.current = e.touches[0].clientX; };
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null) return;
-    const deltaX = e.changedTouches[0].clientX - touchStartX.current;
-    if (Math.abs(deltaX) > 50) {
-      if (deltaX < 0 && showTab === 'current') { tabChoiceMade.current = true; setActiveTab('past'); }
-      else if (deltaX > 0 && showTab === 'past') { tabChoiceMade.current = true; setActiveTab('current'); }
-    }
-    touchStartX.current = null;
-  };
+  const historySection = (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <h2 className="text-sm font-bold text-gray-900 dark:text-white">Order history</h2>
+        <span className="text-[11px] text-gray-500 dark:text-slate-400">Newest first</span>
+      </div>
+      {historyOrders.length === 0 ? (
+        <div className="py-8 text-center">
+          <div className="mb-2 text-3xl">📦</div>
+          <p className="text-sm font-semibold text-gray-900 dark:text-white">No past orders yet</p>
+          <p className="text-xs text-gray-500 dark:text-slate-400">Completed orders will appear here.</p>
+        </div>
+      ) : historyOrders.map(order => (
+        <ClosedOrderCard key={order.id} order={order}
+          onViewDetails={setSelectedOrder} onOrderAgain={handleOrderAgain} />
+      ))}
+    </section>
+  );
 
   if (loading) return (
-    <div className="flex justify-center items-center py-24">
-      <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-    </div>
+    <>
+      {header}
+      <div className="flex justify-center items-center py-24">
+        <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    </>
   );
 
   // The load itself failed and there is nothing on screen to fall back on.
   // Saying "no orders" here would be a lie; say what happened and offer a way
   // back. Also retried automatically when the connection returns (effect above).
   if (loadError && orders.length === 0) return (
-    <div className="mx-auto max-w-lg px-5 py-16 text-center">
-      <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800">
-        <WifiOff className="h-9 w-9 text-gray-300 dark:text-slate-500" />
+    <>
+      {header}
+      <div className="mx-auto max-w-lg px-5 py-16 text-center">
+        <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800">
+          <WifiOff className="h-9 w-9 text-gray-300 dark:text-slate-500" />
+        </div>
+        <h2 className="mb-2 text-lg font-bold text-gray-900 dark:text-white">Couldn&apos;t load your orders</h2>
+        <p className="mx-auto mb-7 max-w-xs text-sm leading-relaxed text-gray-500 dark:text-slate-400">{loadError}</p>
+        <button
+          onClick={() => { setLoadError(null); setLoading(true); if (isLoggedIn) fetchOrders(); else fetchGuestOrders(); }}
+          className="flex min-h-12 mx-auto items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+        >
+          <RefreshCw className="h-4 w-4" /> Try Again
+        </button>
       </div>
-      <h2 className="mb-2 text-lg font-bold text-gray-900 dark:text-white">Couldn&apos;t load your orders</h2>
-      <p className="mx-auto mb-7 max-w-xs text-sm leading-relaxed text-gray-500 dark:text-slate-400">{loadError}</p>
-      <button
-        onClick={() => { setLoadError(null); setLoading(true); if (isLoggedIn) fetchOrders(); else fetchGuestOrders(); }}
-        className="flex min-h-12 mx-auto items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
-      >
-        <RefreshCw className="h-4 w-4" /> Try Again
-      </button>
-    </div>
+    </>
   );
 
   if (!isLoggedIn) {
@@ -742,250 +695,127 @@ export default function OrderHistoryPage({ onBack: _onBack, whatsappNumber, next
     const hasLocalTokens = readTrackingTokens().length > 0;
 
     if (loading || guestLoading) return (
-      <div className="flex justify-center items-center py-24">
-        <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-      </div>
+      <>
+        {header}
+        <div className="flex justify-center items-center py-24">
+          <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+        </div>
+      </>
     );
 
     if (!hasLocalTokens || orders.length === 0) {
       return (
-        <div className="mx-auto max-w-lg px-5 py-16 text-center">
-          <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800">
-            <ShoppingBag className="h-9 w-9 text-gray-300 dark:text-slate-500" />
+        <>
+          {header}
+          <div className="mx-auto max-w-lg px-5 py-16 text-center">
+            <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800">
+              <ShoppingBag className="h-9 w-9 text-gray-300 dark:text-slate-500" />
+            </div>
+            <h2 className="mb-2 text-lg font-bold text-gray-900 dark:text-white">Your orders will appear here</h2>
+            <p className="mx-auto mb-7 max-w-xs text-sm leading-relaxed text-gray-500 dark:text-slate-400">
+              Log in to view your order history, or continue shopping as a guest.
+            </p>
+            <button
+              onClick={() => { useLoginFlowStore.getState().setPostLoginPath('/orders'); useLoginFlowStore.getState().setGuestReturnPath('/orders'); window.history.pushState({}, '', '/login'); window.dispatchEvent(new PopStateEvent('popstate')); }}
+              className="mb-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+            >
+              <User className="h-4 w-4" /> Log in
+            </button>
+            <button
+              onClick={() => { window.history.pushState({}, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); }}
+              className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              Continue Shopping
+            </button>
           </div>
-          <h2 className="mb-2 text-lg font-bold text-gray-900 dark:text-white">Your orders will appear here</h2>
-          <p className="mx-auto mb-7 max-w-xs text-sm leading-relaxed text-gray-500 dark:text-slate-400">
-            Log in to view your order history, or continue shopping as a guest.
-          </p>
-          <button
-            onClick={() => { useLoginFlowStore.getState().setPostLoginPath('/orders'); useLoginFlowStore.getState().setGuestReturnPath('/orders'); window.history.pushState({}, '', '/login'); window.dispatchEvent(new PopStateEvent('popstate')); }}
-            className="mb-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
-          >
-            <User className="h-4 w-4" /> Log in
-          </button>
-          <button
-            onClick={() => { window.history.pushState({}, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); }}
-            className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-          >
-            Continue Shopping
-          </button>
-        </div>
+        </>
       );
     }
 
     return (
-      <div className="max-w-lg mx-auto page-x py-4 space-y-4">
-        {bandTabs}
-        {inlineTabs}
+      <>
+        {header}
+        <div className="max-w-lg mx-auto page-x py-4 space-y-4">
+          {activeSection}
+          {historySection}
 
-        {/* Same three cards the signed-in view uses. The only guest-specific
-            input is canCancel: cancelling needs the order's tracking token, and
-            an order whose token is missing cannot be proven to belong to this
-            device, so no button is offered rather than one that would 404. */}
-        {showTab === 'current' && (activeOrders.length === 0 && deliveredOrders.length === 0 ? (
-          <div className="py-12 text-center">
-            <div className="mb-3 text-4xl">✅</div>
-            <p className="mb-1 text-sm font-semibold text-gray-900 dark:text-white">No active orders</p>
-            <p className="text-xs text-gray-500 dark:text-slate-400">Looking for an older order? Check History.</p>
-            <button type="button" onClick={() => { tabChoiceMade.current = true; setActiveTab('past'); }}
-              className="mt-3 text-xs font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">
-              View History
+          {selectedOrder && (
+            <OrderDetailSheet order={selectedOrder} onClose={() => setSelectedOrder(null)}
+              onOrderAgain={handleOrderAgain} nextOpenLabel={nextOpenWhen}
+              whatsappNumber={whatsappNumber}
+              estimatedDelivery={estimatedDelivery}
+              canCancel={['pending', 'confirmed'].includes(selectedOrder.status) && typeof selectedOrder.trackingToken === 'string' && selectedOrder.trackingToken.length > 0}
+              confirmCancel={confirmCancel} cancelling={cancelling} cancelError={cancelError}
+              onCancel={handleCancel}
+              onRequestCancel={(order) => { setCancelError(''); setConfirmCancel(order.id); }}
+              onDismissConfirm={() => setConfirmCancel(null)} />
+          )}
+          <div className="text-center">
+            <button
+              onClick={() => { useLoginFlowStore.getState().setPostLoginPath('/orders'); useLoginFlowStore.getState().setGuestReturnPath('/orders'); window.history.pushState({}, '', '/login'); window.dispatchEvent(new PopStateEvent('popstate')); }}
+              className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+            >
+              Log in to see all orders →
             </button>
+            <p className="mt-2 text-[11px] leading-relaxed text-gray-500 dark:text-slate-400">
+              Use the same mobile number to retrieve your complete order history, including orders from other devices.
+            </p>
           </div>
-        ) : <>
-          {activeOrders.map(order => <ActiveOrderCard key={order.id} order={order} whatsappNumber={whatsappNumber}
-            nextOpenLabel={nextOpenWhen} estimatedDelivery={estimatedDelivery} onViewDetails={setSelectedOrder} />)}
-          {deliveredOrders.map(order => <DeliveredOrderCard key={order.id} order={order}
-            onViewDetails={setSelectedOrder} onOrderAgain={handleOrderAgain} />)}
-        </>)}
-
-        {showTab === 'past' && (pastOrders.length === 0 ? (
-          <div className="py-12 text-center">
-            <div className="mb-3 text-4xl">📦</div>
-            <p className="mb-1 text-sm font-semibold text-gray-900 dark:text-white">No past orders</p>
-            <p className="text-xs text-gray-500 dark:text-slate-400">Completed orders will appear here.</p>
-          </div>
-        ) : pastOrders.map(order => <ClosedOrderCard key={order.id} order={order}
-          onViewDetails={setSelectedOrder} onOrderAgain={handleOrderAgain} />))}
-
-        {/* Detail sheet for guests too — "View Details" has to open something. */}
-        {selectedOrder && (
-          <OrderDetailSheet order={selectedOrder} onClose={() => setSelectedOrder(null)}
-            onOrderAgain={handleOrderAgain} nextOpenLabel={nextOpenWhen}
-            whatsappNumber={whatsappNumber}
-            estimatedDelivery={estimatedDelivery}
-            canCancel={['pending', 'confirmed'].includes(selectedOrder.status) && typeof selectedOrder.trackingToken === 'string' && selectedOrder.trackingToken.length > 0}
-            confirmCancel={confirmCancel} cancelling={cancelling} cancelError={cancelError}
-            onCancel={handleCancel}
-            onRequestCancel={(order) => { setCancelError(''); setConfirmCancel(order.id); }}
-            onDismissConfirm={() => setConfirmCancel(null)} />
-        )}
-        <div className="text-center">
-          <button
-            onClick={() => { useLoginFlowStore.getState().setPostLoginPath('/orders'); useLoginFlowStore.getState().setGuestReturnPath('/orders'); window.history.pushState({}, '', '/login'); window.dispatchEvent(new PopStateEvent('popstate')); }}
-            className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-          >
-            Log in to see all orders →
-          </button>
-          <p className="mt-2 text-[11px] leading-relaxed text-gray-500 dark:text-slate-400">
-            Use the same mobile number to retrieve your complete order history, including orders from other devices.
-          </p>
         </div>
-      </div>
+      </>
     );
   }
 
   if (orders.length === 0) return (
-    <div className="flex flex-col items-center justify-center px-6 py-24 text-center">
-      <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800">
-        <ShoppingBag className="h-9 w-9 text-gray-300 dark:text-slate-500" />
+    <>
+      {header}
+      <div className="flex flex-col items-center justify-center px-6 py-24 text-center">
+        <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800">
+          <ShoppingBag className="h-9 w-9 text-gray-300 dark:text-slate-500" />
+        </div>
+        <p className="mb-2 text-lg font-bold text-gray-900 dark:text-white">Your order history is ready</p>
+        <p className="mb-7 max-w-xs text-sm leading-relaxed text-gray-500 dark:text-slate-400">Place your first order and its updates, receipt, and delivery status will appear here.</p>
+        <button onClick={() => { window.history.pushState({}, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); }}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700">
+          <ShoppingBag className="h-4 w-4" /> Continue shopping
+        </button>
       </div>
-      <p className="mb-2 text-lg font-bold text-gray-900 dark:text-white">Your order history is ready</p>
-      <p className="mb-7 max-w-xs text-sm leading-relaxed text-gray-500 dark:text-slate-400">Place your first order and its updates, receipt, and delivery status will appear here.</p>
-      <button onClick={() => { window.history.pushState({}, '', '/'); window.dispatchEvent(new PopStateEvent('popstate')); }}
-        className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-700">
-        <ShoppingBag className="h-4 w-4" /> Continue shopping
-      </button>
-    </div>
+    </>
   );
 
   return (
-    <div className="max-w-lg mx-auto page-x py-4 space-y-4" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onClick={handleSearchSurfaceClick}>
-
-      {/* Reorder toast — position:fixed, so it takes no space in the list. */}
-      {reorderToast && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg">
-          🛒 {reorderToast}
-        </div>
-      )}
-
-      {/* Tabs — pinned in the green header band (see bandTabs above), not in
-          the scroller, so nothing slides under a white strip. */}
-      {bandTabs}
-      {inlineTabs}
-
-      {/* Live indicator — current tab only */}
-      {showTab === 'current' && hasActiveOrder(orders) && (
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Live tracking</span>
+    <>
+      {header}
+      <div className="max-w-lg mx-auto page-x py-4 space-y-4">
+        {reorderToast && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg">
+            🛒 {reorderToast}
           </div>
-          <button onClick={() => fetchOrders()} disabled={refreshing}
-            className="p-1.5 rounded-lg text-gray-500 hover:text-emerald-600 transition-colors disabled:opacity-50">
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* Past tab: search + filter */}
-      {showTab === 'past' && pastOrders.length > 0 && (
-        <div className="space-y-2" onClick={handleSearchSurfaceClick}>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">🔍</span>
-            <input
-              ref={searchInputRef}
-              type="text" value={pastSearch}
-              onChange={e => setPastSearch(e.target.value)}
-              onKeyDown={handleSearchKeyDown}
-              inputMode="search" enterKeyHint="search"
-              placeholder="Search by order number"
-              className="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-slate-800 rounded-xl text-sm text-gray-900 dark:text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 shadow-sm border-0" />
-            {pastSearch && (
-              <button onClick={() => setPastSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500">
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-          <div className="flex gap-2">
-            {(['all', 'delivered', 'cancelled'] as const).map(f => {
-              const count = f === 'all' ? pastOrders.length : f === 'delivered' ? pastDeliveredCount : pastCancelledCount;
-              return (
-                <button key={f} onClick={() => setPastFilter(f)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
-                    pastFilter === f
-                      ? 'bg-emerald-500 text-white'
-                      : 'bg-white dark:bg-slate-800 text-gray-500 dark:text-slate-400 shadow-sm'
-                  }`}>
-                  {f === 'all' ? 'All' : f === 'delivered' ? 'Delivered' : 'Cancelled'} ({count})
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+        {activeSection}
+        {historySection}
 
-      {/* ── Current tab: Active orders ── */}
-      {showTab === 'current' && (
-        activeOrders.length === 0 && deliveredOrders.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="text-4xl mb-3">✅</div>
-            <p className="text-sm font-semibold text-gray-900 dark:text-white mb-1">No active orders</p>
-            <p className="text-xs text-gray-500">Looking for an older order? Check History.</p>
-            <button type="button" onClick={() => { tabChoiceMade.current = true; setActiveTab('past'); }}
-              className="mt-3 text-xs font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400">
-              View History
-            </button>
-          </div>
-        ) : (
-          <>
-            {activeOrders.map(order => (
-              <ActiveOrderCard key={order.id} order={order} whatsappNumber={whatsappNumber}
-                nextOpenLabel={nextOpenWhen}
-                estimatedDelivery={estimatedDelivery}
-                fallbackName={customerName} fallbackPhone={customerPhone}
-                onViewDetails={setSelectedOrder} />
-            ))}
-
-            {/* Delivered orders — same style as past cards */}
-            {deliveredOrders.map(order => (
-              <DeliveredOrderCard key={order.id} order={order}
-                onViewDetails={setSelectedOrder} onOrderAgain={handleOrderAgain} />
-            ))}
-          </>
-        )
-      )}
-
-      {/* ── Past tab: Past orders ── */}
-      {showTab === 'past' && (
-        <div className="space-y-3">
-          {filteredPast.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="text-4xl mb-3">📦</div>
-              <p className="text-sm font-semibold text-gray-900 dark:text-white mb-1">
-                {pastSearch || pastFilter !== 'all' ? 'No orders match' : 'No past orders'}
-              </p>
-              <p className="text-xs text-gray-500">
-                {pastSearch || pastFilter !== 'all' ? 'Try a different search or filter' : 'Your completed orders will appear here'}
-              </p>
-            </div>
-) : filteredPast.map(order => (
-            <ClosedOrderCard key={order.id} order={order}
-              onViewDetails={setSelectedOrder} onOrderAgain={handleOrderAgain} />
-          ))}
-        </div>
-      )}
-
-      {/* Bottom sheet */}
-      {selectedOrder && (
-        <OrderDetailSheet
-          order={selectedOrder}
-          onClose={() => setSelectedOrder(null)}
-          onOrderAgain={handleOrderAgain}
-          nextOpenLabel={nextOpenWhen}
-          whatsappNumber={whatsappNumber}
-          estimatedDelivery={estimatedDelivery}
-          fallbackName={customerName}
-          fallbackPhone={customerPhone}
-          canCancel={['pending', 'confirmed'].includes(selectedOrder.status)}
-          confirmCancel={confirmCancel}
-          cancelling={cancelling}
-          cancelError={cancelError}
-          onCancel={handleCancel}
-          onRequestCancel={(order) => { setCancelError(''); setConfirmCancel(order.id); }}
-          onDismissConfirm={() => setConfirmCancel(null)}
-        />
-      )}
-    </div>
+        {selectedOrder && (
+          <OrderDetailSheet
+            order={selectedOrder}
+            onClose={() => setSelectedOrder(null)}
+            onOrderAgain={handleOrderAgain}
+            nextOpenLabel={nextOpenWhen}
+            whatsappNumber={whatsappNumber}
+            estimatedDelivery={estimatedDelivery}
+            fallbackName={customerName}
+            fallbackPhone={customerPhone}
+            canCancel={['pending', 'confirmed'].includes(selectedOrder.status)}
+            confirmCancel={confirmCancel}
+            cancelling={cancelling}
+            cancelError={cancelError}
+            onCancel={handleCancel}
+            onRequestCancel={(order) => { setCancelError(''); setConfirmCancel(order.id); }}
+            onDismissConfirm={() => setConfirmCancel(null)}
+          />
+        )}
+      </div>
+    </>
   );
 }

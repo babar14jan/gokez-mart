@@ -185,10 +185,45 @@ describe('welcome visual', () => {
   test('otp verification heading keeps clear space above the code boxes', () => {
     const loginFlow = readSrc('../src/components/LoginFlow.tsx');
     assert.match(loginFlow, /OTP Verification[\s\S]*?className="mt-6 space-y-2"/);
+    assert.equal((loginFlow.match(/otpRefs\.current\[[^\]]+\]\?\.focus\(\{ preventScroll: true \}\)/g) || []).length, 3);
+    assert.doesNotMatch(loginFlow, /otpRefs\.current\[[^\]]+\]\?\.focus\(\)/);
+  });
+
+  test('orders is an account sub-page rather than a main nav tab', () => {
+    const bottomNav = readSrc('../src/components/BottomNav.tsx');
+    const navbar = readSrc('../src/components/Navbar.tsx');
+    const account = readSrc('../src/pages/AccountPage.tsx');
+    const orders = readSrc('../src/pages/OrderHistoryPage.tsx');
+    const app = readSrc('../src/App.tsx');
+
+    assert.doesNotMatch(bottomNav, /id: 'orders'/);
+    assert.doesNotMatch(navbar, /id: 'orders'/);
+    assert.match(account, /onClick=\{\(\) => navigate\('\/orders'\)\}[\s\S]*?<span>Orders<\/span>/);
+    assert.match(account, /buildWhatsAppLink[\s\S]*?>Support<\/span>|>Support<\/span>[\s\S]*?buildWhatsAppLink/);
+
+    const suggestion = account.indexOf('>Suggest a product</span>');
+    const grievance = account.indexOf('>Submit a grievance</span>');
+    const about = account.indexOf("navigate('/about/')");
+    assert.ok(suggestion > -1);
+    assert.ok(suggestion < grievance);
+    assert.ok(grievance < about);
+
+    assert.match(orders, /<PageHeader title="Orders"/);
+    assert.match(orders, /const sortLatestFirst[\s\S]*?activeOrders[\s\S]*?historyOrders/);
+    assert.doesNotMatch(orders, />Current</);
+    assert.doesNotMatch(orders, />History</);
+    assert.doesNotMatch(orders, /bandTabs|inlineTabs|activeTab|pastSearch|isRecentlyDelivered/);
+
+    assert.match(app, /accountSubPage = [^\n]*\|\| view === 'orders'/);
+    assert.match(app, /bottomNavHidden=\{navHidden \|\| \(view as string\) === 'product' \|\| view === 'orders'\}/);
+    assert.ok(app.includes("&& view !== 'orders' ? ("));
+    assert.match(app, /pushState\(\{\}, '', '\/account'\)/);
   });
 
   test('the account version label follows package.json at build time', () => {
-    assert.match(readSrc('../src/pages/AccountPage.tsx'), /Version: v\{__APP_VERSION__\}/);
+    const account = readSrc('../src/pages/AccountPage.tsx');
+    assert.match(account, /App version/);
+    assert.match(account, /v\{__APP_VERSION__\}/);
     assert.match(readSrc('../vite.config.ts'), /__APP_VERSION__: JSON\.stringify\(pkg\.version\)/);
     assert.match(readSrc('../src/vite-env.d.ts'), /declare const __APP_VERSION__: string/);
   });

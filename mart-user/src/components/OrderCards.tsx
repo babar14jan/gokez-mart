@@ -1,5 +1,5 @@
 import {
-  AlertCircle, Bike, CalendarClock, CheckCircle, ChefHat, MapPin,
+  AlertCircle, Bike, CheckCircle, ChefHat, MapPin,
   Phone, RotateCcw, ShoppingCart, type LucideIcon,
   XCircle,
 } from 'lucide-react';
@@ -106,11 +106,10 @@ type SharedCardProps = {
 
 // ── Active order card: status banner + step tracker + actions ─────────────────
 export function ActiveOrderCard({
-  order, nextOpenLabel, onViewDetails, estimatedDelivery,
+  order, nextOpenLabel, onViewDetails,
 }: SharedCardProps & {
   onViewDetails: (order: any) => void;
 }) {
-  const eta = estimatedDelivery?.trim() || '10-15 mins';
   const curStep = STEPS.indexOf(STATUS_TO_STEP[order.status] || order.status);
 
   // Live opening label first; fall back to the opening time captured when the
@@ -126,33 +125,12 @@ export function ActiveOrderCard({
   const awaitingNextOpen = order.confirmedNextOpen
     && (order.status === 'pending' || order.status === 'confirmed');
 
-  // While waiting on the store to open — accepted or not — the store is shut, so
-  // an express ETA would be a lie. Suppressed until preparation actually begins.
-  const outsideHoursPending = order.placedOutsideHours
-    && (order.status === 'pending' || order.status === 'confirmed');
-
   return (
     <div className="bg-white dark:bg-slate-800 rounded-3xl overflow-hidden shadow-md border border-emerald-100 dark:border-emerald-900">
-      {/* Status banner */}
-      <div className="bg-emerald-500 px-4 py-3 flex items-center justify-between">
-        <div>
-          <p className="text-white font-bold text-sm">{STATUS_LABELS[order.status]}</p>
-          {order.deliveryPreference && !outsideHoursPending && (
-            <p className="text-emerald-100 text-xs mt-0.5">
-              {order.deliveryPreference === 'scheduled'
-                ? (order.scheduledForLabel
-                  ? <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled · {order.scheduledForLabel}</span>
-                  : <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled delivery</span>)
-                : `⚡ Expected in ${eta}`}
-            </p>
-          )}
-        </div>
-        <div className="text-right">
-          <span className="text-emerald-100 text-xs font-semibold">Order #{order.orderNumber}</span>
-          {order.fulfilledBy && (
-            <p className="text-emerald-200 text-[10px] mt-0.5">🏪 {order.fulfilledBy}</p>
-          )}
-        </div>
+      {/* Order header */}
+      <div className="bg-emerald-500 px-4 py-3">
+        <p className="text-white font-bold text-sm">Order #{order.orderNumber}</p>
+        <p className="text-emerald-100 text-xs mt-0.5">Placed {formatDateTime(order.createdAt)}</p>
       </div>
 
       {/* Accepted for the next opening hours — staff acknowledged the order

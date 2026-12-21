@@ -11,7 +11,7 @@ import CartPill from '@/components/features/CartPill';
 
 export default function SearchScreen() {
   const colors = useThemeColors();
-  const params = useLocalSearchParams<{ q?: string; category?: string }>();
+  const params = useLocalSearchParams<{ q?: string; category?: string; combos?: string }>();
   const selectedZone = useZoneStore(state => state.selectedZone);
   const storeId = selectedZone?.storeId;
   const zoneId = selectedZone?.id;
@@ -22,6 +22,7 @@ export default function SearchScreen() {
 
   const query = Array.isArray(params.q) ? params.q[0] : params.q;
   const categorySlug = Array.isArray(params.category) ? params.category[0] : params.category;
+  const combosOnly = (Array.isArray(params.combos) ? params.combos[0] : params.combos) === '1';
 
   const load = useCallback(async () => {
     try {
@@ -67,11 +68,12 @@ export default function SearchScreen() {
         <CatalogSearchSheet
           categories={bundle.categories}
           products={bundle.products}
-          placeholder="Search any product, all categories"
+          placeholder={combosOnly ? 'Search combos' : 'Search any product, all categories'}
           initialQuery={query ?? null}
           initialCategoryId={initialCategoryId}
           autoFocus
           onRefresh={load}
+          combosOnly={combosOnly}
         />
       )}
       {cartCount() > 0 ? <CartPill /> : null}

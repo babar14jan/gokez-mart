@@ -195,7 +195,7 @@ export default function ReferralScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 }}>
             <ActionButton icon="copy-outline" label="Copy code" onPress={() => void copyText(code, 'Code copied')} disabled={!code} />
             <ActionButton icon="link-outline" label="Copy link" onPress={() => void copyText(link, 'Link copied')} disabled={!link} />
-            <ActionButton icon="share-outline" label="Share" onPress={() => void handleShare()} disabled={!shareMessage} />
+            <ActionButton label="Share" compact onPress={() => void handleShare()} disabled={!shareMessage} />
             <ActionButton icon="logo-whatsapp" label="WhatsApp" onPress={() => void Linking.openURL(buildWhatsAppReferralLink(shareMessage))} disabled={!shareMessage} />
           </View>
         </View>
@@ -357,16 +357,16 @@ function InfoCard({ text }: { text: string }) {
   );
 }
 
-function ActionButton({ icon, label, onPress, disabled }: { icon: any; label: string; onPress: () => void; disabled?: boolean }) {
+function ActionButton({ icon, label, onPress, disabled, compact }: { icon?: any; label: string; onPress: () => void; disabled?: boolean; compact?: boolean }) {
   const colors = useThemeColors();
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={disabled}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: colors.gray200, opacity: disabled ? 0.5 : 1 }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surface, borderRadius: 10, paddingHorizontal: compact ? 10 : 12, paddingVertical: compact ? 7 : 8, borderWidth: 1, borderColor: colors.gray200, opacity: disabled ? 0.5 : 1 }}
     >
-      <Ionicons name={icon} size={15} color={colors.primary} />
-      <Text style={{ fontSize: 12, fontFamily: 'Inter-SemiBold', color: colors.gray800 }}>{label}</Text>
+      {icon ? <Ionicons name={icon} size={15} color={colors.primary} /> : null}
+      <Text style={{ fontSize: compact ? 11 : 12, fontFamily: 'Inter-SemiBold', color: colors.gray800 }}>{label}</Text>
     </TouchableOpacity>
   );
 }

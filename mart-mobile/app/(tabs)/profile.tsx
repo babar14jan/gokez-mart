@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, TextInput, Image,
+  View, Text, ScrollView, TouchableOpacity, TextInput,
   ActivityIndicator, Alert, Linking,
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { authApi, addressApi, storeApi, type Address, type PublicSettings } from '@/services/api';
 import { useAuthStore } from '@/store/authStore';
@@ -28,7 +27,6 @@ export default function ProfileScreen() {
   const [editingName,      setEditingName]      = useState(false);
   const [nameVal,          setNameVal]          = useState(customer?.name ?? '');
   const [savingName,       setSavingName]       = useState(false);
-  const [uploadingPhoto,   setUploadingPhoto]   = useState(false);
   const [defaultAddress,   setDefaultAddress]   = useState<Address | null>(null);
   const [exportLoading,    setExportLoading]    = useState(false);
   const [exportDone,       setExportDone]       = useState(false);
@@ -66,19 +64,6 @@ export default function ProfileScreen() {
     finally { setSavingName(false); }
   };
 
-  const handlePickPhoto = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { Alert.alert('Permission needed', 'Allow photo library access to update your profile picture.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
-    if (result.canceled || !result.assets[0]) return;
-    setUploadingPhoto(true);
-    try {
-      const res = await authApi.uploadPhoto(result.assets[0].uri);
-      updateProfile({ photoUrl: res.data.data.url });
-    } catch { Alert.alert('Error', 'Failed to upload photo. Try again.'); }
-    finally { setUploadingPhoto(false); }
-  };
-
   const handleDataExport = async () => {
     setExportLoading(true);
     try {
@@ -112,21 +97,17 @@ export default function ProfileScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 60 }}>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: 16, marginTop: 20, paddingBottom: 20 }}>
-          <TouchableOpacity onPress={handlePickPhoto} disabled={uploadingPhoto}
-            style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' }}>
-            {uploadingPhoto ? (
-              <ActivityIndicator color={colors.primary} />
-            ) : customer?.photoUrl ? (
-              <Image source={{ uri: customer.photoUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-            ) : (
-              <Text style={{ fontSize: 26, fontFamily: 'Inter-Bold', color: colors.primary }}>{initial}</Text>
-            )}
-            <View style={{ position: 'absolute', bottom: 0, right: 0, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.surface }}>
-              <Ionicons name="camera" size={10} color="#fff" />
-            </View>
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: 16, marginTop: 20, paddingBottom: 20, position: 'relative' }}>
+          {!editingName && (
+            <TouchableOpacity onPress={() => setEditingName(true)}
+              style={{ position: 'absolute', top: 0, right: 0, width: 26, height: 26, borderRadius: 6, backgroundColor: colors.gray100, alignItems: 'center', justifyContent: 'center', zIndex: 1 }}>
+              <Ionicons name="pencil-outline" size={12} color={colors.gray500} />
+            </TouchableOpacity>
+          )}
+          <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <Text style={{ fontSize: 26, fontFamily: 'Inter-Bold', color: colors.primary }}>{initial}</Text>
+          </View>
+          <View style={{ flex: 1, paddingRight: 28 }}>
             {editingName ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <TextInput
@@ -144,14 +125,9 @@ export default function ProfileScreen() {
                 </TouchableOpacity>
               </View>
             ) : (
-              <TouchableOpacity onPress={() => setEditingName(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={{ fontSize: 20, fontFamily: 'Inter-Bold', color: colors.gray900, flex: 1 }} numberOfLines={1}>
-                  {customer?.name ?? <Text style={{ fontFamily: 'Inter-Regular', fontSize: 16, color: colors.gray400 }}>Add name</Text>}
-                </Text>
-                <View style={{ width: 28, height: 28, borderRadius: 7, backgroundColor: colors.gray100, alignItems: 'center', justifyContent: 'center', marginRight: 4 }}>
-                  <Ionicons name="pencil-outline" size={13} color={colors.gray500} />
-                </View>
-              </TouchableOpacity>
+              <Text style={{ fontSize: 20, fontFamily: 'Inter-Bold', color: colors.gray900 }} numberOfLines={1}>
+                {customer?.name ?? <Text style={{ fontFamily: 'Inter-Regular', fontSize: 16, color: colors.gray400 }}>Add name</Text>}
+              </Text>
             )}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
               <Text style={{ fontSize: 14, fontFamily: 'Inter-Regular', color: colors.gray500 }}>+91 {customer?.phone}</Text>
@@ -248,8 +224,8 @@ export default function ProfileScreen() {
           <LinkRow icon="chatbubble-ellipses-outline" iconColor="#8b5cf6"
             label="Submit a Grievance" sub="Complaint about your data or service" onPress={() => router.push('/grievance')} />
           <Divider />
-          <LinkRow icon="download-outline" iconColor={colors.primary}
-            label={exportDone ? 'Export Requested ✓' : 'Download My Data'}
+          <LinkRow icon="cloud-download-outline" iconColor={colors.primary}
+            label={exportDone ? 'Export Requested ✓' : 'Download data'}
             sub="Export your profile, orders & history"
             onPress={handleDataExport}
             loading={exportLoading} />

@@ -1,8 +1,10 @@
 import { useState, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Phone, MessageCircle, Bell, Navigation, ShieldCheck, FileText, ChevronRight, Headphones, MessageSquare, Share, Moon, Sun, X, Sparkles, Info, Gift } from 'lucide-react';
+import { Phone, MessageCircle, Bell, Navigation, ShieldCheck, FileText, ChevronRight, MessageSquare, Moon, Sun, X, Sparkles, Info, Gift, Package, Check, Loader2, Pencil, MapPin, FileDown, Trash2 } from 'lucide-react';
 import { authApi, referralApi, suggestionApi, type ReferralMeData } from '../services/api';
 import { useCustomerAuthStore } from '../store/customerAuthStore';
+import { useCustomerStore } from '../store/customerStore';
+import { useGuestAddressStore } from '../store/guestAddressStore';
 import { useThemeStore } from '../store/themeStore';
 import { useZoneStore } from '../store/zoneStore';
 import { GUEST_MARKETING_CONSENT_KEY, getLocationPermission, getNotificationPermission, getSubscribedGuestToken, requestNotificationPermission, subscribeToPush, unsubscribeFromPush, hasActivePushSubscription, isPushSupported } from '../services/push';
@@ -19,7 +21,6 @@ import { buildWhatsAppLink } from '../utils/whatsapp';
 
 interface AccountPageProps {
   storeName?: string;
-  storeAddress?: string;
   supportName?: string;
   supportPhone?: string;
   whatsappNumber?: string;
@@ -40,8 +41,10 @@ function formatReferralRupees(value: number | string | null | undefined): string
   return `₹${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(2)}`;
 }
 
-export default function AccountPage({ storeName, storeAddress, supportPhone, whatsappNumber }: AccountPageProps) {
-  const { isLoggedIn } = useCustomerAuthStore();
+export default function AccountPage({ storeName, supportPhone, whatsappNumber }: AccountPageProps) {
+  const { name, phone, isLoggedIn, isPhoneVerified, updateProfile, logout, setGuestProfile } = useCustomerAuthStore();
+  const { addresses, loadAddresses, getDefaultAddress, setName } = useCustomerStore();
+  const guestAddress = useGuestAddressStore((s) => s.address);
   const { isDark, toggle } = useThemeStore();
   const accountLoginOpen = useAccountLoginStore(s => s.open);
   const openLogin = useAccountLoginStore(s => s.openLogin);
@@ -63,7 +66,6 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
   const [notificationNotice, setNotificationNotice] = useState('');
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [brandImgError, setBrandImgError] = useState(false);
-  const [storePicError, setStorePicError] = useState(false);
   const [shareNotice, setShareNotice] = useState('');
   const [referralData, setReferralData] = useState<ReferralMeData | null>(null);
   // Offered on phones until the app is actually installed to the home screen.
@@ -112,6 +114,71 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
     setSuggestDetail('');
     setSuggestError('');
   };
+
+  const [profileEditing, setProfileEditing] = useState(false);
+  const [profileValue, setProfileValue] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileSaved, setProfileSaved] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportReady, setExportReady] = useState(false);
+
+  useEffect(() => {
+    if (isLoggedIn) { void loadAddresses(); return; }
+    try {
+      const gName = localStorage.getItem('guest_name');
+      const gPhone = localStorage.getItem('guest_phone');
+      const gAddr = useGuestAddressStore.getState().address?.address ?? localStorage.getItem('guest_address');
+      if (gName || gPhone || gAddr) setGuestProfile({ name: gName, phone: gPhone, address: gAddr });
+    } catch {}
+  }, [isLoggedIn, loadAddresses, setGuestProfile]);
+
+  const defaultAddress = isLoggedIn ? getDefaultAddress() : guestAddress;
+  const supportWhatsAppLink = buildWhatsAppLink(whatsappNumber || supportPhone || '', 'Hi, I need help with my order on Gokez Mart.');
+
+  const beginProfileEdit = () => {
+    setProfileValue(name || '');
+    setProfileError('');
+    setProfileSaved(false);
+    setProfileEditing(true);
+  };
+
+  const saveProfile = async () => {
+    const next = profileValue.trim();
+    if (!next) return;
+    setProfileSaving(true); setProfileError(''); setProfileSaved(false);
+    try {
+      if (isLoggedIn) await authApi.updateProfile({ name: next });
+      else localStorage.setItem('guest_name', next);
+      updateProfile({ name: next });
+      setName(next);
+      setProfileEditing(false);
+      setProfileSaved(true);
+      setTimeout(() => setProfileSaved(false), 2000);
+    } catch (err: any) { setProfileError(err?.response?.data?.error || 'Failed to save'); }
+    finally { setProfileSaving(false); }
+  };
+
+  const handleExport = async () => {
+    setExportLoading(true);
+    try {
+      await authApi.requestDataExport();
+      const res = await authApi.getDataExport();
+      const data = res.data.data?.data;
+      if (data) {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'my-gokez-data.json'; a.click();
+        URL.revokeObjectURL(url);
+        setExportReady(true);
+      } else { alert('Export not ready. Please try again.'); }
+    } catch { alert('Failed to export data. Please try again.'); }
+    finally { setExportLoading(false); }
+  };
+
+  const handleSignOut = async () => { try { await authApi.logout(); } catch {} logout(); navigate('/'); };
+  const handleDeleteAccount = () => navigate('/delete-account');
 
   const handleShareReferral = async () => {
     const shareLink = buildReferralLink(normalizeReferralCode(referralData?.code), window.location.origin);
@@ -459,18 +526,6 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const footer = (
-    <div className="mt-2 flex flex-col items-center gap-1.5">
-      <span className="text-xs text-gray-500 dark:text-slate-400">
-        A product of{' '}
-        <span className="font-bold text-black dark:text-white">
-          Gokez Technologies Pvt. Ltd.
-        </span>
-        {' '}&copy; {new Date().getFullYear()}
-      </span>
-    </div>
-  );
-
   useEffect(() => {
     const scroller = document.querySelector<HTMLElement>('.app-scroll');
     if (!isLoggedIn && accountLoginOpen) {
@@ -588,7 +643,7 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
 
   return (
     <div className="page-shell bg-[#f7f8fa] dark:bg-slate-900 font-sans">
-      <div className={`mx-auto max-w-2xl space-y-7 px-4 pb-10 sm:px-6 sm:pb-7 ${isLoggedIn ? 'py-5 sm:py-7' : 'pt-0'}`}>
+      <div className="mx-auto max-w-2xl space-y-7 px-4 pb-0 pt-0 sm:px-6">
         {/* Sticky under the fixed header band: the prompt stays pinned at
             top-0 of the scroller while the account options scroll beneath
             it, so "Log in / Continue login" is always one tap away. The
@@ -602,11 +657,32 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
         {!isLoggedIn && (
         <div className="sticky top-0 z-30 -mx-4 overflow-hidden rounded-none border-y border-cream-200 bg-white px-4 pb-4 pt-2 shadow-[0_2px_10px_rgba(23,32,51,0.04)] dark:border-slate-700 dark:bg-slate-800 sm:px-6">
           <div className="min-w-0">
-              <p className="text-sm font-semibold text-center text-gray-500 dark:text-slate-400">Log in or sign up to access your complete account.</p>
+              <p className="mt-1 text-sm font-semibold text-gray-500 dark:text-slate-400">Log in or sign up to access your account.</p>
               <button type="button" onClick={openLogin} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-md bg-gray-800 px-3 text-sm font-semibold text-white transition-colors hover:bg-gray-900 dark:bg-gokez-700 dark:hover:bg-gokez-800">Continue login</button>
           </div>
         </div>
         )}
+
+
+
+
+        <section className="pt-3">
+          <div className="grid grid-cols-3 gap-2">
+            <button type="button" onClick={() => navigate('/orders')} className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border border-cream-200 bg-white px-2 py-2 text-center text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(23,32,51,0.03)] transition-colors hover:border-gokez-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+              <Package className="h-5 w-5 text-gokez-700 dark:text-gokez-400" aria-hidden="true" />
+              <span>Orders</span>
+            </button>
+            <button type="button" onClick={() => navigate('/feedback/')} className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border border-cream-200 bg-white px-2 py-2 text-center text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(23,32,51,0.03)] transition-colors hover:border-gokez-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+              <MessageSquare className="h-5 w-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <span>Feedback</span>
+            </button>
+            <a href={supportWhatsAppLink || `mailto:${GOKEZ_SUPPORT.email}`} target={supportWhatsAppLink ? '_blank' : undefined} rel={supportWhatsAppLink ? 'noopener noreferrer' : undefined}
+              className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border border-cream-200 bg-white px-2 py-2 text-center text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(23,32,51,0.03)] transition-colors hover:border-gokez-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+              <WhatsAppIcon className="h-5 w-5 text-green-600 dark:text-green-400" />
+              <span>Support</span>
+            </a>
+          </div>
+        </section>
 
         {!isLoggedIn && (
           <section
@@ -650,7 +726,7 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
                   </span>
                 </div>
                 <p className="mt-1 truncate text-xs font-medium text-ink dark:text-white sm:text-sm">
-                  Redeemable referral balance:
+                  Redeemable referral
                   <span className="ml-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
                     {formatReferralRupees(referralData?.stats?.redeemableNow ?? referralData?.stats?.available ?? 0)}
                   </span>
@@ -660,9 +736,9 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
                 <button
                   type="button"
                   onClick={() => void handleShareReferral()}
-                  className="flex min-h-8 items-center justify-center gap-0.5 rounded-xl bg-gray-900 px-1 text-sm font-extrabold text-white transition-colors hover:bg-black dark:bg-gokez-700 dark:hover:bg-gokez-800 sm:min-h-9 sm:px-2 sm:text-base"
+                  className="flex min-h-7 items-center justify-center rounded-lg bg-gray-900 px-2 text-xs font-bold text-white transition-colors hover:bg-black dark:bg-gokez-700 dark:hover:bg-gokez-800 sm:min-h-8 sm:text-sm"
                 >
-                  <Share className="h-4 w-4" aria-hidden="true" /> Share
+                  Share
                   <span className="sr-only">{buildReferralLink(normalizeReferralCode(referralData?.code), window.location.origin)}</span>
                 </button>
                 <button
@@ -678,63 +754,66 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
           </section>
         )}
 
+
+
         <section>
-          <div className="grid grid-cols-3 gap-2">
-            <a href={`mailto:${GOKEZ_SUPPORT.email}`} className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border border-cream-200 bg-white px-2 py-2 text-center text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(23,32,51,0.03)] transition-colors hover:border-gokez-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
-              <Headphones className="h-5 w-5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-              <span>Support</span>
-            </a>
-            <button type="button" onClick={() => navigate('/feedback/')} className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border border-cream-200 bg-white px-2 py-2 text-center text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(23,32,51,0.03)] transition-colors hover:border-gokez-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
-              <MessageSquare className="h-5 w-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-              <span>Feedback</span>
-            </button>
-            <button type="button" onClick={() => setSuggestOpen(true)} className="flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-xl border border-cream-200 bg-white px-2 py-2 text-center text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(23,32,51,0.03)] transition-colors hover:border-gokez-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
-              <Sparkles className="h-5 w-5 text-gokez-700 dark:text-gokez-400" aria-hidden="true" />
-              <span>Suggest product</span>
-            </button>
-          </div>
-          {shareNotice && <p className="mt-2 text-center text-[11px] font-medium text-gokez-700 dark:text-gokez-400" role="status">{shareNotice}</p>}
-        </section>
-
-
-
-        {(storeName || storeAddress || supportPhone || whatsappNumber) && (
-          <section>
-            <p className="mb-3 px-1 text-xs font-bold uppercase tracking-[0.05em] text-gray-500 dark:text-slate-400">Your local store</p>
-            <div className="rounded-[18px] border border-cream-200 bg-white p-4 shadow-[0_2px_10px_rgba(23,32,51,0.03)] dark:border-slate-700 dark:bg-slate-800">
-              <div className="flex items-center gap-3">
-                <div className="relative h-11 w-11 flex-shrink-0 overflow-hidden rounded-xl bg-gokez-50 dark:bg-gokez-900/30">
-                  <img src="/store_pic.webp" alt={storeName || 'Store'} className={`h-full w-full object-cover${storePicError ? ' hidden' : ''}`} onError={() => setStorePicError(true)} />
-                  {storePicError && <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-gokez-700 dark:text-gokez-300">{(storeName || 'Store').charAt(0).toUpperCase()}</span>}
+          <p className="mb-3 px-1 text-xs font-bold uppercase tracking-[0.05em] text-gray-500 dark:text-slate-400">My profile</p>
+          {profileEditing && (
+            <div className="mb-3 rounded-[18px] border border-cream-200 bg-white p-4 shadow-[0_2px_10px_rgba(23,32,51,0.03)] dark:border-slate-700 dark:bg-slate-800">
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">Name</label>
+                  <input value={profileValue} onChange={e => setProfileValue(e.target.value)} placeholder="Your name"
+                    className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-ink outline-none focus:border-gokez-400 dark:border-slate-600 dark:bg-slate-900 dark:text-white" />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[15px] font-semibold text-ink dark:text-white">{storeName || 'Your delivery store'}</p>
-                  {storeAddress && <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">({storeAddress})</p>}
-                  <p className="mt-0.5 text-[13px] text-gray-500 dark:text-slate-400">
-                    {storeName ? 'Your orders are fulfilled by this store.' : 'Order and delivery help'}
-                  </p>
+                {profileError && <p className="text-xs text-red-700 dark:text-red-300">{profileError}</p>}
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => void saveProfile()} disabled={profileSaving || !profileValue.trim()}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-gokez-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-gokez-800 disabled:opacity-60 dark:bg-gokez-600">
+                    {profileSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save
+                  </button>
+                  <button type="button" onClick={() => setProfileEditing(false)} className="min-h-9 rounded-lg px-3 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-700">Cancel</button>
+                  {profileSaved && <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Saved ✓</span>}
                 </div>
               </div>
-              {(supportPhone || whatsappNumber) && (
-                <div className="mt-4 flex gap-2 border-t border-cream-200 pt-3 dark:border-slate-700">
-                  {supportPhone && (
-                    <a href={`tel:${supportPhone}`}
-                      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-cream-200 bg-white text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(23,32,51,0.03)] transition-colors hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:border-blue-500/60">
-                      <Phone className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Call store
-                    </a>
-                  )}
-                  {whatsappNumber && (
-                    <a href={buildWhatsAppLink(whatsappNumber, 'Hi, I need help with my order on Gokez Mart.')}
-                      target="_blank" rel="noopener noreferrer"
-                      className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-cream-200 bg-white text-xs font-semibold text-ink shadow-[0_2px_10px_rgba(23,32,51,0.03)] transition-colors hover:border-green-300 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:border-green-500/60">
-                      <WhatsAppIcon className="h-4 w-4 text-green-600 dark:text-green-400" /> WhatsApp
-                    </a>
-                  )}
-                </div>
-              )}
             </div>
-          </section>
-        )}
+          )}
+          <div className="overflow-hidden rounded-[18px] border border-cream-200 bg-white shadow-[0_2px_10px_rgba(23,32,51,0.03)] dark:border-slate-700 dark:bg-slate-800">
+            <button type="button" onClick={beginProfileEdit} className="flex min-h-[56px] w-full items-center gap-3 px-4 text-left transition-colors hover:bg-gray-50 dark:hover:bg-slate-700/50">
+              <Pencil className="h-4 w-4 text-gray-500 dark:text-slate-400" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-medium text-ink dark:text-slate-300">My profile</p>
+                <p className="truncate text-[12px] text-gray-500 dark:text-slate-400">
+                  {isLoggedIn
+                    ? (phone ? `+91 ${phone}${isPhoneVerified ? ' · Verified' : ''}` : 'Edit your name and profile details')
+                    : 'Edit your name and profile details'}
+                </p>
+              </div>
+              <ChevronRight className="h-4 w-4 text-gray-300" />
+            </button>
+            <button type="button" onClick={() => navigate('/addresses')} className="flex min-h-[56px] w-full items-center gap-3 border-t border-cream-200 px-4 text-left transition-colors hover:bg-gray-50 dark:border-slate-700 dark:hover:bg-slate-700/50">
+              <MapPin className="h-4 w-4 text-gray-500 dark:text-slate-400" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-medium text-ink dark:text-slate-300">Saved addresses</p>
+                <p className="truncate text-[12px] text-gray-500 dark:text-slate-400">{defaultAddress?.address || (isLoggedIn ? 'Add or manage delivery addresses' : 'Add a delivery address')}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {isLoggedIn && addresses.length > 0 && <span className="text-[11px] font-semibold text-gray-500 dark:text-slate-400">{addresses.length}</span>}
+                <ChevronRight className="h-4 w-4 text-gray-300" />
+              </div>
+            </button>
+            {isLoggedIn && (
+              <button type="button" onClick={() => void handleExport()} disabled={exportLoading} className="flex min-h-[56px] w-full items-center gap-3 border-t border-cream-200 px-4 text-left transition-colors hover:bg-gray-50 disabled:opacity-60 dark:border-slate-700 dark:hover:bg-slate-700/50">
+                <FileDown className="h-4 w-4 flex-shrink-0 text-gray-500 dark:text-slate-400" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-medium text-ink dark:text-slate-300">Download data</p>
+                  <p className="text-[12px] text-gray-500 dark:text-slate-400">{exportLoading ? 'Preparing export...' : exportReady ? 'Downloaded ✓' : 'Export your profile, orders & history'}</p>
+                </div>
+                <ChevronRight className="h-4 w-4 text-gray-300" />
+              </button>
+            )}
+          </div>
+        </section>
 
         <section>
         <p className="mb-3 px-1 text-xs font-bold uppercase tracking-[0.05em] text-gray-500 dark:text-slate-400">Preferences</p>
@@ -818,16 +897,35 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
         </section>
 
         <section>
-        <p className="mb-3 px-1 text-xs font-bold uppercase tracking-[0.05em] text-gray-500 dark:text-slate-400">More info</p>
+        <p className="mb-3 px-1 text-xs font-bold uppercase tracking-[0.05em] text-gray-500 dark:text-slate-400">Support & feedback</p>
+        <div className="overflow-hidden rounded-[18px] border border-cream-200 bg-white shadow-[0_2px_10px_rgba(23,32,51,0.03)] dark:border-slate-700 dark:bg-slate-800">
+          <button onClick={() => setSuggestOpen(true)} className="flex min-h-[56px] w-full items-center gap-3 px-4 text-left transition-colors hover:bg-gray-50 dark:hover:bg-slate-700/50">
+            <Sparkles className="h-4 w-4 text-gray-500 dark:text-slate-400" />
+            <span className="flex-1 text-[15px] font-medium text-ink dark:text-slate-300">Suggest a product</span>
+            <ChevronRight className="h-4 w-4 text-gray-300" />
+          </button>
+          {supportPhone && (
+            <a href={`tel:${supportPhone}`} className="flex min-h-[56px] w-full items-center gap-3 border-t border-cream-200 px-4 text-left transition-colors hover:bg-gray-50 dark:border-slate-700 dark:hover:bg-slate-700/50">
+              <Phone className="h-4 w-4 flex-shrink-0 text-blue-600 dark:text-blue-400" />
+              <span className="flex-1 text-[15px] font-medium text-ink dark:text-slate-300">Call store</span>
+              <span className="text-[12px] text-gray-500 dark:text-slate-400">{supportPhone}</span>
+              <ChevronRight className="h-4 w-4 text-gray-300" />
+            </a>
+          )}
+          <button onClick={() => navigate('/grievance/')} className="flex min-h-[56px] w-full items-center gap-3 border-t border-cream-200 px-4 text-left transition-colors hover:bg-gray-50 dark:border-slate-700 dark:hover:bg-slate-700/50">
+            <MessageCircle className="h-4 w-4 text-gray-500 dark:text-slate-400" />
+            <span className="flex-1 text-[15px] font-medium text-ink dark:text-slate-300">Submit a grievance</span>
+            <ChevronRight className="h-4 w-4 text-gray-300" />
+          </button>
+        </div>
+        </section>
+
+        <section>
+        <p className="mb-3 px-1 text-xs font-bold uppercase tracking-[0.05em] text-gray-500 dark:text-slate-400">About & legal</p>
         <div className="overflow-hidden rounded-[18px] border border-cream-200 bg-white shadow-[0_2px_10px_rgba(23,32,51,0.03)] dark:border-slate-700 dark:bg-slate-800">
           <button onClick={() => navigate('/about/')} className="flex min-h-[56px] w-full items-center gap-3 px-4 text-left transition-colors hover:bg-gray-50 dark:hover:bg-slate-700/50">
             <Info className="h-4 w-4 text-gray-500 dark:text-slate-400" />
             <span className="flex-1 text-[15px] font-medium text-ink dark:text-slate-300">About</span>
-            <ChevronRight className="h-4 w-4 text-gray-300" />
-          </button>
-          <button onClick={() => navigate('/grievance/')} className="flex min-h-[56px] w-full items-center gap-3 border-t border-cream-200 px-4 text-left transition-colors hover:bg-gray-50 dark:border-slate-700 dark:hover:bg-slate-700/50">
-            <MessageCircle className="h-4 w-4 text-gray-500 dark:text-slate-400" />
-            <span className="flex-1 text-[15px] font-medium text-ink dark:text-slate-300">Submit a grievance</span>
             <ChevronRight className="h-4 w-4 text-gray-300" />
           </button>
           <button onClick={() => navigate('/privacy/')} className="flex min-h-[56px] w-full items-center gap-3 border-t border-cream-200 px-4 text-left transition-colors hover:bg-gray-50 dark:border-slate-700 dark:hover:bg-slate-700/50">
@@ -840,13 +938,29 @@ export default function AccountPage({ storeName, storeAddress, supportPhone, wha
             <span className="flex-1 text-[15px] font-medium text-ink dark:text-slate-300">Terms of service</span>
             <ChevronRight className="h-4 w-4 text-gray-300" />
           </button>
+          {isLoggedIn && (
+            <button type="button" onClick={handleDeleteAccount} className="flex min-h-[56px] w-full items-center gap-3 border-t border-cream-200 px-4 text-left transition-colors hover:bg-gray-50 dark:border-slate-700 dark:hover:bg-slate-700/50">
+              <Trash2 className="h-4 w-4 flex-shrink-0 text-gray-500 dark:text-slate-400" />
+              <span className="flex-1 text-[15px] font-medium text-ink dark:text-slate-300">Delete my account</span>
+              <ChevronRight className="h-4 w-4 text-gray-300" />
+            </button>
+          )}
+          <div className="flex min-h-[56px] w-full items-center gap-3 border-t border-cream-200 px-4 dark:border-slate-700">
+            <Info className="h-4 w-4 flex-shrink-0 text-gray-500 dark:text-slate-400" />
+            <span className="flex-1 text-[15px] font-medium text-ink dark:text-slate-300">App version</span>
+            <span className="text-[12px] text-gray-500 dark:text-slate-400">v{__APP_VERSION__}</span>
+          </div>
         </div>
         </section>
 
-        <section className="pt-1 text-center">
-          <p className="mt-6 text-xs text-gray-400 dark:text-slate-500">Version: v{__APP_VERSION__}</p>
-          {footer}
-        </section>
+        {isLoggedIn && (
+          <section className="pt-1 text-center">
+            <button type="button" onClick={handleSignOut}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/10">
+              Sign Out
+            </button>
+          </section>
+        )}
       </div>
 
       {/* "Suggest products" sheet. A bottom sheet on phones, centred on larger

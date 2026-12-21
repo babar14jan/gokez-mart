@@ -23,6 +23,7 @@ interface Props {
   initialCategoryId?: string | null;
   autoFocus?: boolean;
   onRefresh?: () => Promise<void>;
+  combosOnly?: boolean;
 }
 
 export default function CatalogSearchSheet({
@@ -33,6 +34,7 @@ export default function CatalogSearchSheet({
   initialCategoryId,
   autoFocus = false,
   onRefresh,
+  combosOnly = false,
 }: Props) {
   const colors = useThemeColors();
   const [query, setQuery] = useState(initialQuery ?? '');
@@ -59,16 +61,16 @@ export default function CatalogSearchSheet({
   const normalized = query.trim().toLowerCase();
   const ordered = useMemo(() => sortProductsForCustomer(products), [products]);
   const results = useMemo(() => {
-    if (normalized) return searchProducts(products, normalized);
-    return ordered.filter(product => !categoryId || product.categoryId === categoryId);
-  }, [normalized, products, ordered, categoryId]);
+    if (normalized) return searchProducts(products, normalized).filter(product => combosOnly ? !!product.isBundle : !product.isBundle);
+    return ordered.filter(product => (!categoryId || product.categoryId === categoryId) && (combosOnly ? !!product.isBundle : !product.isBundle));
+  }, [normalized, products, ordered, categoryId, combosOnly]);
   const suggestions = useMemo(
     () => (normalized ? results.slice(0, 8) : []),
     [normalized, results],
   );
   const categoriesWithProducts = useMemo(
-    () => categories.filter(category => products.some(product => product.categoryId === category.id)),
-    [categories, products],
+    () => categories.filter(category => products.some(product => product.categoryId === category.id && (combosOnly ? !!product.isBundle : !product.isBundle))),
+    [categories, products, combosOnly],
   );
 
   useEffect(() => {

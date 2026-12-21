@@ -1524,7 +1524,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
           <p className="text-sm font-bold text-gray-900 dark:text-white">
             {firstOrderReferralCredit
               ? `First-order referral discount: ₹${money(firstOrderReferralCredit.amount)}`
-              : `Redeemable referral balance: ₹${money(redeemableReferralBalance(referralCredits))}`}
+              : `Redeemable referral: ₹${money(redeemableReferralBalance(referralCredits))}`}
           </p>
           <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">
             {firstOrderReferralCredit

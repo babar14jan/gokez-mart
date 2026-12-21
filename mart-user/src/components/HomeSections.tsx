@@ -52,11 +52,6 @@ export function resolveSectionItems(
     }
     if (kind === 'combo' || kind === 'todays_combos') {
       list = list.filter(p => (p as any).isBundle);
-      const ids = (cfg.productIds || []) as string[];
-      if (ids.length) {
-        const byId = new Map(list.map(p => [(p as any).id, p]));
-        list = ids.map(id => byId.get(id)).filter((p): p is Product => Boolean(p));
-      }
     } else if (kind === 'fresh_vegetables') {
       list = list.filter(p => !(p as any).isBundle);
     } else if (kind === 'deals') {

@@ -24,6 +24,11 @@ export default function AboutPage() {
           <p>
             Availability depends on the stores and delivery areas currently served by {BRAND_NAME}.
           </p>
+          <p className="text-center text-xs text-gray-500 dark:text-slate-400">
+            A product of{' '}
+            <span className="font-bold text-black dark:text-white">{PARENT_COMPANY} Pvt. Ltd.</span>
+            {' '}&copy; {new Date().getFullYear()}
+          </p>
         </div>
 
         <div className="mt-6 grid grid-cols-4 items-center gap-1.5">

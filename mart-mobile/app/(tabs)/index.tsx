@@ -262,7 +262,7 @@ export default function HomeScreen() {
   );
 
   const browseProducts = useMemo(() => {
-    const scoped = activeCat === 'all' ? products : products.filter(product => product.categoryId === activeCat);
+    const scoped = (activeCat === 'all' ? products : products.filter(product => product.categoryId === activeCat)).filter(product => !product.isBundle);
     return scoped;
   }, [products, activeCat]);
 
@@ -270,6 +270,10 @@ export default function HomeScreen() {
     const kind = section.kind ?? section.sectionKey ?? '';
     if (kind === 'deals') {
       router.push('/deals' as any);
+      return;
+    }
+    if (kind === 'combo' || kind === 'todays_combos') {
+      router.push({ pathname: '/search', params: { combos: '1' } } as any);
       return;
     }
     const slug = section.config?.categorySlug ?? section.config?.categorySlugs?.[0];
