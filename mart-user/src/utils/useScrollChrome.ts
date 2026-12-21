@@ -4,9 +4,8 @@ import { useEffect, useState, type RefObject } from 'react';
 // (Navbar row 1 min-h-[44px]) and the bottom nav overlay.
 const REST_BAND_PX = 96;   // near the top: chrome always shown, accumulator zeroed
 const HIDE_AFTER_PX = 96;  // decisive downward travel before hiding
-const SHOW_AFTER_PX = 64;  // MUST exceed the header band's height (44px row)
 const BOTTOM_SLACK_PX = 2; // sub-pixel slack for the end-of-page test
-const IDLE_NAV_REVEAL_MS = 350;
+const IDLE_NAV_HIDE_MS = 1200;
 
 /**
  * ONE scroll controller for the app chrome: the Navbar delivery row and the
@@ -18,7 +17,12 @@ const IDLE_NAV_REVEAL_MS = 350;
 export interface ScrollChromeState {
   /** Travel-driven: hides the delivery row (in-flow) on downward scrolling. */
   hidden: boolean;
-  /** Same, but forced OFF at the end of the page (the nav is an overlay). */
+  /**
+   * Same travel state, but the nav stays visible while the user is
+   * scrolling and hides only after IDLE_NAV_HIDE_MS of inactivity
+   * while the header row is hidden. Forced OFF at the end of the page
+   * (the nav is an overlay).
+   */
   navHidden: boolean;
 }
 
@@ -28,6 +32,7 @@ export function useScrollChrome(
   extraScrollEl: HTMLElement | null = null,
 ): ScrollChromeState {
   const [hidden, setHidden] = useState(false);
+  const [idleHidden, setIdleHidden] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
 
   useEffect(() => {
@@ -43,6 +48,7 @@ export function useScrollChrome(
     if (elements.length === 0) return;
 
     setHidden(false);
+    setIdleHidden(false);
     setAtEnd(false);
 
     let idleTimer: number | null = null;
@@ -54,9 +60,9 @@ export function useScrollChrome(
       }
     };
 
-    const scheduleIdleNavReveal = () => {
+    const scheduleIdleNavHide = () => {
       clearIdleTimer();
-      idleTimer = window.setTimeout(() => setHidden(false), IDLE_NAV_REVEAL_MS);
+      idleTimer = window.setTimeout(() => setIdleHidden(true), IDLE_NAV_HIDE_MS);
     };
 
     const state = new Map<
@@ -68,7 +74,7 @@ export function useScrollChrome(
     for (const el of elements) {
       state.set(el, { last: el.scrollTop, acc: 0, atEnd: false });
       const onScroll = () => {
-        scheduleIdleNavReveal();
+        scheduleIdleNavHide();
 
         const s = state.get(el);
         if (!s) return;
@@ -86,13 +92,8 @@ export function useScrollChrome(
         } else if (y <= REST_BAND_PX) {
           setHidden(false);
           s.acc = 0;
-        } else if (s.atEnd && delta < 0) {
-          setHidden(false);
-          s.acc = 0;
         } else if (s.acc > HIDE_AFTER_PX) {
           setHidden(true);
-        } else if (s.acc < -SHOW_AFTER_PX) {
-          setHidden(false);
         }
 
         s.last = y;
@@ -107,5 +108,5 @@ export function useScrollChrome(
     };
   }, [enabled, scrollRef, extraScrollEl]);
 
-  return { hidden, navHidden: hidden && !atEnd };
+  return { hidden, navHidden: hidden && !atEnd && idleHidden };
 }

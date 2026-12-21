@@ -179,15 +179,15 @@ describe('welcome visual', () => {
     assert.equal(manifest.background_color, '#FFD34D');
   });
 
-  test('scrolling restores the original grid-template-rows header collapse and the nav idle reveal', () => {
+  test('scrolling restores the original grid-template-rows header collapse and the nav idle hide', () => {
     const chrome = readSrc('../src/utils/useScrollChrome.ts');
     const css = readSrc('../src/index.css');
     const navbar = readSrc('../src/components/Navbar.tsx');
     const app = readSrc('../src/App.tsx');
     const nav = readSrc('../src/components/BottomNav.tsx');
     assert.match(chrome, /hidden: boolean/);
-    assert.match(chrome, /navHidden: hidden && !atEnd/);
-    assert.match(chrome, /IDLE_NAV_REVEAL_MS/);
+    assert.match(chrome, /navHidden: hidden && !atEnd && idleHidden/);
+    assert.match(chrome, /IDLE_NAV_HIDE_MS/);
     assert.match(css, /transition: grid-template-rows 220ms cubic-bezier\(0\.32, 0\.72, 0, 1\);/);
     assert.match(css, /header\.band-collapsed \.band-row/);
     assert.match(navbar, /deliveryHidden/);

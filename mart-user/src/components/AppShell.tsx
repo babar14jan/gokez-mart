@@ -30,10 +30,11 @@ interface AppShellProps {
   bottomNav?: ReactNode;
   /**
    * Hides the bottom nav with a transform (useScrollChrome's navHidden: the
-   * header's travel state, except it returns at the end of a page). The nav is
-   * an overlay and the scroller reserves its height with constant padding, so
-   * toggling this never changes layout, content height, or scrollTop — no
-   * clamp, no shake.
+   * nav stays visible while scrolling and hides only after the idle window
+   * while the header row is hidden; it returns at the end of a page). The
+   * nav is an overlay and the scroller reserves its height with constant
+   * padding, so toggling this never changes layout, content height, or
+   * scrollTop — no clamp, no shake.
    */
   bottomNavHidden?: boolean;
   /** Page content, rendered inside the single scroll area. */

@@ -819,8 +819,9 @@ html, body { overscroll-behavior-y: none; }
     transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0s;
   }
 
-  /* Hidden state — driven by useScrollChrome() (the navHidden flag, derived
-     from the header's travel state but forced back at the end of a page), so
+  /* Hidden state — driven by useScrollChrome() (the navHidden flag: the nav
+     stays visible while scrolling and hides only after the idle window
+     while the header row is hidden; forced back at the end of a page), so
      the two chrome elements still move in one commit. */
   .app-bottom-nav.nav-hidden {
     transform: translate3d(0, 100%, 0);
