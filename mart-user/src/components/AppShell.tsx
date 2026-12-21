@@ -111,14 +111,13 @@ export default function AppShell({
       {/* iOS 26 Safari derives the bottom browser-bar tint from the
           background-color of a fixed element that touches that edge — the
           theme-color meta is ignored. The bottom strip pins that edge to the
-          shared nav colour (brand green / dark), matching the top bar. The
-          TOP edge needs no strip: the header band (Navbar) already sits at the
-          top of the frame with a green background that covers the safe-area
-          inset, so Safari samples the header itself and the status bar matches
-          exactly — no seam, and nothing overlays the header content. index.css
-          shows the remaining strip only on iOS (display:none elsewhere), so
-          Android and desktop are untouched. aria-hidden + pointer-events:none:
-          pure paint. */}
+          neutral app/nav colour (dark in dark mode), separating it from the
+          yellow in-app header. The TOP edge needs no strip: the header band
+          (Navbar) already sits at the top of the frame with a green/yellow
+          background that covers the safe-area inset, so Safari samples the
+          header itself. index.css shows the strip only on iOS (display:none
+          elsewhere), so Android and desktop are untouched. aria-hidden +
+          pointer-events:none: pure paint. */}
       <div className="app-tint-bottom" aria-hidden="true" />
     </div>
   );

@@ -136,9 +136,10 @@ describe('welcome visual', () => {
     const nativeApp = readSrc('../src/services/nativeApp.ts');
     assert.match(app, /const effectiveDark = isDark && !loginActive && !permissionsActive && !welcomeActive;/);
     assert.match(app, /const themeColor = effectiveDark \? APP_CHROME_DARK : APP_CHROME_LIGHT;/);
-    assert.match(nav, /bg-\[#f7f8fa\]/);
-    assert.match(nav, /dark:bg-slate-900/);
-    assert.match(css, /\.app-tint-bottom \{[\s\S]*?background-color: #f7f8fa;/);
+    assert.match(nav, /(?:^|[\s"`])bg-white(?:[\s"`]|$)/);
+    assert.match(nav, /dark:bg-slate-800(?!\/)/);
+    assert.match(css, /--app-nav-bg: #ffffff;/);
+    assert.match(css, /\.app-tint-bottom \{[\s\S]*?background-color: var\(--app-nav-bg, #f7f8fa\);/);
     assert.match(css, /\.dark \.app-tint-bottom \{[\s\S]*?background-color: #18191a;/);
     assert.match(css, /\.app-shell\.permissions-active \.app-tint-bottom \{[\s\S]*?background-color: #FFD34D;/);
     assert.match(app, /classList\.toggle\('onboarding-page-open', onboardingActive\)/);
@@ -149,7 +150,7 @@ describe('welcome visual', () => {
     const html = readSrc('../index.html');
     assert.match(html, /localStorage\.getItem\('mart-theme'\)/);
     assert.match(html, /classList\.add\('dark'\)[\s\S]*?classList\.remove\('dark'\)/);
-    assert.match(html, /setAttribute\('content', isDark \? '#18191a' : '#FFD34D'\)/);
+    assert.match(html, /setAttribute\('content', isDark \? '#18191a' : '#f7f8fa'\)/);
     assert.match(html, /!window\.location\.search/);
     const rootBranch = app.slice(app.indexOf("if (path === '/') {"), app.indexOf('// Unrecognized/private routes'));
     const signedOutRoot = rootBranch.slice(rootBranch.indexOf('if (!welcomeSeen) {'));
@@ -164,8 +165,19 @@ describe('welcome visual', () => {
     const css = readSrc('../src/index.css');
     const html = readSrc('../index.html');
     const manifest = JSON.parse(readSrc('../public/manifest.json'));
-    assert.equal((nav.match(/label: '/g) || []).length, 4);
-    assert.match(nav, /grid-cols-4/);
+    assert.equal((nav.match(/label: '/g) || []).length, 3);
+    assert.match(nav, /Freshness/);
+    assert.match(nav, /grid-cols-3/);
+    assert.match(nav, /rounded-\[30px\] bg-white/);
+    assert.match(nav, /rounded-full bg-white/);
+    assert.match(nav, /aria-label="Freshness"/);
+    assert.match(nav, /src="\/fresh_icon\.webp"/);
+    assert.match(nav, /h-12 w-12 shrink-0/);
+    assert.match(nav, /h-10 w-10 object-contain/);
+    assert.doesNotMatch(nav, /bg-white\/|backdrop-blur/);
+    assert.match(nav, /shadow-\[0_6px_24px/);
+    assert.match(css, /left: var\(--app-bottom-nav-side, 1rem\)/);
+    assert.match(css, /bottom: calc\(var\(--app-bottom-nav-gap, 0\.75rem\) \+ env\(safe-area-inset-bottom, 0px\)\)/);
     assert.match(nav, /onFreshness/);
     assert.doesNotMatch(nav, /id: 'explore'|id: 'orders'|nav-veg-icon/);
     assert.match(sheet, /compact-tabs/);
@@ -175,7 +187,7 @@ describe('welcome visual', () => {
     assert.match(css, /\.compact-tab\[aria-selected="true"\]/);
     assert.doesNotMatch(css, /\.nav-veg-icon/);
     assert.doesNotMatch(html, /fresh_icon\.webp/);
-    assert.equal(manifest.theme_color, '#FFD34D');
+    assert.equal(manifest.theme_color, '#f7f8fa');
     assert.equal(manifest.background_color, '#FFD34D');
   });
 
@@ -194,7 +206,7 @@ describe('welcome visual', () => {
     assert.match(navbar, /grid-rows-\[0fr\] sm:grid-rows-\[1fr\]/);
     assert.doesNotMatch(navbar, /text-\[13px\] font-extrabold/);
     assert.match(app, /deliveryHidden=\{chromeHidden\}/);
-    assert.match(nav, /whitespace-nowrap text-\[10px\]/);
+    assert.match(nav, /whitespace-nowrap text-\[11px\]/);
     assert.doesNotMatch(nav, /truncate text-\[11px\]/);
     assert.match(nav, /h-6 w-6/);
     assert.match(nav, /width=\{24\} height=\{24\}/);

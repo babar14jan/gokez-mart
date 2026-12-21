@@ -131,12 +131,10 @@ html, body { overscroll-behavior-y: none; }
   }
 }
 
-/* Bottom navigation. The bar itself no longer moves: AppShell wraps it in an
-   absolutely positioned .app-bottom-nav overlay and animates THAT, so this
-   element only has to keep the home-indicator area painted. translate3d(0,0,0)
-   promotes the layer (helps iOS repaint the bar over the scroller). */
+/* The floating pill is painted by .mobile-bottom-nav; this overlay only
+   positions and animates it. translate3d(0,0,0) promotes the layer so iOS
+   repaints it cleanly over the scroller. */
 .mobile-bottom-nav {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
   transform: translate3d(0, 0, 0);
 }
 
@@ -186,9 +184,11 @@ html, body { overscroll-behavior-y: none; }
     --chrome-top: 0px;
     --app-yellow: #FFD34D;
     --app-green: #087a43;
-    --app-nav-bg: #f7f8fa;
+    --app-nav-bg: #ffffff;
     --app-delivery-h: 2.75rem;
     --app-compact-tab-h: 2.25rem;
+    --app-bottom-nav-side: 1rem;
+    --app-bottom-nav-gap: 0.75rem;
     --app-bottom-nav-h: 3.5rem;
   }
 
@@ -398,7 +398,7 @@ html, body { overscroll-behavior-y: none; }
   .app-shell,
   .app-viewport-overlay {
     top: var(--chrome-top, 0px);
-    bottom: calc(var(--vv-bottom, 0px) - env(safe-area-inset-bottom, 0px));
+    bottom: var(--vv-bottom, 0px);
   }
 
   /* Installed PWA has no browser toolbar, so the `--vv-bottom` strip that lifts
@@ -406,15 +406,14 @@ html, body { overscroll-behavior-y: none; }
      strip in standalone (the status-bar / home-indicator areas), which was
      lifting the shell and leaving a gap above the nav that neither the browser
      tab nor mart-hub's plain `bottom: 0` nav has. In standalone the frame only
-     has to reach the physical screen bottom, which is the pre-toolbar value:
-     minus the bottom safe-area. `.installed-pwa` is set on <html> before first
-     paint (index.html), so this is the same signal the splash swap uses.
-     env(safe-area-inset-bottom) is 0 on Android, so `bottom` stays 0 there and
-     the tab/Android geometry is untouched. */
+     has to reach the physical screen bottom, which is the pre-toolbar value.
+     `.installed-pwa` is set on <html> before first paint (index.html), so this
+     is the same signal the splash swap uses. The floating nav adds its own
+     safe-area gap; the frame itself must stop at the visible bottom. */
   .installed-pwa .app-shell,
   .installed-pwa .app-viewport-overlay {
     top: 0;
-    bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+    bottom: 0;
   }
 
   html:not(.installed-pwa) .catalog-overlay.app-viewport-overlay {
@@ -479,7 +478,7 @@ html, body { overscroll-behavior-y: none; }
   .app-tint-bottom {
     bottom: 0;
     height: 12px;
-    background-color: #f7f8fa;
+    background-color: var(--app-nav-bg, #f7f8fa);
   }
 
   .dark .app-tint-bottom {
@@ -790,22 +789,19 @@ html, body { overscroll-behavior-y: none; }
     margin-left: 0;
   }
 
-  /* ---- Bottom nav overlay ---------------------------------------------
+  /* ---- Floating bottom nav overlay -------------------------------------
      The nav is absolutely positioned over the scroller and hidden by a
-     TRANSFORM, never by collapsing an in-flow box. This is the whole point of
-     the architecture: a flex-child nav that collapses changes the scrollport
-     height mid-scroll, which shrinks the max scrollTop, clamps it, and yanks
-     the content down — the "shake" the old auto-hide showed near the bottom of
-     a page. A transform is compositor-only: layout, content height, and
-     scrollTop never change, so hide/show is immune to clamping.
+     TRANSFORM, never by collapsing an in-flow box. A flex-child nav that
+     collapses changes the scrollport height mid-scroll, shrinks max scrollTop,
+     clamps it, and yanks the content down — the "shake" the old auto-hide
+     showed near the bottom of a page. A transform is compositor-only: layout,
+     content height, and scrollTop never change.
 
-     The scroller therefore reserves the nav's height with a CONSTANT bottom
-      padding (--app-bottom-nav-h row + safe area — keep in sync with the h-14 row
-      and .mobile-bottom-nav's padding). Content clears the bar exactly as it did
-     when the nav was in flow, and nothing shifts when the chrome toggles. */
+     The reserved strip includes the pill's row, its gap from the bottom edge,
+     and the safe area. It stays constant while the chrome toggles. */
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .app-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + var(--app-bottom-nav-gap, 0.75rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the nav is display:none, so drop the reserved strip too —
@@ -817,9 +813,9 @@ html, body { overscroll-behavior-y: none; }
 
   .app-bottom-nav {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: var(--app-bottom-nav-side, 1rem);
+    right: var(--app-bottom-nav-side, 1rem);
+    bottom: calc(var(--app-bottom-nav-gap, 0.75rem) + env(safe-area-inset-bottom, 0px));
     z-index: 40;
     visibility: visible;
     /* The nav is the one chrome piece that can still be time-animated: it is
@@ -941,7 +937,7 @@ html, body { overscroll-behavior-y: none; }
 
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .categories-pane {
-      height: calc(100% + var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
+      height: calc(100% + var(--app-bottom-nav-h, 3.5rem) + var(--app-bottom-nav-gap, 0.75rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the scroller drops its reserved strip (see .input-focused
@@ -951,7 +947,7 @@ html, body { overscroll-behavior-y: none; }
     }
 
     .app-shell.has-bottom-nav .categories-pane .categories-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + var(--app-bottom-nav-gap, 0.75rem) + env(safe-area-inset-bottom, 0px));
     }
 
     .input-focused .app-shell.has-bottom-nav .categories-pane .categories-scroll {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, ShoppingCart, X } from 'lucide-react';
 import type { Product } from '../services/api';
-import ComboRowCard from './ComboRowCard';
+import ProductCard from './ProductCard';
 import PageHeader from './PageHeader';
 import { useCartStore } from '../store/cartStore';
 import { useKeyboardDismiss } from '../utils/useKeyboardDismiss';
@@ -103,8 +103,8 @@ export default function ComboSheet({ title, products, itemNoun = 'combo', onClos
               <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
                 {matches.length} {matches.length === 1 ? itemNoun : itemNounPlural}
               </p>
-              <div className="flex flex-col">
-                {matches.map(product => <ComboRowCard key={product.id} product={product} />)}
+              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
+                {matches.map(product => <ProductCard key={product.id} product={product} />)}
               </div>
             </>
           ) : (
