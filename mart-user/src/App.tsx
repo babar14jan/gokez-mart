@@ -702,8 +702,9 @@ export default function App() {
   const desktopCheckoutScrollRef = useRef<HTMLDivElement>(null);
   useContainTopPull(mobileCheckoutScrollRef, checkoutActive);
   useContainTopPull(desktopCheckoutScrollRef, checkoutActive);
-  // ONE controller for the bottom nav. The header stays fixed so page content
-  // scrolls under it at the finger's speed on iOS and Android.
+  // ONE controller for the header row and bottom nav. The header's row slides
+  // inside a fixed band, so the scrollport never changes and page content
+  // scrolls at the finger's speed on iOS and Android.
   const chromeAutoHide = !onboardingActive && !checkoutActive && !accountSubPage && view !== 'account';
   const { navHidden } = useScrollChrome(scrollRef, chromeAutoHide, categoriesPaneEl);
   const pullStart = useRef<{ x: number; y: number } | null>(null);

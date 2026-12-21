@@ -91,11 +91,11 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
     <>
       {zones.length <= 1 ? (
         selectedZone && (
-          <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
+          <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="whitespace-nowrap text-[13px] font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
-              <p className="truncate text-[11px] font-normal leading-tight text-black/80 dark:text-slate-300">
+              <p className="truncate text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
+              <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone.name}
               </p>
             </div>
@@ -104,11 +104,11 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
       ) : (
         <div className="relative">
           <button onClick={() => setZoneOpen(o => !o)}
-            className="flex min-w-0 items-center gap-1 hover:opacity-80 transition-opacity">
+            className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
             {zoneLogo}
             <div className="min-w-0 text-left">
-              <p className="whitespace-nowrap text-[13px] font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
-              <p className="truncate text-[11px] font-normal leading-tight text-black/80 dark:text-slate-300">
+              <p className="truncate text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
+              <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone ? selectedZone.name : 'Select area'}
               </p>
             </div>
@@ -187,9 +187,10 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
           Profile header so every header matches.
 
           Kept at a fixed height on every device so the scrollport never
-          changes and page content moves only with the finger. */}
+          changes; its content slides up inside the band, leaving the search
+          row visible while page content keeps moving with the finger. */}
       <div className="band-delivery grid">
-        <div className="min-h-0 overflow-hidden">
+        <div className="band-slide min-h-0 overflow-hidden">
           <div className="mx-auto flex min-h-[44px] max-w-6xl items-center gap-3 page-x">
 
             {/* Location / account identity — left. flex-1 + min-w-0 gives it half of
@@ -231,7 +232,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
 
             {/* Right slot — balances the left identity so the nav stays centred.
                 Holds the account button, then the cart at the far right. */}
-            <div className="flex flex-1 items-center justify-end gap-1">
+            <div className="hidden flex-1 items-center justify-end gap-1 sm:flex">
               {activeView !== 'account' && (
               <button onClick={() => onNavChange('account')} aria-label="Account"
                 className="hidden items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 dark:text-slate-200 sm:flex lg:px-3">

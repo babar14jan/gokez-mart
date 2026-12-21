@@ -179,16 +179,24 @@ describe('welcome visual', () => {
     assert.equal(manifest.background_color, '#FFD34D');
   });
 
-  test('scrolling keeps the header fixed instead of resizing the scrollport', () => {
+  test('scrolling slides the header inside its fixed band and restores the nav', () => {
     const chrome = readSrc('../src/utils/useScrollChrome.ts');
     const css = readSrc('../src/index.css');
     const navbar = readSrc('../src/components/Navbar.tsx');
     const app = readSrc('../src/App.tsx');
-    assert.doesNotMatch(chrome, /--band-collapse/);
-    assert.doesNotMatch(css, /--band-collapse|band-collapsed/);
+    const nav = readSrc('../src/components/BottomNav.tsx');
+    assert.match(chrome, /--band-collapse/);
+    assert.match(chrome, /NAV_IDLE_REVEAL_MS/);
+    assert.match(css, /\.band-slide/);
+    assert.match(css, /transform: translate3d\(0, calc\(-1 \* var\(--band-collapse, 0px\)\), 0\)/);
+    assert.doesNotMatch(css, /height: calc\(var\(--app-delivery-h[^\n]*--band-collapse/);
     assert.match(css, /\.band-delivery \{\s*height: var\(--app-delivery-h, 2\.75rem\);/);
-    assert.doesNotMatch(navbar, /deliveryHidden|band-collapsed/);
+    assert.match(navbar, /band-slide/);
+    assert.match(navbar, /hidden flex-1 items-center justify-end gap-1 sm:flex/);
+    assert.doesNotMatch(navbar, /deliveryHidden|band-collapsed|text-\[13px\] font-extrabold/);
     assert.doesNotMatch(app, /deliveryHidden|chromeHidden/);
+    assert.match(nav, /whitespace-nowrap text-\[10px\]/);
+    assert.doesNotMatch(nav, /truncate text-\[11px\]/);
   });
 
   test('the effective light route uses the resolved route, not the raw path', () => {
