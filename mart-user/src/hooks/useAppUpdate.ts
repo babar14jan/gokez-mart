@@ -200,6 +200,7 @@ export function useAppUpdate() {
       // is no previous value to compare against — but the running build can
       // still be older than what the server serves.
       const stale = Boolean(MY_BUILD) && Boolean(v) && v !== MY_BUILD;
+      const coldStale = first && stale;
 
       // Report the state so the launch splash knows whether it may come down.
       useUpdateStore.getState().set({ checked: true, stale, mode: updateMode });
@@ -220,8 +221,9 @@ export function useAppUpdate() {
 
       // Record the new id so a later poll cannot trigger the same swap twice.
       currentVersion.current = v;
-      // force = land the new build now; silent = wait for the app to be hidden.
-      if (updateMode === 'force') forceSwap();
+      // force and stale cold launches land the new build now; silent active
+      // sessions still wait for the app to be hidden.
+      if (coldStale || updateMode === 'force') forceSwap();
       else stageUpdate();
     } catch {}
   };

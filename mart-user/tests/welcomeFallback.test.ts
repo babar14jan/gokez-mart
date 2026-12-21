@@ -167,6 +167,13 @@ describe('welcome visual', () => {
     assert.match(html, /window\.__gokezBooted && root && root\.childElementCount > 0/);
   });
 
+  test('a stale installed PWA swaps on cold launch even in silent mode', () => {
+    const hook = readSrc('../src/hooks/useAppUpdate.ts');
+    assert.match(hook, /const coldStale = first && stale;/);
+    assert.match(hook, /if \(coldStale \|\| updateMode === 'force'\) forceSwap\(\);/);
+    assert.match(hook, /else stageUpdate\(\);/);
+  });
+
   test('the mobile app shell uses four compact tabs and a shared brand theme', () => {
     const nav = readSrc('../src/components/BottomNav.tsx');
     const sheet = readSrc('../src/components/CatalogSearchSheet.tsx');
