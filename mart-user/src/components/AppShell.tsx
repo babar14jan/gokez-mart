@@ -10,10 +10,10 @@ interface AppShellProps {
   onTouchCancel?: TouchEventHandler<HTMLDivElement>;
   /**
    * Header band rendered ABOVE the scroll area, as a fixed flex child of the
-   * frame (e.g. Navbar + StoreStatusStrip). It never scrolls with the page;
-   * its first row slides up and out of view while the scrollport stays the
-   * same size. Any in-page element that must "stay under the header" uses
-   * `sticky top-0` inside `.app-scroll` — no magic offsets.
+   * frame (e.g. Navbar + StoreStatusStrip). The first row collapses in flow,
+   * so the search row moves up with it. Any in-page element that must "stay
+   * under the header" uses `sticky top-0` inside `.app-scroll` — no magic
+   * offsets.
    */
   header?: ReactNode;
   /**

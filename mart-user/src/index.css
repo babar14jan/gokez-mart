@@ -174,7 +174,6 @@ html, body { overscroll-behavior-y: none; }
     --vv-top: 0px;
     --vv-bottom: 0px;
     --chrome-top: 0px;
-    --band-collapse: 0px;
     --app-yellow: #FFD34D;
     --app-green: #087a43;
     --app-nav-bg: #f7f8fa;
@@ -731,27 +730,39 @@ html, body { overscroll-behavior-y: none; }
   @media (min-width: 640px) { .page-x { padding-left: 1.5rem; padding-right: 1.5rem; } }
   @media (min-width: 1024px) { .page-x { padding-left: 2rem; padding-right: 2rem; } }
 
-  /* Search / Orders-tab rows that sit directly under the delivery row. */
+  /* Search / Orders-tab rows that sit directly under the delivery row. While
+     that row is open they hug it with a 2px top pad; once it collapses (scroll
+     up, or focusing a band search field) the row becomes the band's first
+     child, so its top pad matches the 4px bottom pad — the field then has the
+     same breathing room above and below. */
   .band-row {
     padding-top: 0.125rem;
+    transition: padding-top 220ms cubic-bezier(0.32, 0.72, 0, 1);
   }
-
-  /* The delivery row is fixed at the app bar height. Changing it during
-     scroll resizes the flex sibling below it and doubles the content travel,
-     which reads as a jump on both iOS and Android. */
-  .band-delivery {
-    height: var(--app-delivery-h, 2.75rem);
-    overflow: hidden;
-  }
-
+  header.band-collapsed .band-row { padding-top: 0.25rem; }
   @media (max-width: 639.98px) {
-    .band-delivery {
-      transform: translate3d(0, calc(-1 * var(--band-collapse, 0px)), 0);
-      transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
-      will-change: transform;
-    }
+    header:has(#band-search-slot input:focus) .band-row { padding-top: 0.25rem; }
+  }
+
+  /* The delivery row's height collapse. `grid-template-rows` is the only
+     in-flow animation in the chrome (it has to be: collapsing an in-flow row is
+     what grows the scrollport instead of clamping it). The iOS-style curve and
+     a slightly longer 220ms make the same 44px read as a slide instead of a
+     snap; a compositor-only translate cannot be used here because the row must
+     stop occupying height. */
+  .band-delivery {
+    transition: grid-template-rows 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  /* Fresh/Categories: focusing the band's search field collapses the delivery
+     row exactly like a downward scroll does, so the field (and the keyboard's
+     suggestion area under it) rises to the top. The portaled input is still a
+     DOM child of the band slot, so :has() reaches it. Scoped to the search
+     input, so buttons in row 1 never trigger it, and mobile only: the centred
+     desktop nav lives in that row and must stay open. */
+  @media (max-width: 639.98px) {
     header:has(#band-search-slot input:focus) .band-delivery {
-      transform: translate3d(0, -100%, 0);
+      grid-template-rows: 0fr;
     }
   }
 

@@ -16,6 +16,7 @@ interface NavbarProps {
   onCheckout: () => void;
   onSearchOpen: () => void;
   searchPrompt: string;
+  deliveryHidden?: boolean;
   cartActive?: boolean;
   estimatedDelivery?: string;
   /**
@@ -169,7 +170,7 @@ const navItems = [
   { id: 'fresh',      label: 'Freshness',  image: '/Daily.webp' },
 ] as const;
 
-export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, cartActive = false, estimatedDelivery, storeClosedResumeLabel }: NavbarProps) {
+export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel }: NavbarProps) {
   const totalItems = useCartStore(s => s.totalItems());
   const name = useCustomerAuthStore(s => s.name);
   const isLoggedIn = useCustomerAuthStore(s => s.isLoggedIn);
@@ -181,15 +182,17 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
         never scrolls with the page. `relative z-40` (not sticky) — it is a
         flex child of the frame now, and the z-index keeps it above in-page
         sticky content (search rows, cards) that pin at top-0 of the scroller. */}
-    <header className="relative z-40 bg-[#FFD34D] pt-[env(safe-area-inset-top)] shadow-sm dark:bg-[#18191a]">
+    <header className={`relative z-40 bg-[#FFD34D] pt-[env(safe-area-inset-top)] shadow-sm dark:bg-[#18191a] ${deliveryHidden ? 'band-collapsed' : ''}`}>
 
       {/* Row 1 — 44px (2.75rem), the same app-bar height as PageHeader and the
           Profile header so every header matches.
 
-          Kept at a fixed height on every device so the scrollport never
-          changes; the row slides up inside the band, leaving the search
-          row visible while page content keeps moving with the finger. */}
-      <div className="band-delivery grid">
+          Auto-hide: grid-rows 1fr↔0fr with a 150ms transition, driven by
+          the shared useScrollChrome() state (deliveryHidden prop) — never by
+          a local listener. The row is clipped, not unmounted, so the zone
+          dropdown keeps its state. sm:grid-rows-[1fr] pins the row open on
+          desktop: the centred nav pills live in this row. */}
+      <div className={`band-delivery grid transition-[grid-template-rows] duration-150 ${deliveryHidden ? 'grid-rows-[0fr] sm:grid-rows-[1fr]' : 'grid-rows-[1fr]'}`}>
         <div className="min-h-0 overflow-hidden">
           <div className="mx-auto flex min-h-[44px] max-w-6xl items-center gap-3 page-x">
 

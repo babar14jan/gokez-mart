@@ -702,11 +702,10 @@ export default function App() {
   const desktopCheckoutScrollRef = useRef<HTMLDivElement>(null);
   useContainTopPull(mobileCheckoutScrollRef, checkoutActive);
   useContainTopPull(desktopCheckoutScrollRef, checkoutActive);
-  // ONE controller for the header row and bottom nav. The header's row slides
-  // inside a fixed band, so the scrollport never changes and page content
-  // scrolls at the finger's speed on iOS and Android.
+  // ONE controller for the header row and bottom nav. The delivery row
+  // collapses in flow, so the search row moves up with it.
   const chromeAutoHide = !onboardingActive && !checkoutActive && !accountSubPage && view !== 'account';
-  const { navHidden } = useScrollChrome(scrollRef, chromeAutoHide, categoriesPaneEl);
+  const { hidden: chromeHidden, navHidden } = useScrollChrome(scrollRef, chromeAutoHide, categoriesPaneEl);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
   const pullDistance = useRef(0);
   const [pullDistanceVisible, setPullDistanceVisible] = useState(0);
@@ -1719,6 +1718,7 @@ export default function App() {
           onCheckout={handleCheckout}
           onSearchOpen={() => openCatalogSearch()}
           searchPrompt={searchPrompt}
+          deliveryHidden={chromeHidden}
           cartActive={checkoutActive}
           estimatedDelivery={settings.estimated_delivery}
           storeClosedResumeLabel={openState?.isOpen === false ? storeResumeLabel : null}

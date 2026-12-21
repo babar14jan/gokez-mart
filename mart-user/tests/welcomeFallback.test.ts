@@ -179,23 +179,21 @@ describe('welcome visual', () => {
     assert.equal(manifest.background_color, '#FFD34D');
   });
 
-  test('scrolling slides the header inside its fixed band and restores the nav', () => {
+  test('scrolling restores the original grid-template-rows header collapse and the nav idle reveal', () => {
     const chrome = readSrc('../src/utils/useScrollChrome.ts');
     const css = readSrc('../src/index.css');
     const navbar = readSrc('../src/components/Navbar.tsx');
     const app = readSrc('../src/App.tsx');
     const nav = readSrc('../src/components/BottomNav.tsx');
-    assert.match(chrome, /--band-collapse/);
-    assert.match(chrome, /NAV_IDLE_REVEAL_MS/);
-    assert.match(css, /\.band-delivery \{/);
-    assert.match(css, /transform: translate3d\(0, calc\(-1 \* var\(--band-collapse, 0px\)\), 0\)/);
-    assert.doesNotMatch(css, /height: calc\(var\(--app-delivery-h[^\n]*--band-collapse/);
-    assert.match(css, /\.band-delivery \{\s*height: var\(--app-delivery-h, 2\.75rem\);/);
-    assert.doesNotMatch(css, /\.band-slide/);
-    assert.match(navbar, /<div className="min-h-0 overflow-hidden">/);
-    assert.match(navbar, /hidden flex-1 items-center justify-end gap-1 sm:flex/);
-    assert.doesNotMatch(navbar, /deliveryHidden|band-collapsed|text-\[13px\] font-extrabold/);
-    assert.doesNotMatch(app, /deliveryHidden|chromeHidden/);
+    assert.match(chrome, /hidden: boolean/);
+    assert.match(chrome, /navHidden: hidden && !atEnd/);
+    assert.match(chrome, /IDLE_NAV_REVEAL_MS/);
+    assert.match(css, /transition: grid-template-rows 220ms cubic-bezier\(0\.32, 0\.72, 0, 1\);/);
+    assert.match(css, /header\.band-collapsed \.band-row/);
+    assert.match(navbar, /deliveryHidden/);
+    assert.match(navbar, /grid-rows-\[0fr\] sm:grid-rows-\[1fr\]/);
+    assert.doesNotMatch(navbar, /text-\[13px\] font-extrabold/);
+    assert.match(app, /deliveryHidden=\{chromeHidden\}/);
     assert.match(nav, /whitespace-nowrap text-\[10px\]/);
     assert.doesNotMatch(nav, /truncate text-\[11px\]/);
     assert.match(nav, /h-6 w-6/);

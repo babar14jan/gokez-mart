@@ -1,14 +1,24 @@
 import { useEffect, useState, type RefObject } from 'react';
 
-const HEADER_COLLAPSE_PX = 44;
-const HEADER_HIDE_AFTER_PX = 96;
-const HEADER_REVEAL_DELTA_PX = 6;
-const NAV_IDLE_REVEAL_MS = 350;
-const NAV_REVEAL_DELTA_PX = 6;
-const BOTTOM_SLACK_PX = 2;
-const FLIP_COOLDOWN_MS = 250;
+// Chrome geometry the thresholds depend on. Keep in sync with the header band
+// (Navbar row 1 min-h-[44px]) and the bottom nav overlay.
+const REST_BAND_PX = 96;   // near the top: chrome always shown, accumulator zeroed
+const HIDE_AFTER_PX = 96;  // decisive downward travel before hiding
+const SHOW_AFTER_PX = 64;  // MUST exceed the header band's height (44px row)
+const BOTTOM_SLACK_PX = 2; // sub-pixel slack for the end-of-page test
+const IDLE_NAV_REVEAL_MS = 350;
 
+/**
+ * ONE scroll controller for the app chrome: the Navbar delivery row and the
+ * bottom nav (both consume the returned boolean: deliveryHidden /
+ * navHidden). They therefore always flip in the SAME React commit — two
+ * listeners with their own accumulators (the old Navbar + AppShell pair)
+ * drifted apart, which read as a shake.
+ */
 export interface ScrollChromeState {
+  /** Travel-driven: hides the delivery row (in-flow) on downward scrolling. */
+  hidden: boolean;
+  /** Same, but forced OFF at the end of the page (the nav is an overlay). */
   navHidden: boolean;
 }
 
@@ -17,18 +27,13 @@ export function useScrollChrome(
   enabled: boolean,
   extraScrollEl: HTMLElement | null = null,
 ): ScrollChromeState {
-  const [navHiddenState, setNavHiddenState] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
 
   useEffect(() => {
-    setNavHiddenState(false);
-    setAtEnd(false);
-
-    const shell = scrollRef.current?.closest<HTMLElement>('.app-shell') ?? null;
-    shell?.style.setProperty('--band-collapse', '0px');
-
     if (!enabled) {
-      shell?.style.setProperty('--band-collapse', '0px');
+      setHidden(false);
+      setAtEnd(false);
       return;
     }
 
@@ -37,10 +42,9 @@ export function useScrollChrome(
     );
     if (elements.length === 0) return;
 
-    let navHidden = false;
-    let headerCollapsed = false;
-    let endState = false;
-    let lastEndAt = 0;
+    setHidden(false);
+    setAtEnd(false);
+
     let idleTimer: number | null = null;
 
     const clearIdleTimer = () => {
@@ -52,37 +56,17 @@ export function useScrollChrome(
 
     const scheduleIdleNavReveal = () => {
       clearIdleTimer();
-      idleTimer = window.setTimeout(() => setNav(false), NAV_IDLE_REVEAL_MS);
+      idleTimer = window.setTimeout(() => setHidden(false), IDLE_NAV_REVEAL_MS);
     };
 
-    const setNav = (next: boolean) => {
-      if (next === navHidden) return;
-      navHidden = next;
-      setNavHiddenState(next);
-    };
-
-    const setHeader = (next: boolean) => {
-      if (next === headerCollapsed) return;
-      headerCollapsed = next;
-      shell?.style.setProperty(
-        '--band-collapse',
-        next ? `${HEADER_COLLAPSE_PX}px` : '0px',
-      );
-    };
-
-    const setEnd = (next: boolean, force = false) => {
-      if (next === endState) return;
-      if (!force && performance.now() - lastEndAt < FLIP_COOLDOWN_MS) return;
-      endState = next;
-      lastEndAt = performance.now();
-      setAtEnd(next);
-    };
-
-    const state = new Map<HTMLElement, { last: number; atEnd: boolean }>();
+    const state = new Map<
+      HTMLElement,
+      { last: number; acc: number; atEnd: boolean }
+    >();
     const detach: Array<() => void> = [];
 
     for (const el of elements) {
-      state.set(el, { last: el.scrollTop, atEnd: false });
+      state.set(el, { last: el.scrollTop, acc: 0, atEnd: false });
       const onScroll = () => {
         scheduleIdleNavReveal();
 
@@ -91,33 +75,24 @@ export function useScrollChrome(
 
         const y = el.scrollTop;
         const delta = y - s.last;
+        s.acc = Math.sign(delta) === Math.sign(s.acc) ? s.acc + delta : delta;
         const atBottom =
           y + el.clientHeight >= el.scrollHeight - BOTTOM_SLACK_PX;
-        const leftTheEnd = s.atEnd && !atBottom && delta < 0;
         s.atEnd = atBottom;
+        setAtEnd(atBottom);
 
-        if (y <= 0) {
-          setNav(false);
-          setHeader(false);
-          setEnd(false, true);
-        } else if (atBottom) {
-          setNav(false);
-          setEnd(true);
-        } else if (leftTheEnd) {
-          setNav(false);
-          setHeader(false);
-          setEnd(false, true);
-        } else {
-          if (delta > 0 && y > HEADER_HIDE_AFTER_PX) {
-            setNav(true);
-            setHeader(true);
-          } else if (delta < -HEADER_REVEAL_DELTA_PX) {
-            setNav(false);
-            setHeader(false);
-          } else if (delta < -NAV_REVEAL_DELTA_PX) {
-            setNav(false);
-          }
-          setEnd(false);
+        if (atBottom) {
+          s.acc = 0;
+        } else if (y <= REST_BAND_PX) {
+          setHidden(false);
+          s.acc = 0;
+        } else if (s.atEnd && delta < 0) {
+          setHidden(false);
+          s.acc = 0;
+        } else if (s.acc > HIDE_AFTER_PX) {
+          setHidden(true);
+        } else if (s.acc < -SHOW_AFTER_PX) {
+          setHidden(false);
         }
 
         s.last = y;
@@ -129,9 +104,8 @@ export function useScrollChrome(
     return () => {
       clearIdleTimer();
       for (const fn of detach) fn();
-      shell?.style.setProperty('--band-collapse', '0px');
     };
   }, [enabled, scrollRef, extraScrollEl]);
 
-  return { navHidden: navHiddenState && !atEnd };
+  return { hidden, navHidden: hidden && !atEnd };
 }
