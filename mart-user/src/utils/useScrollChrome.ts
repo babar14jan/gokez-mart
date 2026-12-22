@@ -6,6 +6,7 @@ const REST_BAND_PX = 96;   // near the top: chrome always shown, accumulator zer
 const HIDE_AFTER_PX = 96;  // decisive downward travel before hiding
 const BOTTOM_SLACK_PX = 2; // sub-pixel slack for the end-of-page test
 const IDLE_NAV_HIDE_MS = 1200;
+const IDLE_NAV_SHOW_MS = 800;
 
 /**
  * ONE scroll controller for the app chrome: the Navbar delivery row and the
@@ -18,10 +19,9 @@ export interface ScrollChromeState {
   /** Travel-driven: hides the delivery row (in-flow) on downward scrolling. */
   hidden: boolean;
   /**
-   * Same travel state, but the nav stays visible while the user is
-   * scrolling and hides only after IDLE_NAV_HIDE_MS of inactivity
-   * while the header row is hidden. Forced OFF at the end of the page
-   * (the nav is an overlay).
+   * Idle-driven nav visibility: hides after IDLE_NAV_HIDE_MS of downward
+   * inactivity and returns after IDLE_NAV_SHOW_MS of upward inactivity.
+   * Forced visible near the top and at the end of the page.
    */
   navHidden: boolean;
 }
@@ -32,13 +32,12 @@ export function useScrollChrome(
   extraScrollEl: HTMLElement | null = null,
 ): ScrollChromeState {
   const [hidden, setHidden] = useState(false);
-  const [idleHidden, setIdleHidden] = useState(false);
-  const [atEnd, setAtEnd] = useState(false);
+  const [navHidden, setNavHidden] = useState(false);
 
   useEffect(() => {
     if (!enabled) {
       setHidden(false);
-      setAtEnd(false);
+      setNavHidden(false);
       return;
     }
 
@@ -48,9 +47,10 @@ export function useScrollChrome(
     if (elements.length === 0) return;
 
     setHidden(false);
-    setIdleHidden(false);
-    setAtEnd(false);
+    setNavHidden(false);
 
+    let travelHidden = false;
+    let atBottomNow = false;
     let idleTimer: number | null = null;
 
     const clearIdleTimer = () => {
@@ -60,22 +60,20 @@ export function useScrollChrome(
       }
     };
 
-    const scheduleIdleNavHide = () => {
+    const scheduleIdleNav = (show: boolean) => {
       clearIdleTimer();
-      idleTimer = window.setTimeout(() => setIdleHidden(true), IDLE_NAV_HIDE_MS);
+      idleTimer = window.setTimeout(
+        () => setNavHidden(show ? false : travelHidden && !atBottomNow),
+        show ? IDLE_NAV_SHOW_MS : IDLE_NAV_HIDE_MS,
+      );
     };
 
-    const state = new Map<
-      HTMLElement,
-      { last: number; acc: number; atEnd: boolean }
-    >();
+    const state = new Map<HTMLElement, { last: number; acc: number }>();
     const detach: Array<() => void> = [];
 
     for (const el of elements) {
-      state.set(el, { last: el.scrollTop, acc: 0, atEnd: false });
+      state.set(el, { last: el.scrollTop, acc: 0 });
       const onScroll = () => {
-        scheduleIdleNavHide();
-
         const s = state.get(el);
         if (!s) return;
 
@@ -84,16 +82,33 @@ export function useScrollChrome(
         s.acc = Math.sign(delta) === Math.sign(s.acc) ? s.acc + delta : delta;
         const atBottom =
           y + el.clientHeight >= el.scrollHeight - BOTTOM_SLACK_PX;
-        s.atEnd = atBottom;
-        setAtEnd(atBottom);
+        atBottomNow = atBottom;
 
         if (atBottom) {
           s.acc = 0;
-        } else if (y <= REST_BAND_PX) {
+          travelHidden = false;
+          clearIdleTimer();
           setHidden(false);
-          s.acc = 0;
-        } else if (s.acc > HIDE_AFTER_PX) {
-          setHidden(true);
+          setNavHidden(false);
+        } else {
+          if (y <= REST_BAND_PX) {
+            travelHidden = false;
+            s.acc = 0;
+            setHidden(false);
+            clearIdleTimer();
+            setNavHidden(false);
+          } else if (s.acc > HIDE_AFTER_PX) {
+            travelHidden = true;
+            setHidden(true);
+          } else if (s.acc < -HIDE_AFTER_PX) {
+            travelHidden = false;
+            setHidden(false);
+          }
+          if (delta < 0) {
+            scheduleIdleNav(true);
+          } else if (delta > 0) {
+            scheduleIdleNav(false);
+          }
         }
 
         s.last = y;
@@ -108,5 +123,5 @@ export function useScrollChrome(
     };
   }, [enabled, scrollRef, extraScrollEl]);
 
-  return { hidden, navHidden: hidden && !atEnd && idleHidden };
+  return { hidden, navHidden };
 }
