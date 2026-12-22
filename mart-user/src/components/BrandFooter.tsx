@@ -14,6 +14,16 @@ export default function BrandFooter() {
 
         <div className="mt-4 border-t border-[#C9CDD3]/40 pt-4 text-[#C9CDD3]">
           <p className="text-base font-bold leading-tight sm:text-lg">{BRAND_NAME}</p>
+          <div aria-hidden="true" className="select-none">
+            <br />
+            <br />
+            <br />
+            <br />
+            <br />
+            <br />
+            <br />
+            <br />
+          </div>
         </div>
       </div>
     </footer>
