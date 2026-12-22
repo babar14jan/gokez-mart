@@ -463,7 +463,7 @@ html, body { overscroll-behavior-y: none; }
   }
 
   @supports (-webkit-touch-callout: none) {
-    .app-tint-bottom {
+    .installed-pwa .app-tint-bottom {
       display: block;
     }
   }
@@ -477,7 +477,7 @@ html, body { overscroll-behavior-y: none; }
      tint matches with no seam. */
   .app-tint-bottom {
     bottom: 0;
-    height: 12px;
+    height: max(12px, var(--vv-bottom, 0px));
     background-color: var(--app-nav-bg, #f7f8fa);
   }
 
@@ -507,7 +507,9 @@ html, body { overscroll-behavior-y: none; }
   }
 
   @supports (-webkit-touch-callout: none) {
-    .app-tint-top {
+    .app-shell.login-active .app-tint-top,
+    .app-shell.welcome-active .app-tint-top,
+    .app-shell.permissions-active .app-tint-top {
       display: block;
     }
   }
