@@ -183,7 +183,7 @@ describe('welcome visual', () => {
     const manifest = JSON.parse(readSrc('../public/manifest.json'));
     assert.equal((nav.match(/label: '/g) || []).length, 4);
     assert.match(nav, /label: 'Fresh'/);
-    assert.match(nav, /grid-cols-4/);
+    assert.match(nav, /flex-1 flex flex-col items-center justify-center gap-0\.5/);
     assert.doesNotMatch(nav, /rounded-\[30px\]/);
     assert.match(nav, /bg-\[#f7f8fa\]/);
     assert.match(nav, /src="\/Daily\.webp"/);
@@ -216,7 +216,7 @@ describe('welcome visual', () => {
     assert.match(navbar, /grid-rows-\[0fr\] sm:grid-rows-\[1fr\]/);
     assert.doesNotMatch(navbar, /text-\[13px\] font-extrabold/);
     assert.match(app, /deliveryHidden=\{chromeHidden\}/);
-    assert.match(nav, /whitespace-nowrap text-\[11px\]/);
+    assert.match(nav, /whitespace-nowrap text-\[12px\]/);
     assert.doesNotMatch(nav, /truncate text-\[11px\]/);
     assert.match(nav, /h-6 w-6/);
     assert.match(nav, /width=\{24\} height=\{24\}/);

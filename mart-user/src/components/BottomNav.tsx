@@ -22,31 +22,29 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
 
   return (
     <nav className="mobile-bottom-nav relative z-40 border-t border-gray-200 bg-[#f7f8fa] dark:border-slate-800 dark:bg-slate-900">
-      <div className="mx-auto grid h-20 max-w-lg grid-cols-4 items-stretch px-1 sm:px-2">
+      <div className="flex items-stretch h-20 max-w-lg mx-auto">
         {tabs.map(tab => (
           <button
             key={tab.id}
             type="button"
             onClick={tab.onSelect}
             aria-current={tab.selected ? 'page' : undefined}
-            className={`flex min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-1 transition-colors duration-200 ${
+            className={`flex-1 flex flex-col items-center justify-center gap-0.5 relative transition-colors duration-200 ${
               tab.selected
                 ? 'text-gokez-700 dark:text-gokez-300'
                 : 'text-gray-500 hover:text-gokez-700 dark:text-slate-400 dark:hover:text-gokez-300'
             }`}
           >
-            <span className="flex h-6 w-7 items-end justify-center overflow-visible">
-              {tab.id === 'categories' ? (
-                <CategoryGridIcon className="h-6 w-6" filled={tab.selected} />
-              ) : tab.id === 'account' ? (
-                <User className="h-6 w-6" fill="currentColor" strokeWidth={tab.selected ? 2.4 : 2} />
-              ) : tab.id === 'home' ? (
-                <img src="/gokez_mart_logo.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
-              ) : (
-                <img src="/Daily.webp" alt="" width={28} height={28} decoding="async" className={`h-7 w-7 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
-              )}
-            </span>
-            <span className={`whitespace-nowrap text-[11px] font-semibold leading-none tracking-tight sm:text-xs ${tab.selected ? 'font-bold' : ''}`}>
+            {tab.id === 'categories' ? (
+              <CategoryGridIcon className="h-6 w-6" filled={tab.selected} />
+            ) : tab.id === 'account' ? (
+              <User className="h-6 w-6" fill="currentColor" strokeWidth={tab.selected ? 2.4 : 2} />
+            ) : tab.id === 'home' ? (
+              <img src="/gokez_mart_logo.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+            ) : (
+              <img src="/Daily.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+            )}
+            <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? 'font-bold text-gokez-800 dark:text-gokez-300' : ''}`}>
               {tab.label}
             </span>
           </button>
