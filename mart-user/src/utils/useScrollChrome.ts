@@ -5,8 +5,7 @@ import { useEffect, useState, type RefObject } from 'react';
 const REST_BAND_PX = 96;   // near the top: chrome always shown, accumulator zeroed
 const HIDE_AFTER_PX = 96;  // decisive downward travel before hiding
 const BOTTOM_SLACK_PX = 2; // sub-pixel slack for the end-of-page test
-const IDLE_NAV_HIDE_MS = 1200;
-const IDLE_NAV_SHOW_MS = 800;
+const IDLE_NAV_SHOW_MS = 1200;
 
 /**
  * ONE scroll controller for the app chrome: the Navbar delivery row and the
@@ -19,9 +18,9 @@ export interface ScrollChromeState {
   /** Travel-driven: hides the delivery row (in-flow) on downward scrolling. */
   hidden: boolean;
   /**
-   * Idle-driven nav visibility: hides after IDLE_NAV_HIDE_MS of downward
-   * inactivity and returns after IDLE_NAV_SHOW_MS of upward inactivity.
-   * Forced visible near the top and at the end of the page.
+   * Nav visibility: hides during scroll and reappears after IDLE_NAV_SHOW_MS
+   * of no scrolling, or when the end of the page is reached. Forced visible
+   * near the top.
    */
   navHidden: boolean;
 }
@@ -49,8 +48,6 @@ export function useScrollChrome(
     setHidden(false);
     setNavHidden(false);
 
-    let travelHidden = false;
-    let atBottomNow = false;
     let idleTimer: number | null = null;
 
     const clearIdleTimer = () => {
@@ -60,12 +57,9 @@ export function useScrollChrome(
       }
     };
 
-    const scheduleIdleNav = (show: boolean) => {
+    const showNavAfterIdle = () => {
       clearIdleTimer();
-      idleTimer = window.setTimeout(
-        () => setNavHidden(show ? false : travelHidden && !atBottomNow),
-        show ? IDLE_NAV_SHOW_MS : IDLE_NAV_HIDE_MS,
-      );
+      idleTimer = window.setTimeout(() => setNavHidden(false), IDLE_NAV_SHOW_MS);
     };
 
     const state = new Map<HTMLElement, { last: number; acc: number }>();
@@ -82,33 +76,23 @@ export function useScrollChrome(
         s.acc = Math.sign(delta) === Math.sign(s.acc) ? s.acc + delta : delta;
         const atBottom =
           y + el.clientHeight >= el.scrollHeight - BOTTOM_SLACK_PX;
-        atBottomNow = atBottom;
 
         if (atBottom) {
           s.acc = 0;
-          travelHidden = false;
-          clearIdleTimer();
           setHidden(false);
+          clearIdleTimer();
+          setNavHidden(false);
+        } else if (y <= REST_BAND_PX) {
+          setHidden(false);
+          s.acc = 0;
+          clearIdleTimer();
           setNavHidden(false);
         } else {
-          if (y <= REST_BAND_PX) {
-            travelHidden = false;
-            s.acc = 0;
-            setHidden(false);
-            clearIdleTimer();
-            setNavHidden(false);
-          } else if (s.acc > HIDE_AFTER_PX) {
-            travelHidden = true;
+          if (s.acc > HIDE_AFTER_PX) {
             setHidden(true);
-          } else if (s.acc < -HIDE_AFTER_PX) {
-            travelHidden = false;
-            setHidden(false);
           }
-          if (delta < 0) {
-            scheduleIdleNav(true);
-          } else if (delta > 0) {
-            scheduleIdleNav(false);
-          }
+          setNavHidden(true);
+          showNavAfterIdle();
         }
 
         s.last = y;

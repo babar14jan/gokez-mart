@@ -208,9 +208,9 @@ describe('welcome visual', () => {
     const app = readSrc('../src/App.tsx');
     const nav = readSrc('../src/components/BottomNav.tsx');
     assert.match(chrome, /hidden: boolean/);
-    assert.match(chrome, /IDLE_NAV_SHOW_MS = 800/);
-    assert.match(chrome, /IDLE_NAV_HIDE_MS/);
-    assert.match(chrome, /scheduleIdleNav\(true\)/);
+    assert.match(chrome, /IDLE_NAV_SHOW_MS = 1200/);
+    assert.match(chrome, /showNavAfterIdle/);
+    assert.match(chrome, /atBottom/);
     assert.match(css, /transition: grid-template-rows 220ms cubic-bezier\(0\.32, 0\.72, 0, 1\);/);
     assert.match(css, /header\.band-collapsed \.band-row/);
     assert.match(navbar, /deliveryHidden/);

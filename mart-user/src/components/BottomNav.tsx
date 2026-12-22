@@ -1,5 +1,6 @@
 import { User } from 'lucide-react';
 import CategoryGridIcon from './CategoryGridIcon';
+import { GOKEZ_GREEN } from '../constants/brand';
 
 type NavView = 'home' | 'categories' | 'account';
 
@@ -13,7 +14,7 @@ interface BottomNavProps {
 }
 
 export default function BottomNav({ active, onChange, onFreshness, freshActive = false, hidden = false, inFlow = false }: BottomNavProps) {
-  const inactiveImageClass = 'opacity-70 grayscale-[0.35] brightness-95 dark:brightness-110';
+  const inactiveImageClass = 'opacity-90 dark:opacity-95';
 
   const tabs = [
     { id: 'home', label: 'Home', selected: active === 'home', onSelect: () => onChange('home') },
@@ -36,11 +37,11 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
             aria-current={tab.selected ? 'page' : undefined}
             className={`flex-1 flex flex-col items-center justify-end gap-0.5 relative pb-1 ${
               tab.selected
-                ? 'text-emerald-600 dark:text-emerald-400'
+                ? 'text-[#087A43] dark:text-[#34B86A]'
                 : 'text-gray-500 dark:text-slate-400'
             }`}
           >
-            {tab.selected && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-emerald-500 rounded-full" />}
+            {tab.selected && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full" style={{ backgroundColor: GOKEZ_GREEN }} />}
             {tab.id === 'categories' ? (
               <CategoryGridIcon className="h-6 w-6" filled={tab.selected} />
             ) : tab.id === 'account' ? (
@@ -50,7 +51,7 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
             ) : (
               <img src="/Daily.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             )}
-            <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? 'font-bold text-emerald-800 dark:text-emerald-300' : ''}`}>
+            <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? 'font-bold' : ''}`} style={tab.selected ? { color: GOKEZ_GREEN } : undefined}>
               {tab.label}
             </span>
           </button>

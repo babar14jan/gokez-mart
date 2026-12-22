@@ -5,6 +5,7 @@ export const BRAND_DESCRIPTION =
 export const APP_CHROME_LIGHT = '#f7f8fa';
 export const APP_CHROME_DARK = '#18191a';
 export const APP_HEADER_YELLOW = '#FFD34D';
+export const GOKEZ_GREEN = '#087A43';
 export const ALWAYS_LIGHT_PATHS: readonly string[] = ['/welcome', '/permissions', '/login'];
 export const WELCOME_SEEN_KEY = 'gokez_mart_welcome_seen_v1';
 export const CUSTOMER_AUTH_KEY = 'mart-customer-auth';
