@@ -188,7 +188,7 @@ html, body { overscroll-behavior-y: none; }
     --app-delivery-h: 2.75rem;
     --app-compact-tab-h: 2.25rem;
     --app-bottom-nav-side: 1rem;
-    --app-bottom-nav-gap: 0.75rem;
+    --app-bottom-nav-gap: 0.5rem;
     --app-bottom-nav-h: 3.5rem;
   }
 
