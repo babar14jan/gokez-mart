@@ -132,11 +132,10 @@ html, body { overscroll-behavior-y: none; }
 }
 
 /* Bottom navigation. The bar itself no longer moves: AppShell wraps it in an
-   absolutely positioned .app-bottom-nav overlay and animates THAT, so this
-   element only has to keep the home-indicator area painted. translate3d(0,0,0)
+   absolutely positioned .app-bottom-nav overlay and animates THAT. translate3d(0,0,0)
    promotes the layer (helps iOS repaint the bar over the scroller). */
 .mobile-bottom-nav {
-  padding-bottom: var(--app-safe-bottom, env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--app-safe-bottom, 0px);
   transform: translate3d(0, 0, 0);
 }
 
@@ -189,11 +188,7 @@ html, body { overscroll-behavior-y: none; }
     --app-nav-bg: #f7f8fa;
     --app-delivery-h: 2.75rem;
     --app-compact-tab-h: 2.25rem;
-    --app-bottom-nav-h: 3.5rem;
-    --app-safe-bottom: env(safe-area-inset-bottom, 0px);
-  }
-
-  html:not(.installed-pwa) {
+    --app-bottom-nav-h: 5rem;
     --app-safe-bottom: 0px;
   }
 
@@ -808,7 +803,7 @@ html, body { overscroll-behavior-y: none; }
      and the safe area. It stays constant while the chrome toggles. */
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .app-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
+      padding-bottom: calc(var(--app-bottom-nav-h, 5rem) + var(--app-safe-bottom, 0px));
     }
 
     /* Keyboard up: the nav is display:none, so drop the reserved strip too —
@@ -944,7 +939,7 @@ html, body { overscroll-behavior-y: none; }
 
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .categories-pane {
-      height: calc(100% + var(--app-bottom-nav-h, 3.5rem) + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
+      height: calc(100% + var(--app-bottom-nav-h, 5rem) + var(--app-safe-bottom, 0px));
     }
 
     /* Keyboard up: the scroller drops its reserved strip (see .input-focused
@@ -954,7 +949,7 @@ html, body { overscroll-behavior-y: none; }
     }
 
     .app-shell.has-bottom-nav .categories-pane .categories-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
+      padding-bottom: calc(var(--app-bottom-nav-h, 5rem) + var(--app-safe-bottom, 0px));
     }
 
     .input-focused .app-shell.has-bottom-nav .categories-pane .categories-scroll {

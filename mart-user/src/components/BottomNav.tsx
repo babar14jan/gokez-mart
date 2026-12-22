@@ -22,7 +22,7 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
 
   return (
     <nav className="mobile-bottom-nav relative z-40 border-t border-gray-200 bg-[#f7f8fa] dark:border-slate-800 dark:bg-slate-900">
-      <div className="mx-auto grid h-14 max-w-lg grid-cols-4 items-stretch px-1 sm:px-2">
+      <div className="mx-auto grid h-20 max-w-lg grid-cols-4 items-stretch px-1 sm:px-2">
         {tabs.map(tab => (
           <button
             key={tab.id}

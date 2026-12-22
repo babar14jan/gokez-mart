@@ -192,7 +192,7 @@ describe('welcome visual', () => {
     assert.doesNotMatch(nav, /id: 'explore'|id: 'orders'|nav-veg-icon/);
     assert.match(sheet, /compact-tabs/);
     assert.doesNotMatch(sheet, /CategoryIcon/);
-    assert.match(css, /--app-bottom-nav-h: 3\.5rem/);
+    assert.match(css, /--app-bottom-nav-h: 5rem/);
     assert.match(css, /\.app-shell\.has-bottom-nav \.app-scroll/);
     assert.match(css, /\.compact-tab\[aria-selected="true"\]/);
     assert.doesNotMatch(css, /\.nav-veg-icon/);
