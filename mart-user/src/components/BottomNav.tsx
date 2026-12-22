@@ -51,7 +51,7 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
             ) : (
               <img src="/Daily.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             )}
-            <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? 'font-bold' : ''}`} style={tab.selected ? { color: GOKEZ_GREEN } : undefined}>
+            <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? 'font-bold text-[#087A43] dark:text-[#34B86A]' : ''}`}>
               {tab.label}
             </span>
           </button>
