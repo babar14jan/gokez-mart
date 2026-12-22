@@ -272,13 +272,12 @@ const manifest = JSON.parse(read(join(PUBLIC, 'manifest.json')));
 if (manifest.start_url !== '/') fail(`manifest start_url must be "/" (is "${manifest.start_url}")`);
 if (manifest.scope !== '/') fail(`manifest scope must be "/" (is "${manifest.scope}")`);
 if (manifest.display !== 'standalone') fail(`manifest display must be "standalone" (is "${manifest.display}")`);
-const chromeNeutral = '#f7f8fa';
 const splashYellow = '#FFD34D';
-if (manifest.theme_color !== chromeNeutral) fail(`manifest theme_color must be "${chromeNeutral}" (is "${manifest.theme_color}")`);
+if (manifest.theme_color !== splashYellow) fail(`manifest theme_color must be "${splashYellow}" (is "${manifest.theme_color}")`);
 if (manifest.background_color !== splashYellow) fail(`manifest background_color must be "${splashYellow}" (is "${manifest.background_color}")`);
 const themeMeta = (html.match(/<meta name="theme-color" content="([^"]+)"/) || [])[1];
-if (themeMeta !== chromeNeutral) fail(`index.html theme-color must be "${chromeNeutral}" (is "${themeMeta}")`);
-ok(`manifest and theme-color use neutral browser chrome ${chromeNeutral}; splash keeps ${splashYellow}`);
+if (themeMeta !== splashYellow) fail(`index.html theme-color must be "${splashYellow}" (is "${themeMeta}")`);
+ok(`manifest and theme-color match the yellow header ${splashYellow}`);
 ok('manifest start_url="/", scope="/", display="standalone"');
 
 const pngSize = (file) => {

@@ -59,7 +59,7 @@ import { useLoginFlowStore } from './store/loginFlowStore';
 import { BOOT_LOGIN_DONE_KEY, useAccountLoginStore } from './store/accountLoginStore';
 import { track, getFunnelChannel } from './utils/track';
 import { saveTrackingToken } from './utils/guestTracking';
-import { APP_CHROME_DARK, APP_CHROME_LIGHT, BRAND_NAME, WELCOME_SEEN_KEY } from './constants/brand';
+import { APP_CHROME_DARK, APP_CHROME_LIGHT, APP_HEADER_YELLOW, BRAND_NAME, WELCOME_SEEN_KEY } from './constants/brand';
 import { ORDER_PROGRESS_LABELS, STATUS_LABELS } from './utils/orderStatus';
 import { REFERRAL_LINK_CODE_KEY, referralCodeFromSearch } from './utils/referral';
 import { configureNativeChrome, hasNativeLocationPermission, isNativeAndroid, setNativeStatusBar, watchNativeBackButton } from './services/nativeApp';
@@ -789,7 +789,9 @@ export default function App() {
     const effectiveDark = isDark && !loginActive && !permissionsActive && !welcomeActive;
     document.documentElement.classList.toggle('dark', effectiveDark);
     const meta = document.querySelector('meta[name="theme-color"]');
-    const themeColor = effectiveDark ? APP_CHROME_DARK : APP_CHROME_LIGHT;
+    const isAndroid = /android/i.test(navigator.userAgent);
+    const lightChrome = isAndroid ? APP_HEADER_YELLOW : APP_CHROME_LIGHT;
+    const themeColor = effectiveDark ? APP_CHROME_DARK : lightChrome;
     // Set this on every run: the splash is removed outside React, so waiting for
     // it here left Android Chrome stuck on the darker launch colour after boot.
     if (meta) meta.setAttribute('content', themeColor);

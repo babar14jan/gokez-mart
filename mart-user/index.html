@@ -45,7 +45,7 @@
          the browser scrolls a fixed-height page around the caret. iOS Safari
          ignores this directive, which is why --kb exists as well. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#f7f8fa" />
+    <meta name="theme-color" content="#FFD34D" />
     <meta name="msapplication-navbutton-color" content="#f7f8fa" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Gokez Mart" />
@@ -187,15 +187,16 @@
         || window.matchMedia('(display-mode: minimal-ui)').matches
       )) || navigator.standalone === true;
       if (standaloneLaunch) document.documentElement.classList.add('installed-pwa');
-      // Neutral browser chrome during the cold start so it never blends into
-      // the yellow in-app header. App.tsx takes over on the first render and
-      // switches this to dark when the user's saved theme is dark.
-      var mobileUA = /android/i.test(navigator.userAgent)
+      // Android paints the status bar from theme-color, so match the yellow
+      // header from first paint. iOS keeps neutral chrome; App.tsx takes over
+      // on the first render and switches to dark when the saved theme is dark.
+      var isAndroid = /android/i.test(navigator.userAgent);
+      var mobileUA = isAndroid
         || /iphone|ipad|ipod/i.test(navigator.userAgent)
         || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       if (mobileUA) {
         var themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute('content', '#f7f8fa');
+        if (themeMeta) themeMeta.setAttribute('content', isAndroid ? '#FFD34D' : '#f7f8fa');
       }
       window.__splashStart = Date.now();
       // Last-resort fallback: the app normally removes the splash once loading
@@ -237,7 +238,8 @@
         }
         if (isDark) root.classList.add('dark'); else root.classList.remove('dark');
         var themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute('content', isDark ? '#18191a' : '#f7f8fa');
+        var isAndroid = /android/i.test(navigator.userAgent);
+        if (themeMeta) themeMeta.setAttribute('content', isDark ? '#18191a' : (isAndroid ? '#FFD34D' : '#f7f8fa'));
       })();
     </script>
     <style>
