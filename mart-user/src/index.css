@@ -131,10 +131,12 @@ html, body { overscroll-behavior-y: none; }
   }
 }
 
-/* The floating pill is painted by .mobile-bottom-nav; this overlay only
-   positions and animates it. translate3d(0,0,0) promotes the layer so iOS
-   repaints it cleanly over the scroller. */
+/* Bottom navigation. The bar itself no longer moves: AppShell wraps it in an
+   absolutely positioned .app-bottom-nav overlay and animates THAT, so this
+   element only has to keep the home-indicator area painted. translate3d(0,0,0)
+   promotes the layer (helps iOS repaint the bar over the scroller). */
 .mobile-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   transform: translate3d(0, 0, 0);
 }
 
@@ -187,8 +189,6 @@ html, body { overscroll-behavior-y: none; }
     --app-nav-bg: #ffffff;
     --app-delivery-h: 2.75rem;
     --app-compact-tab-h: 2.25rem;
-    --app-bottom-nav-side: 1rem;
-    --app-bottom-nav-gap: 0.5rem;
     --app-bottom-nav-h: 3.5rem;
   }
 
@@ -801,7 +801,7 @@ html, body { overscroll-behavior-y: none; }
      and the safe area. It stays constant while the chrome toggles. */
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .app-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + var(--app-bottom-nav-gap, 0.75rem) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the nav is display:none, so drop the reserved strip too —
@@ -813,9 +813,9 @@ html, body { overscroll-behavior-y: none; }
 
   .app-bottom-nav {
     position: absolute;
-    left: var(--app-bottom-nav-side, 1rem);
-    right: var(--app-bottom-nav-side, 1rem);
-    bottom: calc(var(--app-bottom-nav-gap, 0.75rem) + env(safe-area-inset-bottom, 0px));
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 40;
     visibility: visible;
     /* The nav is the one chrome piece that can still be time-animated: it is
@@ -937,7 +937,7 @@ html, body { overscroll-behavior-y: none; }
 
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .categories-pane {
-      height: calc(100% + var(--app-bottom-nav-h, 3.5rem) + var(--app-bottom-nav-gap, 0.75rem) + env(safe-area-inset-bottom, 0px));
+      height: calc(100% + var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the scroller drops its reserved strip (see .input-focused
@@ -947,7 +947,7 @@ html, body { overscroll-behavior-y: none; }
     }
 
     .app-shell.has-bottom-nav .categories-pane .categories-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + var(--app-bottom-nav-gap, 0.75rem) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(var(--app-bottom-nav-h, 3.5rem) + env(safe-area-inset-bottom, 0px));
     }
 
     .input-focused .app-shell.has-bottom-nav .categories-pane .categories-scroll {
