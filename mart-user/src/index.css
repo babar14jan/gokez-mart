@@ -193,7 +193,7 @@ html, body { overscroll-behavior-y: none; }
     --app-green: #087a43;
     --app-delivery-h: 2.75rem;
     --app-compact-tab-h: 2.25rem;
-    --app-bottom-nav-h: 5rem;
+    --app-bottom-nav-h: 3.25rem;
   }
 
   /* Full-height page shell for pages rendered inside .app-scroll and inside the
@@ -741,7 +741,7 @@ html, body { overscroll-behavior-y: none; }
      and the safe area. It stays constant while the chrome toggles. */
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .app-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 5rem) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(var(--app-bottom-nav-h, 3.25rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the nav is display:none, so drop the reserved strip too —
@@ -841,7 +841,7 @@ html, body { overscroll-behavior-y: none; }
 
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .categories-pane {
-      height: calc(100% + var(--app-bottom-nav-h, 5rem) + env(safe-area-inset-bottom, 0px));
+      height: calc(100% + var(--app-bottom-nav-h, 3.25rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the scroller drops its reserved strip (see .input-focused
@@ -851,7 +851,7 @@ html, body { overscroll-behavior-y: none; }
     }
 
     .app-shell.has-bottom-nav .categories-pane .categories-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 5rem) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(var(--app-bottom-nav-h, 3.25rem) + env(safe-area-inset-bottom, 0px));
     }
 
     .input-focused .app-shell.has-bottom-nav .categories-pane .categories-scroll {

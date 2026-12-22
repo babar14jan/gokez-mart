@@ -27,14 +27,14 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
       aria-hidden={hidden || undefined}
       className={`mobile-bottom-nav${hidden ? ' nav-hidden' : ''} sm:hidden ${inFlow ? 'relative' : 'fixed bottom-0 left-0 right-0'} z-40 bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-700`}
     >
-      <div className="flex items-stretch h-20 max-w-lg mx-auto">
+      <div className="flex items-stretch h-[3.25rem] max-w-lg mx-auto">
         {tabs.map(tab => (
           <button
             key={tab.id}
             type="button"
             onClick={tab.onSelect}
             aria-current={tab.selected ? 'page' : undefined}
-            className={`flex-1 flex flex-col items-center justify-center gap-0.5 relative ${
+            className={`flex-1 flex flex-col items-center justify-end gap-0.5 relative pb-1 ${
               tab.selected
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : 'text-gray-500 dark:text-slate-400'

@@ -181,7 +181,7 @@ describe('welcome visual', () => {
     const manifest = JSON.parse(readSrc('../public/manifest.json'));
     assert.equal((nav.match(/label: '/g) || []).length, 4);
     assert.match(nav, /label: 'Fresh'/);
-    assert.match(nav, /flex-1 flex flex-col items-center justify-center gap-0\.5/);
+    assert.match(nav, /flex-1 flex flex-col items-center justify-end gap-0\.5 relative pb-1/);
     assert.doesNotMatch(nav, /rounded-\[30px\]/);
     assert.match(nav, /bg-white/);
     assert.match(nav, /src="\/Daily\.webp"/);
@@ -190,7 +190,9 @@ describe('welcome visual', () => {
     assert.doesNotMatch(nav, /id: 'explore'|id: 'orders'|nav-veg-icon/);
     assert.match(sheet, /compact-tabs/);
     assert.doesNotMatch(sheet, /CategoryIcon/);
-    assert.match(css, /--app-bottom-nav-h: 5rem/);
+    assert.match(css, /--app-bottom-nav-h: 3\.25rem/);
+    assert.match(nav, /h-\[3\.25rem\]/);
+    assert.match(nav, /justify-end gap-0\.5 relative pb-1/);
     assert.match(css, /\.app-shell\.has-bottom-nav \.app-scroll/);
     assert.match(css, /\.compact-tab\[aria-selected="true"\]/);
     assert.doesNotMatch(css, /\.nav-veg-icon/);
