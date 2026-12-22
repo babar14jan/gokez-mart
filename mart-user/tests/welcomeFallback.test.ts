@@ -139,9 +139,9 @@ describe('welcome visual', () => {
     assert.match(nav, /bg-\[#f7f8fa\]/);
     assert.match(nav, /dark:bg-slate-900/);
     assert.doesNotMatch(nav, /rounded-\[30px\]/);
-    assert.match(css, /--app-nav-bg: #ffffff;/);
+    assert.match(css, /--app-nav-bg: #f7f8fa;/);
     assert.match(css, /\.app-tint-bottom \{[\s\S]*?background-color: var\(--app-nav-bg, #f7f8fa\);/);
-    assert.match(css, /\.dark \.app-tint-bottom \{[\s\S]*?background-color: #18191a;/);
+    assert.match(css, /\.dark \.app-tint-bottom \{[\s\S]*?background-color: #0f172a;/);
     assert.match(css, /\.app-shell\.permissions-active \.app-tint-bottom \{[\s\S]*?background-color: #FFD34D;/);
     assert.match(app, /classList\.toggle\('onboarding-page-open', onboardingActive\)/);
     assert.match(css, /html\.onboarding-page-open body \{[\s\S]*?background-color: #FFD34D;/);

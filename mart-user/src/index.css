@@ -186,7 +186,7 @@ html, body { overscroll-behavior-y: none; }
     --chrome-top: 0px;
     --app-yellow: #FFD34D;
     --app-green: #087a43;
-    --app-nav-bg: #ffffff;
+    --app-nav-bg: #f7f8fa;
     --app-delivery-h: 2.75rem;
     --app-compact-tab-h: 2.25rem;
     --app-bottom-nav-h: 3.5rem;
@@ -468,7 +468,7 @@ html, body { overscroll-behavior-y: none; }
   }
 
   @supports (-webkit-touch-callout: none) {
-    .installed-pwa .app-tint-bottom {
+    html:not(.installed-pwa) .app-shell.has-bottom-nav .app-tint-bottom {
       display: block;
     }
   }
@@ -482,12 +482,12 @@ html, body { overscroll-behavior-y: none; }
      tint matches with no seam. */
   .app-tint-bottom {
     bottom: 0;
-    height: max(12px, var(--vv-bottom, 0px));
+    height: 12px;
     background-color: var(--app-nav-bg, #f7f8fa);
   }
 
   .dark .app-tint-bottom {
-    background-color: #18191a;
+    background-color: #0f172a;
   }
 
   /* The login page has no Navbar/PageHeader at the top edge for Safari to
