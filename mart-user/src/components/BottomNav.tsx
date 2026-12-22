@@ -8,9 +8,11 @@ interface BottomNavProps {
   onChange: (v: NavView) => void;
   onFreshness: () => void;
   freshActive?: boolean;
+  hidden?: boolean;
+  inFlow?: boolean;
 }
 
-export default function BottomNav({ active, onChange, onFreshness, freshActive = false }: BottomNavProps) {
+export default function BottomNav({ active, onChange, onFreshness, freshActive = false, hidden = false, inFlow = false }: BottomNavProps) {
   const inactiveImageClass = 'opacity-70 grayscale-[0.35] brightness-95 dark:brightness-110';
 
   const tabs = [
@@ -21,7 +23,10 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
   ] as const;
 
   return (
-    <nav className="mobile-bottom-nav relative z-40 border-t border-gray-200 bg-[#f7f8fa] dark:border-slate-800 dark:bg-slate-900">
+    <nav
+      aria-hidden={hidden || undefined}
+      className={`mobile-bottom-nav${hidden ? ' nav-hidden' : ''} sm:hidden ${inFlow ? 'relative' : 'fixed bottom-0 left-0 right-0'} z-40 bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-700`}
+    >
       <div className="flex items-stretch h-20 max-w-lg mx-auto">
         {tabs.map(tab => (
           <button
@@ -29,22 +34,23 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
             type="button"
             onClick={tab.onSelect}
             aria-current={tab.selected ? 'page' : undefined}
-            className={`flex-1 flex flex-col items-center justify-center gap-0.5 relative transition-colors duration-200 ${
+            className={`flex-1 flex flex-col items-center justify-center gap-0.5 relative ${
               tab.selected
-                ? 'text-gokez-700 dark:text-gokez-300'
-                : 'text-gray-500 hover:text-gokez-700 dark:text-slate-400 dark:hover:text-gokez-300'
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-gray-500 dark:text-slate-400'
             }`}
           >
+            {tab.selected && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-emerald-500 rounded-full" />}
             {tab.id === 'categories' ? (
               <CategoryGridIcon className="h-6 w-6" filled={tab.selected} />
             ) : tab.id === 'account' ? (
               <User className="h-6 w-6" fill="currentColor" strokeWidth={tab.selected ? 2.4 : 2} />
             ) : tab.id === 'home' ? (
-              <img src="/gokez_mart_logo.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+              <img src="/gokez_mart_logo.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             ) : (
-              <img src="/Daily.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain transition-[filter,opacity] duration-200 ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+              <img src="/Daily.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             )}
-            <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? 'font-bold text-gokez-800 dark:text-gokez-300' : ''}`}>
+            <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? 'font-bold text-emerald-800 dark:text-emerald-300' : ''}`}>
               {tab.label}
             </span>
           </button>

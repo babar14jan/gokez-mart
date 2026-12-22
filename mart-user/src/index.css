@@ -131,12 +131,18 @@ html, body { overscroll-behavior-y: none; }
   }
 }
 
-/* Bottom navigation. The bar itself no longer moves: AppShell wraps it in an
-   absolutely positioned .app-bottom-nav overlay and animates THAT. translate3d(0,0,0)
-   promotes the layer (helps iOS repaint the bar over the scroller). */
+/* Keep fixed mobile navigation above the iOS home indicator while scrolling. */
 .mobile-bottom-nav {
-  padding-bottom: var(--app-safe-bottom, 0px);
-  transform: translate3d(0, 0, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transform: translateZ(0);
+}
+
+.mobile-bottom-nav.nav-hidden {
+  transform: translate3d(0, 100%, 0);
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 220ms;
 }
 
 .pdp-bottom-bar-page,
@@ -167,7 +173,7 @@ html, body { overscroll-behavior-y: none; }
 /* While a field owns the screen the bottom nav is hidden. `.input-focused` is
    published once by useKeyboardInset(), so this applies to every page without
    per-page handlers. The scroller's matching padding is dropped in the same
-   state (see the .app-bottom-nav block below) so no empty strip is left above
+   state (see the .app-scroll block below) so no empty strip is left above
    the keyboard. */
 .input-focused .mobile-bottom-nav {
   display: none;
@@ -185,11 +191,9 @@ html, body { overscroll-behavior-y: none; }
     --chrome-top: 0px;
     --app-yellow: #FFD34D;
     --app-green: #087a43;
-    --app-nav-bg: #f7f8fa;
     --app-delivery-h: 2.75rem;
     --app-compact-tab-h: 2.25rem;
     --app-bottom-nav-h: 5rem;
-    --app-safe-bottom: 0px;
   }
 
   /* Full-height page shell for pages rendered inside .app-scroll and inside the
@@ -362,13 +366,10 @@ html, body { overscroll-behavior-y: none; }
      exceeded the layout viewport during a toolbar transition -- made the
      document scroll, and a relative shell was carried up with it.
 
-     The nav is an absolutely positioned overlay pinned to the bottom of this
-     fixed frame (not an in-flow flex child): layout-pinned, so it cannot drift
-     the way a position:fixed bottom bar does on iOS Safari/standalone PWA
-     (WebKit bug 297779), and a transform hide never resizes the scroller.
-     Keep only .app-scroll scrollable and do not put a transform on
-     .app-shell or .app-scroll: fixed overlays (checkout, sheets, dialogs) rely
-     on escaping to the viewport. */
+      The nav is `position: fixed; bottom: 0`, the same as mart-hub. Keep only
+      .app-scroll scrollable and do not put a transform on .app-shell or
+      .app-scroll: fixed overlays (checkout, sheets, dialogs, and the nav) rely
+      on escaping to the viewport. */
   .app-shell {
     position: fixed;
     inset: 0;
@@ -380,21 +381,12 @@ html, body { overscroll-behavior-y: none; }
   /* Every full-viewport fixed surface the app puts bottom-anchored chrome on
      must reach the bottom of the VISIBLE viewport, not the layout viewport.
 
-     A `position: fixed; inset: 0` frame is sized to the layout viewport, so in
-     an iOS Safari tab it ends behind the bottom toolbar and the in-flow nav
-     rides under that chrome. `--vv-bottom` (published by useKeyboardInset) is
-     the measured strip the toolbar/chrome hides, so subtracting it pulls the
-     frame's bottom edge up to the visible bottom -- exactly where a
-     `position: fixed; bottom: 0` bar (what mart-hub uses) sits. In standalone
-     the toolbar is gone (strip 0), and `env(safe-area-inset-bottom)` extends the
-     frame down over the home indicator so nothing unpainted shows there.
-     Do not use `height: 100lvh` for this: lvh is the toolbars-RETRACTED height,
-     so it overshoots when the URL bar is visible and shoves the nav below the
-     fold / behind a stray white band.
-
-     env(safe-area-inset-bottom) is 0px on Android/desktop, so the second term
-     stays 0 there and nothing changes. Applied to the shell and to any portalled
-     full-screen surface that owns bottom chrome (e.g. the checkout overlay). */
+      A `position: fixed; inset: 0` frame is sized to the layout viewport, so in
+      an iOS Safari tab the scroller ends behind the bottom toolbar. `--vv-bottom`
+      (published by useKeyboardInset) is the measured strip the toolbar hides, so
+      subtracting it pulls the scroller's bottom edge up to the visible bottom.
+      Do not use `height: 100lvh` for this: lvh is the toolbars-RETRACTED height,
+      so it overshoots when the URL bar is visible. */
   .app-shell,
   .app-viewport-overlay {
     top: var(--chrome-top, 0px);
@@ -438,58 +430,9 @@ html, body { overscroll-behavior-y: none; }
      the shortest combined nav+chrome height is already achieved when the two
      are flush. */
 
-  /* iOS 26 browser-bar tint. iOS 26 Safari ignores <meta name="theme-color"> and
-     instead derives the top and bottom bar tints from the background-color of a
-     fixed/sticky element sitting within a few pixels of that edge (roughly >=80%
-     wide, >=3px tall, solid background). The TOP edge is covered by the sticky
-      Navbar/PageHeader, whose splash-coloured background paints through its safe-area
-     padding at top:0 — so Safari samples the header itself and the bar matches
-     with no seam. The BOTTOM edge has no in-flow header to sample from, so a
-      decorative strip pins it to the nav colour (neutral canvas / dark) instead of the
-      launched light-green splash. `display:none` except on iOS, so Android, which
-      already paints its bars from theme-color, and desktop never render it.
-
-      pointer-events:none keeps it from eating taps yet Safari still samples it;
-      aria-hidden in the markup.
-      Do NOT hide it with opacity/visibility: Safari rejects those and falls back
-      to the body colour — that is why the guard is `display` only. */
-  .app-tint-bottom {
-    display: none;
-    position: fixed;
-    left: 0;
-    right: 0;
-    z-index: 45;
-    pointer-events: none;
-  }
-
-  @supports (-webkit-touch-callout: none) {
-    html:not(.installed-pwa) .app-shell.has-bottom-nav .app-tint-bottom {
-      display: block;
-    }
-  }
-
-  /* 12px tall, not tied to the safe-area insets: Safari only needs the strip to
-     cover the point it hit-tests (3px from the bottom) and to clear the ~10px
-     "thin border" floor below which it samples painted pixels instead of the
-     declared colour. The top edge has no strip — the fixed header band
-     (Navbar) already paints the brand colour through its safe-area padding at the top
-     of the frame, so Safari samples the header itself and the status-bar
-     tint matches with no seam. */
-  .app-tint-bottom {
-    bottom: 0;
-    height: 12px;
-    background-color: var(--app-nav-bg, #f7f8fa);
-  }
-
-  .dark .app-tint-bottom {
-    background-color: #0f172a;
-  }
-
   /* The login page has no Navbar/PageHeader at the top edge for Safari to
      sample, so it needs its own strip to keep the status bar on the brand
-     canvas instead of the white document background. Bottom strip follows the
-     same canvas while login is up; both disappear as soon as the header or
-     bottom nav is back. */
+     canvas instead of the white document background. */
   .app-tint-top {
     display: none;
     position: fixed;
@@ -515,11 +458,8 @@ html, body { overscroll-behavior-y: none; }
   }
 
   .app-shell.login-active .app-tint-top,
-  .app-shell.login-active .app-tint-bottom,
   .app-shell.welcome-active .app-tint-top,
-  .app-shell.welcome-active .app-tint-bottom,
-  .app-shell.permissions-active .app-tint-top,
-  .app-shell.permissions-active .app-tint-bottom {
+  .app-shell.permissions-active .app-tint-top {
     background-color: #FFD34D;
   }
 
@@ -689,8 +629,7 @@ html, body { overscroll-behavior-y: none; }
     }
   }
 
-  .app-shell.welcome-active .app-tint-top,
-  .app-shell.welcome-active .app-tint-bottom {
+  .app-shell.welcome-active .app-tint-top {
     background-color: #FFD34D;
   }
 
@@ -700,8 +639,7 @@ html, body { overscroll-behavior-y: none; }
     padding-bottom: 0;
   }
 
-  .app-shell.permissions-active .app-tint-top,
-  .app-shell.permissions-active .app-tint-bottom {
+  .app-shell.permissions-active .app-tint-top {
     background-color: #FFD34D;
   }
 
@@ -803,53 +741,13 @@ html, body { overscroll-behavior-y: none; }
      and the safe area. It stays constant while the chrome toggles. */
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .app-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 5rem) + var(--app-safe-bottom, 0px));
+      padding-bottom: calc(var(--app-bottom-nav-h, 5rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the nav is display:none, so drop the reserved strip too —
        otherwise the page ends a nav's height short above the keyboard. */
     .input-focused .app-shell.has-bottom-nav .app-scroll {
       padding-bottom: 0;
-    }
-  }
-
-  .app-bottom-nav {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    visibility: visible;
-    /* The nav is the one chrome piece that can still be time-animated: it is
-       an overlay, so this transform moves nothing but the bar itself.
-       will-change keeps the layer promoted across the animation. */
-    will-change: transform, opacity;
-    transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0s;
-  }
-
-  .installed-pwa .app-bottom-nav {
-    position: fixed;
-  }
-
-  /* Hidden state — driven by useScrollChrome() (the navHidden flag: the nav
-     stays visible while scrolling and hides only after the idle window
-     while the header row is hidden; forced back at the end of a page), so
-     the two chrome elements still move in one commit. */
-  .app-bottom-nav.nav-hidden {
-    transform: translate3d(0, 100%, 0);
-    opacity: 0;
-    pointer-events: none;
-    /* visibility flips only after the slide finishes, and takes the bar's
-       links out of the tab order and the accessibility tree while hidden. */
-    visibility: hidden;
-    transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 220ms;
-  }
-
-  /* Desktop has no bottom nav (it is `sm:hidden`), so neither the overlay nor
-     the reserved scroller padding exists there. */
-  @media (min-width: 640px) {
-    .app-bottom-nav {
-      display: none;
     }
   }
 
@@ -929,7 +827,7 @@ html, body { overscroll-behavior-y: none; }
      offsets to keep in sync.
 
      Mobile exception: the scroller reserves the bottom nav's height with
-     padding (see .app-bottom-nav). A pane that stops at the CONTENT box would
+      padding (see .app-scroll). A pane that stops at the CONTENT box would
      leave that reserved strip empty right where the nav sits — invisible while
      the nav is shown, but a blank white/dark bar the moment it hides on
      scroll. Normal pages don't show it because their content passes behind
@@ -943,7 +841,7 @@ html, body { overscroll-behavior-y: none; }
 
   @media (max-width: 639.98px) {
     .app-shell.has-bottom-nav .categories-pane {
-      height: calc(100% + var(--app-bottom-nav-h, 5rem) + var(--app-safe-bottom, 0px));
+      height: calc(100% + var(--app-bottom-nav-h, 5rem) + env(safe-area-inset-bottom, 0px));
     }
 
     /* Keyboard up: the scroller drops its reserved strip (see .input-focused
@@ -953,7 +851,7 @@ html, body { overscroll-behavior-y: none; }
     }
 
     .app-shell.has-bottom-nav .categories-pane .categories-scroll {
-      padding-bottom: calc(var(--app-bottom-nav-h, 5rem) + var(--app-safe-bottom, 0px));
+      padding-bottom: calc(var(--app-bottom-nav-h, 5rem) + env(safe-area-inset-bottom, 0px));
     }
 
     .input-focused .app-shell.has-bottom-nav .categories-pane .categories-scroll {

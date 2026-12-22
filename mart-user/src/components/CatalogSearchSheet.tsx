@@ -490,12 +490,13 @@ export default function CatalogSearchSheet({
         </div>
         {freshMode && !inline && <FloatingCart onOpen={onOpenCart} />}
         {freshMode && !inline && (
-        <div className="shrink-0 border-t border-gray-200 bg-[#f7f8fa] dark:border-slate-800 dark:bg-slate-900 sm:hidden">
+        <div className="shrink-0 sm:hidden">
           <BottomNav
             active={activeView ?? 'home'}
             onChange={(v) => { onClose(); onNavigate?.(v); }}
             onFreshness={() => onClose()}
             freshActive={freshMode}
+            inFlow
           />
         </div>
         )}

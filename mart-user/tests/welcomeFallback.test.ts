@@ -136,13 +136,10 @@ describe('welcome visual', () => {
     const nativeApp = readSrc('../src/services/nativeApp.ts');
     assert.match(app, /const effectiveDark = isDark && !loginActive && !permissionsActive && !welcomeActive;/);
     assert.match(app, /const themeColor = effectiveDark \? APP_CHROME_DARK : APP_CHROME_LIGHT;/);
-    assert.match(nav, /bg-\[#f7f8fa\]/);
-    assert.match(nav, /dark:bg-slate-900/);
+    assert.match(nav, /fixed bottom-0 left-0 right-0/);
+    assert.match(nav, /bg-white dark:bg-slate-900/);
     assert.doesNotMatch(nav, /rounded-\[30px\]/);
-    assert.match(css, /--app-nav-bg: #f7f8fa;/);
-    assert.match(css, /\.app-tint-bottom \{[\s\S]*?background-color: var\(--app-nav-bg, #f7f8fa\);/);
-    assert.match(css, /\.dark \.app-tint-bottom \{[\s\S]*?background-color: #0f172a;/);
-    assert.match(css, /\.app-shell\.permissions-active \.app-tint-bottom \{[\s\S]*?background-color: #FFD34D;/);
+    assert.match(css, /\.mobile-bottom-nav \{[\s\S]*?padding-bottom: env\(safe-area-inset-bottom, 0px\);/);
     assert.match(app, /classList\.toggle\('onboarding-page-open', onboardingActive\)/);
     assert.match(css, /html\.onboarding-page-open body \{[\s\S]*?background-color: #FFD34D;/);
     assert.match(app, /if \(!window\.location\.search\) \{\s*window\.history\.replaceState\(\{\}, '', '\/login'\);/);
@@ -185,7 +182,7 @@ describe('welcome visual', () => {
     assert.match(nav, /label: 'Fresh'/);
     assert.match(nav, /flex-1 flex flex-col items-center justify-center gap-0\.5/);
     assert.doesNotMatch(nav, /rounded-\[30px\]/);
-    assert.match(nav, /bg-\[#f7f8fa\]/);
+    assert.match(nav, /bg-white/);
     assert.match(nav, /src="\/Daily\.webp"/);
     assert.match(nav, /h-6 w-6/);
     assert.match(nav, /onFreshness/);
@@ -279,7 +276,7 @@ describe('welcome visual', () => {
     assert.doesNotMatch(orders, /bandTabs|inlineTabs|activeTab|pastSearch|isRecentlyDelivered/);
 
     assert.match(app, /accountSubPage = [^\n]*\|\| view === 'orders'/);
-    assert.match(app, /bottomNavHidden=\{navHidden \|\| \(view as string\) === 'product' \|\| view === 'orders'\}/);
+    assert.match(app, /hidden=\{navHidden\}/);
     assert.ok(app.includes("&& view !== 'orders' ? ("));
     assert.match(app, /pushState\(\{\}, '', '\/account'\)/);
   });

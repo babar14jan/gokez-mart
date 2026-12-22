@@ -47,15 +47,6 @@ function isTextField(el: Element | null): boolean {
  * no inset while a hardware keyboard is attached, and the nav should still hide
  * whenever a field owns the screen.
  */
-function isStandaloneLaunch(): boolean {
-  return (
-    (typeof window.matchMedia === 'function' &&
-      (window.matchMedia('(display-mode: standalone)').matches ||
-        window.matchMedia('(display-mode: minimal-ui)').matches)) ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
-}
-
 export function useKeyboardInset(): void {
   // 1) A text field is focused -> .input-focused on <html>.
   useEffect(() => {
@@ -115,20 +106,10 @@ export function useKeyboardInset(): void {
         const covered = Math.max(0, keyboard - vv.offsetTop);
         open = open ? keyboard > CLOSE_AT : keyboard > OPEN_AT;
         const root = document.documentElement;
-        const standalone = isStandaloneLaunch();
         root.style.setProperty('--kb', `${open ? Math.round(covered) : 0}px`);
         root.style.setProperty('--vv-top', `${open ? Math.round(vv.offsetTop) : 0}px`);
-        root.style.setProperty('--chrome-top', `${open || standalone ? 0 : Math.round(vv.offsetTop)}px`);
-        // --vv-bottom: how far the LAYOUT viewport bottom sits below the VISIBLE
-        // bottom. The fixed `.app-shell` is `inset: 0`, i.e. sized to the layout
-        // viewport, so in an iOS Safari tab it ends behind the bottom toolbar and
-        // the in-flow nav rides under that chrome. A `position: fixed; bottom: 0`
-        // element (what mart-hub's nav uses) instead tracks the visual viewport,
-        // which is why the hub has no gap. Publishing the strip lets the shell
-        // shrink its bottom edge to the visible bottom, so the in-flow nav lands
-        // exactly where the hub's fixed nav does. Zero while the keyboard is up so
-        // the frame never collapses with it.
-        root.style.setProperty('--vv-bottom', `${open || standalone ? 0 : Math.round(covered)}px`);
+        root.style.setProperty('--chrome-top', `${open ? 0 : Math.round(vv.offsetTop)}px`);
+        root.style.setProperty('--vv-bottom', `${open ? 0 : Math.round(covered)}px`);
         // A class as well as the variable: some adjustments (the bottom-nav
         // reservation, the login hero cap) are only sensible while the keyboard
         // is actually up, and keying them off one flag keeps them in CSS.
