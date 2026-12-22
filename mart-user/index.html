@@ -182,8 +182,10 @@
         document.documentElement.classList.add('splash-active');
       }
 
-      var standaloneLaunch = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
-        || navigator.standalone === true;
+      var standaloneLaunch = (window.matchMedia && (
+        window.matchMedia('(display-mode: standalone)').matches
+        || window.matchMedia('(display-mode: minimal-ui)').matches
+      )) || navigator.standalone === true;
       if (standaloneLaunch) document.documentElement.classList.add('installed-pwa');
       // Neutral browser chrome during the cold start so it never blends into
       // the yellow in-app header. App.tsx takes over on the first render and
