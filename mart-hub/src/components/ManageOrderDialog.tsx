@@ -145,6 +145,17 @@ export default function ManageOrderDialog({ onClose, onSaved }: Props) {
     ? finalReason
     : removeNextDayCoupon ? 'Next-day coupon removed' : 'Payment mode corrected';
 
+  useEffect(() => {
+    if (addedLines.length === 0 && changedItems.length === 0) return;
+    const onlyAdded = addedLines.length > 0 && changedItems.length === 0;
+    const onlyRemoved = addedLines.length === 0 && changedItems.length > 0;
+    setReason((current) => {
+      if (onlyAdded && current === 'Customer returned') return 'Customer requested addition';
+      if (onlyRemoved && current === 'Customer requested addition') return 'Customer returned';
+      return current;
+    });
+  }, [addedLines.length, changedItems.length]);
+
   const runSearch = async (event?: React.FormEvent) => {
     event?.preventDefault();
     const term = query.trim();
@@ -521,10 +532,15 @@ export default function ManageOrderDialog({ onClose, onSaved }: Props) {
                               : product.price} each
                           </p>
                         </div>
-                        <button type="button" onClick={() => addProduct(product)}
-                          className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-emerald-700">
-                          Add
-                        </button>
+                        {(() => {
+                          const added = addedLines.find(line => line.productId === product.id);
+                          return (
+                            <button type="button" onClick={() => addProduct(product)}
+                              className={`rounded-lg px-3 py-2 text-xs font-bold text-white transition-colors ${added ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
+                              {added ? `Added (${added.quantity})` : 'Add'}
+                            </button>
+                          );
+                        })()}
                       </div>
                     ))}
                   </div>
