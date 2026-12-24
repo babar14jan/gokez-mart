@@ -81,14 +81,9 @@ export default function DealsSheet({ title, products, onClose, onOpenCart }: Dea
 
         <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-y-auto page-x py-3 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]" onScroll={dismiss}>
           {deals.length ? (
-            <>
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-                {deals.length} deal{deals.length !== 1 ? 's' : ''}
-              </p>
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5">
-                {deals.map(p => <ProductCard key={p.id} product={p} />)}
-              </div>
-            </>
+            <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
+              {deals.map(p => <ProductCard key={p.id} product={p} />)}
+            </div>
           ) : (
             <div className="py-20 text-center">
               <div className="mb-3 text-5xl">🏷️</div>

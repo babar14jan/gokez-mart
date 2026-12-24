@@ -99,14 +99,9 @@ export default function ComboSheet({ title, products, itemNoun = 'combo', onClos
             </div>
           )}
           {matches.length ? (
-            <>
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-400">
-                {matches.length} {matches.length === 1 ? itemNoun : itemNounPlural}
-              </p>
-              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
-                {matches.map(product => <ProductCard key={product.id} product={product} />)}
-              </div>
-            </>
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
+              {matches.map(product => <ProductCard key={product.id} product={product} />)}
+            </div>
           ) : (
             <p className="py-16 text-center text-sm text-gray-500 dark:text-slate-400">No matching {itemNounPlural}</p>
           )}

@@ -4,6 +4,8 @@ import ProductCard, { getDiscountedPrice } from './ProductCard';
 import Button from './ui/Button';
 import SectionHeading from './ui/SectionHeading';
 import ReferralBanner from './ReferralBanner';
+import { useCustomerAuthStore } from '../store/customerAuthStore';
+import ThemedShelfContainer from './ThemedShelfContainer';
 
 function getKind(section: HomeSection) {
   return section.kind || section.sectionKey || 'manual';
@@ -136,9 +138,45 @@ function openBannerHref(href: string, onSelectCategory: (slug: string) => void) 
 }
 
 export default function HomeSections({ entries, categories, products, onViewAll, onSelectCategory }: HomeSectionsProps) {
+  // Group consecutive promo/referral banner cards into one horizontal slider (separate from top carousel).
+  const groups: Array<{ kind: 'section'; entry: ResolvedSection } | { kind: 'promo_row'; entries: ResolvedSection[] }> = [];
+  for (const entry of entries) {
+    const k = getKind(entry.section);
+    if (k === 'referral_banner' || k === 'promo_banner') {
+      const last = groups[groups.length - 1];
+      if (last?.kind === 'promo_row') last.entries.push(entry);
+      else groups.push({ kind: 'promo_row', entries: [entry] });
+    } else {
+      groups.push({ kind: 'section', entry });
+    }
+  }
+
+  const isLoggedIn = useCustomerAuthStore(s => s.isLoggedIn);
   return (
     <div className="space-y-8">
-      {entries.map(({ section, items }) => {
+      {groups.map((group) => {
+        if (group.kind === 'promo_row') {
+          const visible = group.entries.filter(({ section }) => {
+            const rule = section.visibilityRule || 'always';
+            if (rule === 'guests' && isLoggedIn) return false;
+            if (rule === 'logged_in' && !isLoggedIn) return false;
+            return true;
+          });
+          if (visible.length === 0) return null;
+          if (visible.length === 1) {
+            return <ReferralBanner key={visible[0].section.id} section={visible[0].section} />;
+          }
+          return (
+            <section key={`promo-row-${visible.map(v => v.section.id).join('-')}`} className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-hide snap-x snap-mandatory">
+              {visible.map(({ section }) => (
+                <div key={section.id} className="w-[88%] min-w-[88%] snap-start sm:w-[70%] sm:min-w-[70%]">
+                  <ReferralBanner section={section} />
+                </div>
+              ))}
+            </section>
+          );
+        }
+        const { section, items } = group.entry;
         const kind = getKind(section);
         const layout = sectionLayout(section);
         const isBanner = kind === 'banner' || layout === 'hero';
@@ -196,18 +234,25 @@ export default function HomeSections({ entries, categories, products, onViewAll,
           );
         }
 
-        return (
-          <section key={section.id}>
+        const viewAllStyle = (section.config as any)?.viewAllStyle === 'bar' ? 'bar' : 'button';
+        const titleAlign = (section.config as any)?.titleAlign === 'center' ? 'center' : 'left';
+        const showTopViewAll = canViewAll && viewAllStyle === 'button' && titleAlign !== 'center';
+        const showBottomViewAll = canViewAll && (viewAllStyle === 'bar' || (viewAllStyle === 'button' && titleAlign === 'center')) && visibleItems.length > 0;
+        const content = (
+          <>
             <SectionHeading
               title={typeof section.title === 'string' ? section.title.replace(/\b\w/g, c => c.toUpperCase()) : String(section.title || '')}
               subtitle={section.subtitle ? (typeof section.subtitle === 'string' ? section.subtitle.replace(/\b\w/g, c => c.toUpperCase()) : String(section.subtitle)) : undefined}
-              action={canViewAll ? (
-                <Button variant="secondary" size="xs" onClick={() => onViewAll(section, items)}>
+              align={titleAlign}
+              className="mb-4"
+              action={showTopViewAll ? (
+                <Button variant="secondary" size="xs" className="!rounded-md translate-y-[3px]" onClick={() => onViewAll(section, items)}>
                   {viewAllLabel}
                 </Button>
               ) : undefined}
             />
 
+            <div className="mt-6">
             {isTiles ? (
               <div className={`grid ${gridCols(section)} gap-2.5`}>
                 {(section.config?.categorySlugs && section.config.categorySlugs.length ? section.config.categorySlugs : categories.slice(0, 6).map(c => c.slug)).map((slug: string) => {
@@ -238,7 +283,7 @@ export default function HomeSections({ entries, categories, products, onViewAll,
                     <ProductCard product={p} />
                   </div>
                 ))}
-                {canViewAll && visibleItems.length > 0 && (
+                {showTopViewAll && visibleItems.length > 0 && (
                   <button
                     type="button"
                     onClick={() => onViewAll(section, items)}
@@ -257,9 +302,11 @@ export default function HomeSections({ entries, categories, products, onViewAll,
                 )}
               </div>
             ) : layout === 'grid' ? (
-              <div className={`grid ${productGridCols} gap-2.5`}>
+              <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-hide md:mx-0 md:grid md:grid-cols-6 md:gap-2.5 md:overflow-visible md:px-0 md:pb-0">
                 {visibleItems.slice(0, 6).map((p: any) => (
-                  <ProductCard key={p.id} product={p} />
+                  <div key={p.id} className={`${homeRowCardWidth} flex-shrink-0 md:w-auto md:min-w-0 md:shrink`}>
+                    <ProductCard product={p} />
+                  </div>
                 ))}
               </div>
             ) : layout === 'hero' ? (
@@ -275,7 +322,25 @@ export default function HomeSections({ entries, categories, products, onViewAll,
                 ))}
               </div>
             )}
+            {showBottomViewAll && (
+              <button
+                type="button"
+                onClick={() => onViewAll(section, items)}
+                className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-gokez-200 bg-white px-4 text-xs font-bold text-gokez-800 shadow-sm transition-colors hover:border-gokez-300 hover:bg-gokez-50 dark:border-gokez-800 dark:bg-slate-800 dark:text-white dark:hover:bg-gokez-900/30"
+              >
+                {viewAllLabel}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+            </div>
 
+          </>
+        );
+        return (
+          <section key={section.id}>
+            <ThemedShelfContainer appearance={(section.config as any)?.appearance}>
+              {content}
+            </ThemedShelfContainer>
           </section>
         );
       })}

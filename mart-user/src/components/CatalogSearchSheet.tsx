@@ -92,7 +92,7 @@ export default function CatalogSearchSheet({
       .map(slug => bySlug.get(String(slug).toLowerCase()))
       .filter((category): category is Category => Boolean(category))
       .map(category => ({ id: category.id, name: category.name }));
-    if ((freshComboProducts?.length ?? 0) > 0) tabs.push({ id: '__combos__', name: 'Combos' });
+    if ((freshComboProducts?.length ?? 0) > 0) tabs.push({ id: '__combos__', name: 'Fresh Combo' });
     return tabs;
   }, [freshMode, freshCategorySlugs, categoriesWithProducts, freshComboProducts]);
   // The catalogue opens on a concrete category instead of an "All" view.
@@ -422,7 +422,7 @@ export default function CatalogSearchSheet({
               {query
                 ? `Showing results for “${search.trim()}”`
                 : freshMode
-                  ? (activeCategoryId === '__combos__' ? 'Combos' : (categoryById.get(activeCategoryId ?? '')?.name || 'Products'))
+                  ? (activeCategoryId === '__combos__' ? 'Fresh Combo' : (categoryById.get(activeCategoryId ?? '')?.name || 'Products'))
                   : 'Products'}
             </h2>
             )}

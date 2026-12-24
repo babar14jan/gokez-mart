@@ -6,6 +6,7 @@ import { browseProducts, getDiscountedPrice } from '../utils/productBrowse';
 import { getActiveStoreId } from '../utils/store';
 import PageSkeleton from '../components/PageSkeleton';
 import SmartImage from '../components/SmartImage';
+import { ShelfAppearancePreview, TEMPLATE_OPTIONS, DEFAULT_APPEARANCE as PREVIEW_DEFAULT } from '../components/ShelfAppearancePreview';
 
 const KINDS = [
   { key: 'manual', label: 'Hand-picked', hint: 'Curate exact products in a specific order.', icon: Sparkles, usesProducts: true, multiCategory: true },
@@ -16,12 +17,43 @@ const KINDS = [
   { key: 'bestsellers', label: 'Bestsellers', hint: 'Top-selling products for this store in the last 30 days.', icon: Sparkles, usesProducts: false, multiCategory: true },
   { key: 'new_arrivals', label: 'New arrivals', hint: 'Recently added products.', icon: Sparkles, usesProducts: false, multiCategory: true },
   { key: 'banner', label: 'Banner', hint: 'Promo image with text, CTA and an optional featured product.', icon: Image, usesProducts: false, multiCategory: false },
-  { key: 'referral_banner', label: 'Referral banner', hint: '16:5 Refer & Earn banner with the customer\'s own code.', icon: Image, usesProducts: false, multiCategory: false },
+  { key: 'promo_banner', label: 'Promo banner card', hint: 'Promo image card with button/link. Add multiple; they show as a horizontal slider.', icon: Image, usesProducts: false, multiCategory: false },
+  { key: 'referral_banner', label: 'Refer & Earn banner', hint: 'Refer & Earn banner with share/code for logged-in customers.', icon: Image, usesProducts: false, multiCategory: false },
   { key: 'category_tiles', label: 'Category tiles', hint: 'Tap to jump to categories.', icon: LayoutGrid, usesProducts: false, multiCategory: true },
   { key: 'fresh', label: 'Fresh page', hint: 'Choose the Fresh tabs (categories) and how products display.', icon: LayoutGrid, usesProducts: false, multiCategory: true },
 ] as const;
 
 type KindKey = typeof KINDS[number]['key'];
+
+interface ShelfAppearanceForm {
+  enabled: boolean;
+  template: 'classic' | 'botanical' | 'soft_curved' | 'festive';
+  backgroundColor: string;
+  backgroundImageUrl: string;
+  backgroundFit: 'contain' | 'cover';
+  primaryColor: string;
+  secondaryColor: string;
+  titleColor: string;
+  subtitleColor: string;
+  borderStyle: 'none' | 'soft' | 'solid';
+  cornerRadius: string;
+  intensity: 'subtle' | 'medium' | 'prominent';
+}
+
+const DEFAULT_APPEARANCE: ShelfAppearanceForm = {
+  enabled: false,
+  template: 'classic',
+  backgroundColor: '#f6fbf7',
+  backgroundImageUrl: '',
+  backgroundFit: 'contain',
+  primaryColor: '#1f7a4a',
+  secondaryColor: '#b8dfc7',
+  titleColor: '#123524',
+  subtitleColor: '#4b6357',
+  borderStyle: 'soft',
+  cornerRadius: '20',
+  intensity: 'medium',
+};
 
 interface FormState {
   kind: KindKey;
@@ -45,14 +77,20 @@ interface FormState {
   href: string;
   alt: string;
   visibilityRule: string;
+  viewAllStyle: 'button' | 'bar';
+  titleAlign: 'left' | 'center';
+  appearance: ShelfAppearanceForm;
 }
 
 const emptyForm = (k: KindKey): FormState => ({
-  kind: k, title: k === 'fresh' ? 'Fresh' : (k === 'referral_banner' ? 'Refer & Earn' : (KINDS.find(x => x.key === k)?.label || k)), subtitle: '',
+  kind: k, title: k === 'fresh' ? 'Fresh' : (k === 'referral_banner' ? 'Refer & Earn' : k === 'promo_banner' ? '' : (KINDS.find(x => x.key === k)?.label || k)), subtitle: '',
   categorySlugs: k === 'fresh' ? ['vegetables'] : [], productIds: [], productId: '', excludeProductIds: [],
   limit: k === 'below_30' ? '30' : '', columns: '', layout: '', isEnabled: true, badge: '',
   fallback: 'none', sort: 'catalogue',
-  imageUrl: '', buttonText: '', href: '', alt: '', visibilityRule: 'always', aspectRatio: '16/5', buttonColor: 'white',
+  imageUrl: '', buttonText: k === 'promo_banner' ? 'Shop now' : (k === 'referral_banner' ? 'Share' : ''), href: '', alt: '', visibilityRule: 'always', aspectRatio: '16/5', buttonColor: 'white',
+  viewAllStyle: 'button',
+  titleAlign: 'left',
+  appearance: { ...DEFAULT_APPEARANCE },
 });
 
 const inp = "w-full px-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/40";
@@ -146,6 +184,22 @@ export default function HomeSectionsPage() {
       visibilityRule: s.visibilityRule || 'always',
       aspectRatio: cfg.aspectRatio || '16/5',
       buttonColor: cfg.buttonColor || 'white',
+      viewAllStyle: cfg.viewAllStyle === 'bar' ? 'bar' : 'button',
+      titleAlign: cfg.titleAlign === 'center' ? 'center' : 'left',
+      appearance: {
+        enabled: cfg.appearance?.enabled === true,
+        template: cfg.appearance?.template || 'classic',
+        backgroundColor: cfg.appearance?.backgroundColor || '#f6fbf7',
+        backgroundImageUrl: cfg.appearance?.backgroundImageUrl || '',
+        backgroundFit: cfg.appearance?.backgroundFit === 'cover' ? 'cover' : 'contain',
+        primaryColor: cfg.appearance?.primaryColor || '#1f7a4a',
+        secondaryColor: cfg.appearance?.secondaryColor || '#b8dfc7',
+        titleColor: cfg.appearance?.titleColor || '#123524',
+        subtitleColor: cfg.appearance?.subtitleColor || '#4b6357',
+        borderStyle: cfg.appearance?.borderStyle || 'soft',
+        cornerRadius: String(cfg.appearance?.cornerRadius ?? 20),
+        intensity: cfg.appearance?.intensity || 'medium',
+      },
     });
     setShowGallery(false);
     setShowModal(true);
@@ -166,7 +220,7 @@ export default function HomeSectionsPage() {
         config: {
           categorySlugs: form.categorySlugs,
           productIds: form.kind === 'fresh' ? [] : form.productIds,
-          productId: form.kind === 'banner' ? (form.productId || null) : null,
+          productId: (form.kind === 'banner' || form.kind === 'promo_banner') ? (form.productId || null) : null,
           excludeProductIds: form.kind === 'fresh' ? [] : form.excludeProductIds,
           limit: limitNum != null && Number.isFinite(limitNum) ? limitNum : null,
           columns: form.columns ? Number(form.columns) : null,
@@ -178,6 +232,22 @@ export default function HomeSectionsPage() {
       buttonText: ((form as any).buttonText||'').trim() || null,
       aspectRatio: (form as any).aspectRatio || '16/5',
       buttonColor: (form as any).buttonColor || 'white',
+      viewAllStyle: form.viewAllStyle || 'button',
+      titleAlign: form.titleAlign || 'left',
+      appearance: {
+        enabled: form.appearance.enabled === true,
+        template: form.appearance.template,
+        backgroundColor: form.appearance.backgroundColor,
+        backgroundImageUrl: form.appearance.backgroundImageUrl.trim() || null,
+        backgroundFit: form.appearance.backgroundFit === 'cover' ? 'cover' : 'contain',
+        primaryColor: form.appearance.primaryColor,
+        secondaryColor: form.appearance.secondaryColor,
+        titleColor: form.appearance.titleColor,
+        subtitleColor: form.appearance.subtitleColor,
+        borderStyle: form.appearance.borderStyle,
+        cornerRadius: Math.max(0, Math.min(32, Number(form.appearance.cornerRadius) || 20)),
+        intensity: form.appearance.intensity,
+      },
     },
       };
       if (editing) await homeSectionsApi.update(storeId, editing.id, data);
@@ -383,6 +453,14 @@ export default function HomeSectionsPage() {
                 <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Badge <span className="text-gray-400">(optional)</span></label><input value={form.badge} onChange={e => setForm(f => ({...f, badge: e.target.value}))} className={inp} placeholder="e.g. Sale" /></div>
               </div>
               <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Subtitle <span className="text-gray-400">(optional)</span></label><input value={form.subtitle} onChange={e => setForm(f => ({...f, subtitle: e.target.value}))} className={inp} /></div>
+              {!['banner','promo_banner','referral_banner','fresh'].includes(form.kind) && (
+                <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Title alignment</label>
+                  <select value={form.titleAlign} onChange={e => setForm(f => ({ ...f, titleAlign: e.target.value as 'left' | 'center' }))} className={inp}>
+                    <option value="left">Left</option>
+                    <option value="center">Center</option>
+                  </select>
+                </div>
+              )}
 
               <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Show to</label><select value={form.visibilityRule} onChange={e => setForm(f => ({...f, visibilityRule: e.target.value}))} className={inp}><option value="always">Everyone</option><option value="logged_in">Logged-in customers</option><option value="guests">Guests only</option></select></div>
 
@@ -438,9 +516,9 @@ export default function HomeSectionsPage() {
                 </div>
               )}
 
-              {(form.kind === 'banner' || form.kind === 'referral_banner') && (
+              {(form.kind === 'banner' || form.kind === 'promo_banner' || form.kind === 'referral_banner') && (
                 <div className="space-y-2">
-                  {form.kind === 'banner' && (
+                  {(form.kind === 'banner' || form.kind === 'promo_banner') && (
                     <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-600">
                       <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-slate-300">Featured product <span className="text-gray-400">(optional)</span></label>
                       {selectedBannerProduct ? (
@@ -470,11 +548,11 @@ export default function HomeSectionsPage() {
                   )}
                   <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Image URL</label><input value={form.imageUrl || ''} onChange={e => setForm((f:any) => ({...f, imageUrl: e.target.value}))} className={inp} placeholder="https://..." /></div>
                   <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Or upload image</label><input type="file" accept="image/*" disabled={uploadingImage} onChange={e => handleImageUpload(e.target.files?.[0] || null)} className={inp} /></div>
-                  <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Button text (optional)</label><input value={(form as any).buttonText || ''} onChange={e => setForm((f:any) => ({...f, buttonText: e.target.value} as any))} className={inp} placeholder="Shop now" /></div>
+                  <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Button text</label><input value={(form as any).buttonText || ''} onChange={e => setForm((f:any) => ({...f, buttonText: e.target.value} as any))} className={inp} placeholder={form.kind === 'referral_banner' ? 'Share' : 'Shop now'} /></div>
                   <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Aspect ratio</label><select value={(form as any).aspectRatio || '16/5'} onChange={e => setForm((f:any) => ({...f, aspectRatio: e.target.value} as any))} className={inp}><option value="16/5">16:5 (wide)</option><option value="16/4">16:4</option><option value="16/3">16:3</option><option value="4/1">4:1 (narrow)</option></select></div>
-                  <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Share button color</label><select value={(form as any).buttonColor || 'white'} onChange={e => setForm((f:any) => ({...f, buttonColor: e.target.value} as any))} className={inp}><option value="white">White</option><option value="banner">Banner color</option></select></div>
+                  <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Button color</label><select value={(form as any).buttonColor || 'white'} onChange={e => setForm((f:any) => ({...f, buttonColor: e.target.value} as any))} className={inp}><option value="white">White</option><option value="banner">Banner color</option></select></div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Link (optional)</label>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Link {form.kind === 'promo_banner' ? '(for button)' : '(optional)'}</label>
                     <select value={(form.href && (form.href.startsWith('#') || form.href.startsWith('/category/'))) ? form.href : (form.href ? 'custom' : '')} onChange={e => {
                       const v = e.target.value;
                       if (v === 'custom') setForm((f:any) => ({...f, href: f.href?.startsWith('#') || f.href?.startsWith('/category/') ? '' : f.href}));
@@ -488,24 +566,25 @@ export default function HomeSectionsPage() {
                       <option value="custom">Custom URL</option>
                     </select>
                     {form.href && !String(form.href).startsWith('#') && !String(form.href).startsWith('/category/') && <input value={form.href} onChange={e => setForm((f:any) => ({...f, href: e.target.value}))} className={`${inp} mt-2`} placeholder="https://..." />}
-                    {form.kind === 'banner' && form.productId && !form.href && <p className="mt-1 text-[11px] text-gray-400">Leave empty to open the featured product automatically.</p>}
+                    {(form.kind === 'banner' || form.kind === 'promo_banner') && form.productId && !form.href && <p className="mt-1 text-[11px] text-gray-400">Leave empty to open the featured product automatically.</p>}
+                    {form.kind === 'promo_banner' && <p className="mt-1 text-[11px] text-gray-400">Button shows when Button text and Link are set (e.g. “Shop now”).</p>}
                   </div>
                 </div>
               )}
 
-              {form.kind === 'referral_banner' && (
+              {(form.kind === 'referral_banner' || form.kind === 'promo_banner') && (
                 <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-3">
                   <p className="mb-2 text-xs font-semibold text-gray-700 dark:text-slate-300">Preview</p>
                   <div className="relative w-full overflow-hidden rounded-lg bg-gradient-to-r from-gokez-700 to-gokez-500" style={{ aspectRatio: (form as any).aspectRatio || '16/5' }}>
                     <div className="absolute inset-0 flex items-center justify-between px-4">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-bold text-white">{form.title || 'Refer & Earn'}</p>
-                          <span className="rounded-full bg-white/25 px-2.5 py-0.5 font-mono text-xs font-bold text-white">Code: SHH657</span>
+                          <p className="text-sm font-bold text-white">{form.title || (form.kind === 'referral_banner' ? 'Refer & Earn' : 'Promo title')}</p>
+                          {form.kind === 'referral_banner' && <span className="rounded-full bg-white/25 px-2.5 py-0.5 font-mono text-xs font-bold text-white">Code: SHH657</span>}
                         </div>
                         {form.subtitle && <p className="mt-0.5 text-xs text-white/90">{form.subtitle}</p>}
                       </div>
-                      <button className={`rounded-lg px-3 py-1.5 text-xs font-bold ${(form as any).buttonColor === 'banner' ? 'bg-gokez-700 text-white' : 'bg-white text-gokez-800'}`}>{(form as any).buttonText || 'Share'}</button>
+                      <button className={`rounded-lg px-3 py-1.5 text-xs font-bold ${(form as any).buttonColor === 'banner' ? 'bg-gokez-700 text-white' : 'bg-white text-gokez-800'}`}>{(form as any).buttonText || (form.kind === 'referral_banner' ? 'Share' : 'Shop now')}</button>
                     </div>
                   </div>
                 </div>
@@ -528,6 +607,112 @@ export default function HomeSectionsPage() {
                     </div>
                   )}
                   <p className="mt-1 text-[11px] text-gray-400">Showing {Math.min(below30Preview.length, 8)} of {below30Preview.length} matching products.</p>
+                </div>
+              )}
+
+              {!['banner','promo_banner','referral_banner','fresh'].includes(form.kind) && (
+                <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-3 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-gray-800 dark:text-slate-200">Shelf appearance</p>
+                      <p className="text-[11px] text-gray-400">Title colors apply on the storefront. Enable for decorative background.</p>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-slate-300">
+                      <input type="checkbox" checked={form.appearance.enabled} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, enabled: e.target.checked } }))} />
+                      Enable background
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      ['titleColor','Title text color'],
+                      ['subtitleColor','Subtitle text color'],
+                    ] as const).map(([key,label]) => (
+                      <label key={key} className="flex items-center gap-2 rounded-lg border border-gray-100 dark:border-slate-700 px-2 py-1.5">
+                        <input type="color" value={(form.appearance as any)[key]} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, [key]: e.target.value } }))} className="h-7 w-8 rounded border-0 bg-transparent p-0" />
+                        <span className="min-w-0">
+                          <span className="block text-[11px] font-medium text-gray-700 dark:text-slate-300">{label}</span>
+                          <span className="block text-[10px] text-gray-400">{(form.appearance as any)[key]}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {form.appearance.enabled && (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Template</label>
+                          <select value={form.appearance.template} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, template: e.target.value as any } }))} className={inp}>
+                            {TEMPLATE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Intensity</label>
+                          <select value={form.appearance.intensity} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, intensity: e.target.value as any } }))} className={inp}>
+                            <option value="subtle">Subtle</option><option value="medium">Medium</option><option value="prominent">Prominent</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Border style</label>
+                          <select value={form.appearance.borderStyle} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, borderStyle: e.target.value as any } }))} className={inp}>
+                            <option value="none">None</option><option value="soft">Soft</option><option value="solid">Solid</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Corner radius</label>
+                          <input type="number" min={0} max={32} value={form.appearance.cornerRadius} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, cornerRadius: e.target.value } }))} className={inp} />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Background image (optional)</label>
+                        <input value={form.appearance.backgroundImageUrl} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, backgroundImageUrl: e.target.value } }))} className={inp} placeholder="Paste image URL..." />
+                        <input type="file" accept="image/*" disabled={uploadingImage} onChange={async e => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setUploadingImage(true);
+                          try {
+                            const res: any = await carouselApi.uploadImage(file, 'banner');
+                            const url = res?.data?.data?.url || res?.data?.url || res?.data?.data?.photoUrl;
+                            if (url) setForm(f => ({ ...f, appearance: { ...f.appearance, backgroundImageUrl: url } }));
+                            else alert('Upload failed');
+                          } catch (err: any) { alert(err?.response?.data?.error || 'Upload failed'); }
+                          finally { setUploadingImage(false); e.target.value = ''; }
+                        }} className={`${inp} mt-2`} />
+                        <p className="mt-1 text-[10px] text-gray-400">Upload an image or paste URL. Image background overrides the decorative template.</p>
+                        {form.appearance.backgroundImageUrl && (
+                          <div className="mt-2">
+                            <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Image fit</label>
+                            <select value={form.appearance.backgroundFit} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, backgroundFit: e.target.value as 'contain' | 'cover' } }))} className={inp}>
+                              <option value="contain">Show full image (no cropping)</option>
+                              <option value="cover">Fill area (crops edges)</option>
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {([
+                          ['backgroundColor','Background color'],
+                          ['primaryColor','Primary decoration'],
+                          ['secondaryColor','Secondary decoration'],
+                        ] as const).map(([key,label]) => (
+                          <label key={key} className="flex items-center gap-2 rounded-lg border border-gray-100 dark:border-slate-700 px-2 py-1.5">
+                            <input type="color" value={(form.appearance as any)[key]} onChange={e => setForm(f => ({ ...f, appearance: { ...f.appearance, [key]: e.target.value } }))} className="h-7 w-8 rounded border-0 bg-transparent p-0" />
+                            <span className="min-w-0">
+                              <span className="block text-[11px] font-medium text-gray-700 dark:text-slate-300">{label}</span>
+                              <span className="block text-[10px] text-gray-400">{(form.appearance as any)[key]}</span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <div>
+                        <p className="mb-1.5 text-[11px] font-semibold text-gray-600 dark:text-slate-400">Preview</p>
+                        <ShelfAppearancePreview
+                          appearance={{ ...PREVIEW_DEFAULT, ...form.appearance, cornerRadius: Number(form.appearance.cornerRadius) || 20 }}
+                          title={form.title || 'Shelf title'}
+                          subtitle={form.subtitle || 'Shelf subtitle'}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -576,6 +761,15 @@ export default function HomeSectionsPage() {
                 </div>
                 <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Limit</label><input value={form.limit} onChange={e => setForm(f => ({...f, limit: e.target.value}))} className={inp} placeholder="e.g. 10" /></div>
               </div>
+
+              {!['banner','promo_banner','referral_banner','fresh','category_tiles'].includes(form.kind) && (
+                <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">“View all” button style</label>
+                  <select value={form.viewAllStyle} onChange={e => setForm(f => ({ ...f, viewAllStyle: e.target.value as 'button' | 'bar' }))} className={inp}>
+                    <option value="button">Small button (top right)</option>
+                    <option value="bar">Full-width button (below products)</option>
+                  </select>
+                </div>
+              )}
 
               {form.kind === 'fresh' && (
                 <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Columns</label>

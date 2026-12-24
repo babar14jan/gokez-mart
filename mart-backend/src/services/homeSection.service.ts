@@ -12,6 +12,7 @@ export type SectionKind =
   | 'buy_again'
   | 'banner'
   | 'referral_banner'
+  | 'promo_banner'
   | 'category_tiles'
   | 'fresh'
   | 'below_30';
@@ -47,6 +48,29 @@ export interface HomeSectionConfig {
   columns?: number | null;
   buttonText?: string | null;
   cta?: string | null;
+  viewAllStyle?: 'button' | 'bar';
+  titleAlign?: 'left' | 'center';
+  appearance?: ShelfAppearance | null;
+}
+
+export type ShelfAppearanceTemplate = 'classic' | 'botanical' | 'soft_curved' | 'festive';
+export type ShelfAppearanceIntensity = 'subtle' | 'medium' | 'prominent';
+export type ShelfAppearanceBorderStyle = 'none' | 'soft' | 'solid';
+export type ShelfAppearanceBackgroundFit = 'contain' | 'cover';
+
+export interface ShelfAppearance {
+  enabled: boolean;
+  template: ShelfAppearanceTemplate;
+  backgroundColor: string;
+  backgroundImageUrl: string | null;
+  backgroundFit: ShelfAppearanceBackgroundFit;
+  primaryColor: string;
+  secondaryColor: string;
+  titleColor: string;
+  subtitleColor: string;
+  borderStyle: ShelfAppearanceBorderStyle;
+  cornerRadius: number;
+  intensity: ShelfAppearanceIntensity;
 }
 
 export interface HomeSection {
@@ -70,7 +94,7 @@ export interface HomeSection {
 }
 
 export const SECTION_KINDS: SectionKind[] = [
-  'manual', 'category', 'combo', 'deals', 'below_30', 'bestsellers', 'new_arrivals', 'buy_again', 'banner', 'referral_banner', 'category_tiles', 'fresh'
+  'manual', 'category', 'combo', 'deals', 'below_30', 'bestsellers', 'new_arrivals', 'buy_again', 'banner', 'referral_banner', 'promo_banner', 'category_tiles', 'fresh'
 ];
 // Keep old test name/export for compatibility
 export const HOME_SECTION_KEYS = ['todays_combos', 'fresh_vegetables', 'deals', 'top_picks', 'below_30'];
@@ -122,7 +146,46 @@ function toArray(v: unknown): string[] {
   return out;
 }
 
-export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
+export const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+const APPEARANCE_TEMPLATES = new Set(['classic', 'botanical', 'soft_curved', 'festive']);
+const APPEARANCE_INTENSITIES = new Set(['subtle', 'medium', 'prominent']);
+const APPEARANCE_BORDERS = new Set(['none', 'soft', 'solid']);
+
+function normalizeHexColor(value: unknown, fallback: string): string {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  return HEX_COLOR_RE.test(raw) ? raw : fallback;
+}
+
+export function normalizeShelfAppearance(value: unknown): ShelfAppearance {
+  const source = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const template = typeof source.template === 'string' && APPEARANCE_TEMPLATES.has(source.template)
+    ? source.template as ShelfAppearanceTemplate
+    : 'classic';
+  const intensity = typeof source.intensity === 'string' && APPEARANCE_INTENSITIES.has(source.intensity)
+    ? source.intensity as ShelfAppearanceIntensity
+    : 'medium';
+  const borderStyle = typeof source.borderStyle === 'string' && APPEARANCE_BORDERS.has(source.borderStyle)
+    ? source.borderStyle as ShelfAppearanceBorderStyle
+    : 'soft';
+  const radius = Number(source.cornerRadius);
+  const bgImage = typeof source.backgroundImageUrl === 'string' ? source.backgroundImageUrl.trim() : '';
+  return {
+    enabled: source.enabled === true,
+    template,
+    backgroundColor: normalizeHexColor(source.backgroundColor, '#f6fbf7'),
+    backgroundImageUrl: bgImage || null,
+    backgroundFit: source.backgroundFit === 'cover' ? 'cover' : 'contain',
+    primaryColor: normalizeHexColor(source.primaryColor, '#1f7a4a'),
+    secondaryColor: normalizeHexColor(source.secondaryColor, '#b8dfc7'),
+    titleColor: normalizeHexColor(source.titleColor, '#123524'),
+    subtitleColor: normalizeHexColor(source.subtitleColor, '#4b6357'),
+    borderStyle,
+    cornerRadius: Number.isFinite(radius) ? Math.max(0, Math.min(32, Math.round(radius))) : 20,
+    intensity,
+  };
+}
+
+function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   const source = config && typeof config === 'object' ? config as Record<string, unknown> : {};
 
   // Legacy single slug
@@ -202,6 +265,9 @@ export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   if (alt !== null) result.alt = alt;
   if (buttonText !== null) { result.buttonText = buttonText; result.cta = buttonText; }
   if (columns !== null) result.columns = columns;
+  result.viewAllStyle = source.viewAllStyle === 'bar' ? 'bar' : 'button';
+  result.titleAlign = source.titleAlign === 'center' ? 'center' : 'left';
+  result.appearance = normalizeShelfAppearance(source.appearance);
   return result;
 }
 
@@ -210,7 +276,6 @@ function assertKind(kind: unknown): asserts kind is SectionKind {
   if (typeof k !== 'string' || !KIND_SET.has(k)) {
     throw badRequest(`Unknown section kind. Allowed: ${SECTION_KINDS.join(', ')}`);
   }
-  (assertKind as any).last = k;
 }
 
 function assertTitle(title: unknown): string {
@@ -249,7 +314,7 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
   const inStock = cfg.inStockOnly !== false;
 
   // Banner / tiles / the Fresh page config are config-driven, not product lists
-  if (section.kind === 'banner' || section.kind === 'referral_banner' || section.kind === 'category_tiles' || section.kind === 'fresh') return [];
+  if (section.kind === 'banner' || section.kind === 'referral_banner' || section.kind === 'promo_banner' || section.kind === 'category_tiles' || section.kind === 'fresh') return [];
 
   // Manual picks
   if (section.kind === 'manual') {
@@ -485,7 +550,7 @@ export class HomeSectionService {
       if (sec.startsAt && new Date(sec.startsAt) > now) continue;
       if (sec.endsAt && new Date(sec.endsAt) < now) continue;
       const items = await resolveItems(storeId, sec as any);
-      if (kind === 'banner' || kind === 'referral_banner' || kind === 'category_tiles' || kind === 'fresh') {
+      if (kind === 'banner' || kind === 'referral_banner' || kind === 'promo_banner' || kind === 'category_tiles' || kind === 'fresh') {
         // Fresh is a page config consumed by nav, not a home shelf; keep it in
         // the payload even though it resolves no items.
         const cfg = normalizeSectionConfig(sec.config || {});
@@ -511,7 +576,7 @@ export class HomeSectionService {
   }): Promise<HomeSection> {
     const kindInput = data.kind ?? (data as any).sectionKey ?? (data as any).type ?? (data as any).key;
     assertKind(kindInput);
-    const kind = (normalizeKind((assertKind as any).last !== undefined ? (assertKind as any).last : kindInput) as string) || normalizeKind(kindInput) as string;
+    const kind = normalizeKind(kindInput) as SectionKind;
     // The Fresh page is one config per store.
     if (kind === 'fresh') {
       const existing = await HomeSectionService.findByStore(storeId, false);

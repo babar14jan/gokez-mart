@@ -36,14 +36,9 @@ export default function DealsPage({ products, onBack }: DealsPageProps) {
           <p className="text-sm text-gray-500 dark:text-slate-400">Check back soon — fresh offers are added often.</p>
         </div>
       ) : (
-        <>
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
-            {deals.length} deal{deals.length !== 1 ? 's' : ''}
-          </p>
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
-            {deals.map(p => <ProductCard key={p.id} product={p} />)}
-          </div>
-        </>
+        <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5">
+          {deals.map(p => <ProductCard key={p.id} product={p} />)}
+        </div>
       )}
     </div>
   );
