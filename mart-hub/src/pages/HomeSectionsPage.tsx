@@ -13,9 +13,9 @@ const KINDS = [
   { key: 'category', label: 'Category shelf', hint: 'Show products from one or more categories, auto-sorted.', icon: LayoutGrid, usesProducts: false, multiCategory: true },
   { key: 'combo', label: 'Combos / Basket', hint: 'Mix products from different categories into one basket.', icon: Package, usesProducts: true, multiCategory: true },
   { key: 'deals', label: 'Deals', hint: 'Auto-show discounted products, biggest discount first.', icon: Package, usesProducts: false, multiCategory: true },
-  { key: 'below_30', label: 'Below ₹30', hint: 'Auto-show active in-stock products with a discounted price under ₹30.', icon: Package, usesProducts: false, multiCategory: true },
+  { key: 'below_30', label: 'Below ₹30', hint: 'Auto-show active in-stock products under a price you choose.', icon: Package, usesProducts: false, multiCategory: true },
   { key: 'bestsellers', label: 'Bestsellers', hint: 'Top-selling products for this store in the last 30 days.', icon: Sparkles, usesProducts: false, multiCategory: true },
-  { key: 'new_arrivals', label: 'New arrivals', hint: 'Recently added products.', icon: Sparkles, usesProducts: false, multiCategory: true },
+  { key: 'new_arrivals', label: 'New arrivals', hint: 'Curate exact products in a specific order (hand-picked).', icon: Sparkles, usesProducts: true, multiCategory: false },
   { key: 'banner', label: 'Banner', hint: 'Promo image with text, CTA and an optional featured product.', icon: Image, usesProducts: false, multiCategory: false },
   { key: 'promo_banner', label: 'Promo banner card', hint: 'Promo image card with button/link. Add multiple; they show as a horizontal slider.', icon: Image, usesProducts: false, multiCategory: false },
   { key: 'referral_banner', label: 'Refer & Earn banner', hint: 'Refer & Earn banner with share/code for logged-in customers.', icon: Image, usesProducts: false, multiCategory: false },
@@ -64,6 +64,7 @@ interface FormState {
   productId: string;
   excludeProductIds: string[];
   limit: string;
+  maxPrice: string;
   columns: '' | '2' | '3' | '4';
   layout: '' | 'row' | 'grid' | 'hero' | 'tiles';
   isEnabled: boolean;
@@ -77,15 +78,15 @@ interface FormState {
   href: string;
   alt: string;
   visibilityRule: string;
-  viewAllStyle: 'button' | 'bar';
+  viewAllStyle: 'button' | 'bar' | 'none';
   titleAlign: 'left' | 'center';
   appearance: ShelfAppearanceForm;
 }
 
 const emptyForm = (k: KindKey): FormState => ({
-  kind: k, title: k === 'fresh' ? 'Fresh' : (k === 'referral_banner' ? 'Refer & Earn' : k === 'promo_banner' ? '' : (KINDS.find(x => x.key === k)?.label || k)), subtitle: '',
+  kind: k, title: k === 'fresh' ? 'Fresh' : (k === 'referral_banner' ? 'Refer & Earn' : k === 'promo_banner' ? '' : k === 'below_30' ? 'Below ₹30' : (KINDS.find(x => x.key === k)?.label || k)), subtitle: '',
   categorySlugs: k === 'fresh' ? ['vegetables'] : [], productIds: [], productId: '', excludeProductIds: [],
-  limit: k === 'below_30' ? '30' : '', columns: '', layout: '', isEnabled: true, badge: '',
+  limit: k === 'below_30' ? '30' : '', maxPrice: '30', columns: '', layout: '', isEnabled: true, badge: '',
   fallback: 'none', sort: 'catalogue',
   imageUrl: '', buttonText: k === 'promo_banner' ? 'Shop now' : (k === 'referral_banner' ? 'Share' : ''), href: '', alt: '', visibilityRule: 'always', aspectRatio: '16/5', buttonColor: 'white',
   viewAllStyle: 'button',
@@ -171,6 +172,7 @@ export default function HomeSectionsPage() {
       productId: cfg.productId || '',
       excludeProductIds: Array.isArray(cfg.excludeProductIds) ? cfg.excludeProductIds : [],
       limit: cfg.limit != null ? String(cfg.limit) : '',
+      maxPrice: cfg.maxPrice != null ? String(cfg.maxPrice) : '30',
       columns: cfg.columns != null ? String(cfg.columns) as FormState['columns'] : '',
       layout: s.layout || cfg.layout || '',
       isEnabled: s.isEnabled !== false,
@@ -184,7 +186,7 @@ export default function HomeSectionsPage() {
       visibilityRule: s.visibilityRule || 'always',
       aspectRatio: cfg.aspectRatio || '16/5',
       buttonColor: cfg.buttonColor || 'white',
-      viewAllStyle: cfg.viewAllStyle === 'bar' ? 'bar' : 'button',
+      viewAllStyle: cfg.viewAllStyle === 'bar' || cfg.viewAllStyle === 'none' ? cfg.viewAllStyle : 'button',
       titleAlign: cfg.titleAlign === 'center' ? 'center' : 'left',
       appearance: {
         enabled: cfg.appearance?.enabled === true,
@@ -223,6 +225,7 @@ export default function HomeSectionsPage() {
           productId: (form.kind === 'banner' || form.kind === 'promo_banner') ? (form.productId || null) : null,
           excludeProductIds: form.kind === 'fresh' ? [] : form.excludeProductIds,
           limit: limitNum != null && Number.isFinite(limitNum) ? limitNum : null,
+          maxPrice: form.kind === 'below_30' && Number(form.maxPrice) > 0 ? Number(form.maxPrice) : null,
           columns: form.columns ? Number(form.columns) : null,
           fallback: form.fallback,
           sort: form.sort,
@@ -332,10 +335,12 @@ export default function HomeSectionsPage() {
     ? products.filter((product: any) => product.categoryId && previewCategoryIds.has(product.categoryId))
     : products;
   const below30Limit = Number(form.limit) > 0 ? Math.min(Number(form.limit), 60) : 30;
+  const below30Price = Number(form.maxPrice) > 0 ? Number(form.maxPrice) : 30;
   const below30Preview = form.kind === 'below_30'
     ? browseProducts(previewSource, {
         statuses: ['available'],
         preset: 'below30',
+        maxDiscountedPrice: below30Price,
         sort: 'price_asc',
         excludedIds: form.excludeProductIds,
         limit: below30Limit,
@@ -592,7 +597,7 @@ export default function HomeSectionsPage() {
 
               {form.kind === 'below_30' && (
                 <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-3">
-                  <p className="mb-2 text-xs font-semibold text-gray-700 dark:text-slate-300">Preview — active, in stock, discounted price under ₹30</p>
+                  <p className="mb-2 text-xs font-semibold text-gray-700 dark:text-slate-300">Preview — active, in stock, discounted price under ₹{below30Price}</p>
                   {below30Preview.length === 0 ? (
                     <p className="text-[11px] text-amber-600">No products match this shelf.</p>
                   ) : (
@@ -749,6 +754,32 @@ export default function HomeSectionsPage() {
                 </div>
               )}
 
+              {form.kind === 'below_30' && (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Price below (₹)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    value={form.maxPrice}
+                    onChange={e => {
+                      const maxPrice = e.target.value;
+                      setForm(f => {
+                        const next = { ...f, maxPrice };
+                        if (!/^[\d.]+$/.test(maxPrice.trim()) || Number(maxPrice) <= 0) return next;
+                        if (/^Below ₹[\d.]+$/.test(f.title)) {
+                          return { ...next, title: `Below ₹${maxPrice.trim()}` };
+                        }
+                        return next;
+                      });
+                    }}
+                    className={inp}
+                    placeholder="e.g. 30"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">Products with a discounted price below this amount are shown. The shelf title updates to “Below ₹{form.maxPrice || '30'}”.</p>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Layout</label>
                   <select value={form.layout} onChange={e => setForm(f => ({...f, layout: e.target.value as any}))} className={inp}>
@@ -764,9 +795,10 @@ export default function HomeSectionsPage() {
 
               {!['banner','promo_banner','referral_banner','fresh','category_tiles'].includes(form.kind) && (
                 <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">“View all” button style</label>
-                  <select value={form.viewAllStyle} onChange={e => setForm(f => ({ ...f, viewAllStyle: e.target.value as 'button' | 'bar' }))} className={inp}>
+                  <select value={form.viewAllStyle} onChange={e => setForm(f => ({ ...f, viewAllStyle: e.target.value as 'button' | 'bar' | 'none' }))} className={inp}>
                     <option value="button">Small button (top right)</option>
                     <option value="bar">Full-width button (below products)</option>
+                    <option value="none">No View all</option>
                   </select>
                 </div>
               )}

@@ -38,10 +38,10 @@ export function resolveSectionItems(
   const wantedSlugs = new Set(slugs.map(slug => String(slug).toLowerCase()));
   let list: Product[] = products as Product[];
 
-  if (kind === 'top_picks' || kind === 'manual') {
+  if (kind === 'top_picks' || kind === 'manual' || kind === 'new_arrivals') {
     const byId = new Map((products as Product[]).map(p => [p.id, p]));
     list = ((cfg.productIds || []) as string[]).map(id => byId.get(id)).filter((p): p is Product => Boolean(p));
-    if (slugs.length) {
+    if (slugs.length && kind !== 'new_arrivals') {
       const cats = new Set((categories as Category[]).filter(c => wantedSlugs.has(String((c as any).slug || '').toLowerCase())).map(c => (c as any).id));
       if (!cats.size) return [];
       list = list.filter(p => (p as any).categoryId && cats.has((p as any).categoryId));
@@ -61,8 +61,9 @@ export function resolveSectionItems(
         .filter(p => ((p as any).discountPercent || 0) > 0)
         .sort((a, b) => ((b as any).discountPercent || 0) - ((a as any).discountPercent || 0));
     } else if (kind === 'below_30') {
+      const maxPrice = typeof cfg.maxPrice === 'number' && cfg.maxPrice > 0 ? cfg.maxPrice : 30;
       list = list
-        .filter(p => (p as any).availabilityStatus === 'available' && (p as any).isAvailable !== false && getDiscountedPrice(p) < 30)
+        .filter(p => (p as any).availabilityStatus === 'available' && (p as any).isAvailable !== false && getDiscountedPrice(p) < maxPrice)
         .sort((a, b) => getDiscountedPrice(a) - getDiscountedPrice(b));
     } else if (kind === 'category') {
       if ((cfg.productIds || []).length) {
@@ -100,7 +101,6 @@ function gridCols(section: HomeSection): string {
   return 'grid-cols-3 sm:grid-cols-5 md:grid-cols-6';
 }
 
-const productGridCols = 'grid-cols-3 sm:grid-cols-5 md:grid-cols-6';
 // Slightly wider than the catalogue grid so the next card remains visible as a
 // natural cue that this row continues horizontally.
 const homeRowCardWidth = 'w-[calc((100%-1.25rem)/2.85)] min-w-[calc((100%-1.25rem)/2.85)]';
@@ -234,7 +234,8 @@ export default function HomeSections({ entries, categories, products, onViewAll,
           );
         }
 
-        const viewAllStyle = (section.config as any)?.viewAllStyle === 'bar' ? 'bar' : 'button';
+        const rawViewAllStyle = (section.config as any)?.viewAllStyle;
+        const viewAllStyle = rawViewAllStyle === 'bar' || rawViewAllStyle === 'none' ? rawViewAllStyle : 'button';
         const titleAlign = (section.config as any)?.titleAlign === 'center' ? 'center' : 'left';
         const showTopViewAll = canViewAll && viewAllStyle === 'button' && titleAlign !== 'center';
         const showBottomViewAll = canViewAll && (viewAllStyle === 'bar' || (viewAllStyle === 'button' && titleAlign === 'center')) && visibleItems.length > 0;
@@ -302,11 +303,9 @@ export default function HomeSections({ entries, categories, products, onViewAll,
                 )}
               </div>
             ) : layout === 'grid' ? (
-              <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-hide md:mx-0 md:grid md:grid-cols-6 md:gap-2.5 md:overflow-visible md:px-0 md:pb-0">
-                {visibleItems.slice(0, 6).map((p: any) => (
-                  <div key={p.id} className={`${homeRowCardWidth} flex-shrink-0 md:w-auto md:min-w-0 md:shrink`}>
-                    <ProductCard product={p} />
-                  </div>
+              <div className={`grid ${gridCols(section)} gap-2.5`}>
+                {(section.config?.limit ? visibleItems : visibleItems.slice(0, 6)).map((p: any) => (
+                  <ProductCard key={p.id} product={p} />
                 ))}
               </div>
             ) : layout === 'hero' ? (
@@ -316,7 +315,7 @@ export default function HomeSections({ entries, categories, products, onViewAll,
                 ))}
               </div>
             ) : (
-              <div className={`grid ${productGridCols} gap-2.5`}>
+              <div className={`grid ${gridCols(section)} gap-2.5`}>
                 {visibleItems.slice(0, 6).map((p: any) => (
                   <ProductCard key={p.id} product={p} />
                 ))}

@@ -39,6 +39,7 @@ export interface HomeSectionConfig {
   inStockOnly?: boolean;
   minDiscount?: number;
   windowDays?: number;
+  maxPrice?: number;
   // Banner / tiles
   imageUrl?: string | null;
   aspectRatio?: string | null;
@@ -48,7 +49,7 @@ export interface HomeSectionConfig {
   columns?: number | null;
   buttonText?: string | null;
   cta?: string | null;
-  viewAllStyle?: 'button' | 'bar';
+  viewAllStyle?: 'button' | 'bar' | 'none';
   titleAlign?: 'left' | 'center';
   appearance?: ShelfAppearance | null;
 }
@@ -238,6 +239,8 @@ function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   const inStockOnly = source.inStockOnly !== false; // default true
   const minDiscount = Number.isInteger(Number(source.minDiscount)) && Number(source.minDiscount) >= 0 ? Number(source.minDiscount) : undefined;
   const windowDays = Number.isInteger(Number(source.windowDays)) && Number(source.windowDays) > 0 ? Math.min(Number(source.windowDays), 365) : undefined;
+  const rawMaxPrice = Number(source.maxPrice);
+  const maxPrice = Number.isFinite(rawMaxPrice) && rawMaxPrice > 0 ? Math.min(rawMaxPrice, 100000) : undefined;
 
   const imageUrl = typeof source.imageUrl === 'string' && source.imageUrl.trim() ? source.imageUrl.trim() : null;
   const aspectRatio = typeof source.aspectRatio === 'string' && source.aspectRatio.trim() ? source.aspectRatio.trim() : null;
@@ -258,6 +261,7 @@ function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   if (inStockOnly !== true) result.inStockOnly = inStockOnly;
   if (minDiscount !== undefined) result.minDiscount = minDiscount;
   if (windowDays !== undefined) result.windowDays = windowDays;
+  if (maxPrice !== undefined) result.maxPrice = maxPrice;
   if (imageUrl !== null) result.imageUrl = imageUrl;
   if (aspectRatio !== null) result.aspectRatio = aspectRatio;
   if (buttonColor !== null) result.buttonColor = buttonColor;
@@ -265,7 +269,7 @@ function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   if (alt !== null) result.alt = alt;
   if (buttonText !== null) { result.buttonText = buttonText; result.cta = buttonText; }
   if (columns !== null) result.columns = columns;
-  result.viewAllStyle = source.viewAllStyle === 'bar' ? 'bar' : 'button';
+  result.viewAllStyle = source.viewAllStyle === 'bar' || source.viewAllStyle === 'none' ? source.viewAllStyle : 'button';
   result.titleAlign = source.titleAlign === 'center' ? 'center' : 'left';
   result.appearance = normalizeShelfAppearance(source.appearance);
   return result;
@@ -316,17 +320,11 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
   // Banner / tiles / the Fresh page config are config-driven, not product lists
   if (section.kind === 'banner' || section.kind === 'referral_banner' || section.kind === 'promo_banner' || section.kind === 'category_tiles' || section.kind === 'fresh') return [];
 
-  // Manual picks
-  if (section.kind === 'manual') {
+  // Manual picks (Hand-picked shelves, incl. legacy/new_arrivals treated as manual)
+  if (section.kind === 'manual' || section.kind === 'new_arrivals') {
     let ids = cfg.productIds || [];
     const key = (section as any).sectionKey;
-    if (!ids.length && (key === 'top_picks' || cfg.fallback === 'bestsellers' || cfg.fallback === 'new_arrivals')) {
-      if (key === 'top_picks' || cfg.fallback === 'bestsellers') {
-        ids = await bestSellers(storeId);
-      } else if (cfg.fallback === 'new_arrivals') {
-        ids = await newArrivals(storeId);
-      }
-    } else if (!ids.length && key === 'top_picks') {
+    if (!ids.length && (key === 'top_picks' || cfg.fallback === 'bestsellers')) {
       ids = await bestSellers(storeId);
     }
     return fetchByIds(storeId, ids, exc, inStock);
@@ -372,9 +370,10 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
 
   if (section.kind === 'below_30') {
     const slugs = (cfg.categorySlugs || (cfg.categorySlug ? [cfg.categorySlug] : [])).map((s: string) => String(s).toLowerCase());
-    const params: any[] = [storeId];
+    const maxPrice = cfg.maxPrice ?? 30;
+    const params: any[] = [storeId, maxPrice];
     const discounted = `ROUND(sp.price::numeric * (1 - COALESCE(sp.discount_percent, 0)::numeric / 100.0))`;
-    let where = `AND sp.availability_status = 'available' AND sp.is_available = true AND ${discounted} < 30`;
+    let where = `AND sp.availability_status = 'available' AND sp.is_available = true AND ${discounted} < $2`;
     if (slugs.length) { where += ` AND LOWER(c.slug) = ANY($${params.length + 1}::text[])`; params.push(slugs); }
     const res = await query(`${PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ORDER BY ${discounted} ASC, sp.discount_percent DESC, sp.sort_order ASC`, params);
     let rows = res.rows.filter((r: any) => !exc.has(r.id));
@@ -412,19 +411,6 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
          LIMIT 60`,
       params
     );
-    let rows = res.rows.filter((r: any) => !exc.has(r.id));
-    if (cfg.limit && rows.length > cfg.limit) rows = rows.slice(0, cfg.limit);
-    return rows;
-  }
-
-  // New arrivals
-  if (section.kind === 'new_arrivals') {
-    const slugs = (cfg.categorySlugs || []).map((s: string) => String(s).toLowerCase());
-    const params: any[] = [storeId];
-    let where = `AND (sp.availability_status != 'hidden')`;
-    if (inStock) where += ` AND sp.is_available = true AND sp.availability_status != 'out_of_stock'`;
-    if (slugs.length) { where += ` AND LOWER(c.slug) = ANY($${params.length + 1}::text[])`; params.push(slugs); }
-    const res = await query(`${PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ORDER BY p.created_at DESC, sp.sort_order ASC LIMIT 60`, params);
     let rows = res.rows.filter((r: any) => !exc.has(r.id));
     if (cfg.limit && rows.length > cfg.limit) rows = rows.slice(0, cfg.limit);
     return rows;
@@ -488,19 +474,6 @@ async function bestSellers(storeId: string): Promise<string[]> {
     [storeId, BESTSELLER_FALLBACK]
   );
   return res.rows.map((r: any) => r.id || r.product_id || r.productId).filter(Boolean);
-}
-
-async function newArrivals(storeId: string): Promise<string[]> {
-  const res = await query(
-    `SELECT p.id
-       FROM mart_products p
-       JOIN mart_store_products sp ON sp.product_id = p.id AND sp.store_id = $1
-       WHERE sp.store_id = $1 AND sp.is_available = true
-       ORDER BY p.created_at DESC
-       LIMIT $2`,
-    [storeId, BESTSELLER_FALLBACK]
-  );
-  return res.rows.map((r: any) => r.id);
 }
 
 export class HomeSectionService {
