@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="none">
+  <g fill="none" stroke="var(--shelf-primary,#1f7a4a)" stroke-width="2.2" stroke-linecap="round">
+    <path d="M20 120 C80 70 140 60 210 78 C160 110 100 130 20 120 Z" fill="var(--shelf-secondary,#b8dfc7)" fill-opacity="0.35"/>
+    <path d="M1180 120 C1120 70 1060 60 990 78 C1040 110 1100 130 1180 120 Z" fill="var(--shelf-secondary,#b8dfc7)" fill-opacity="0.35"/>
+    <path d="M180 30 C240 10 320 18 360 50"/><path d="M1020 30 C960 10 880 18 840 50"/>
+    <path d="M470 34 C520 8 580 10 620 36 C570 52 520 54 470 34 Z" fill="var(--shelf-secondary,#b8dfc7)" fill-opacity="0.28"/>
+    <path d="M730 34 C680 8 620 10 580 36 C630 52 680 54 730 34 Z" fill="var(--shelf-secondary,#b8dfc7)" fill-opacity="0.28"/>
+  </g>
+  <g stroke="var(--shelf-primary,#1f7a4a)" stroke-width="1.8" fill="var(--shelf-secondary,#b8dfc7)" fill-opacity="0.25">
+    <g transform="translate(120,58)"><ellipse cx="0" cy="0" rx="18" ry="8" transform="rotate(-20)"/><line x1="0" y1="8" x2="0" y2="28"/></g>
+    <g transform="translate(260,90)"><ellipse cx="0" cy="0" rx="18" ry="8" transform="rotate(20)"/><line x1="0" y1="8" x2="0" y2="28"/></g>
+    <g transform="translate(430,72)"><ellipse cx="0" cy="0" rx="18" ry="8" transform="rotate(-20)"/><line x1="0" y1="8" x2="0" y2="28"/></g>
+    <g transform="translate(600,18)"><ellipse cx="0" cy="0" rx="18" ry="8" transform="rotate(20)"/><line x1="0" y1="8" x2="0" y2="28"/></g>
+    <g transform="translate(770,72)"><ellipse cx="0" cy="0" rx="18" ry="8" transform="rotate(-20)"/><line x1="0" y1="8" x2="0" y2="28"/></g>
+    <g transform="translate(940,90)"><ellipse cx="0" cy="0" rx="18" ry="8" transform="rotate(20)"/><line x1="0" y1="8" x2="0" y2="28"/></g>
+    <g transform="translate(1080,58)"><ellipse cx="0" cy="0" rx="18" ry="8" transform="rotate(-20)"/><line x1="0" y1="8" x2="0" y2="28"/></g>
+  </g>
+  <path d="M0 250 C200 230 400 230 600 242 C800 254 1000 254 1200 238" fill="none" stroke="var(--shelf-secondary,#b8dfc7)" stroke-width="2"/>
+</svg>

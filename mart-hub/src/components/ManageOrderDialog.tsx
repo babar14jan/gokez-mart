@@ -51,6 +51,23 @@ interface AddedLine {
   quantity: number;
 }
 
+const getProductOptions = (product: any) => {
+  const options = Array.isArray(product?.weightOptions) && product.weightOptions.length > 0
+    ? product.weightOptions
+    : [{ label: product?.unit || 'unit', price: Number(product?.price) || 0, discountPercent: Number(product?.discountPercent) || 0 }];
+  return options.map((option: any) => {
+    const catalogPrice = Number(option?.price);
+    const discountPercent = Number(option?.discountPercent) || 0;
+    const effectivePrice = discountPercent > 0 ? Math.round(catalogPrice * (1 - discountPercent / 100)) : catalogPrice;
+    return {
+      unit: String(option?.label || product?.unit || 'unit'),
+      price: effectivePrice,
+      mrp: catalogPrice,
+      discountPercent,
+    };
+  });
+};
+
 export default function ManageOrderDialog({ onClose, onSaved }: Props) {
   const [step, setStep] = useState<Step>('search');
 
@@ -77,6 +94,7 @@ export default function ManageOrderDialog({ onClose, onSaved }: Props) {
   const [productResults, setProductResults] = useState<any[]>([]);
   const [productSearching, setProductSearching] = useState(false);
   const [productError, setProductError] = useState('');
+  const [selectedOptionUnit, setSelectedOptionUnit] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const term = productQuery.trim().toLowerCase();
@@ -193,33 +211,30 @@ export default function ManageOrderDialog({ onClose, onSaved }: Props) {
     setQuantities(prev => ({ ...prev, [item.id]: clamped }));
   };
 
-  const addProduct = (product: any) => {
-    const catalogPrice = Number(product.price);
-    const discountPercent = Number(product.discountPercent) || 0;
-    const effectivePrice = discountPercent > 0
-      ? Math.round(catalogPrice * (1 - discountPercent / 100))
-      : catalogPrice;
+  const addProduct = (product: any, option?: { unit: string; price: number }) => {
+    const options = getProductOptions(product);
+    const chosen = option || options.find((o: { unit: string }) => o.unit === (selectedOptionUnit[product.id] || product.unit)) || options[0];
     setAddedLines(prev => {
-      const existing = prev.find(line => line.productId === product.id);
+      const existing = prev.find(line => line.productId === product.id && line.unit === chosen.unit);
       if (existing) {
-        return prev.map(line => line.productId === product.id
+        return prev.map(line => (line.productId === product.id && line.unit === chosen.unit)
           ? { ...line, quantity: Math.min(MAX_ADDED_QUANTITY, line.quantity + 1) }
           : line);
       }
       return [...prev, {
         productId: product.id,
         productName: product.name,
-        unit: product.unit,
-        price: effectivePrice,
+        unit: chosen.unit,
+        price: chosen.price,
         quantity: 1,
       }];
     });
   };
 
-  const setAddedQuantity = (productId: string, quantity: number) => {
+  const setAddedQuantity = (productId: string, unit: string, quantity: number) => {
     setAddedLines(prev => quantity <= 0
-      ? prev.filter(line => line.productId !== productId)
-      : prev.map(line => line.productId === productId ? { ...line, quantity } : line));
+      ? prev.filter(line => !(line.productId === productId && line.unit === unit))
+      : prev.map(line => (line.productId === productId && line.unit === unit) ? { ...line, quantity } : line));
   };
 
   const handleSubmit = async () => {
@@ -521,28 +536,43 @@ export default function ManageOrderDialog({ onClose, onSaved }: Props) {
                 )}
                 {!productSearching && productResults.length > 0 && (
                   <div className="mt-2 space-y-2">
-                    {productResults.map(product => (
-                      <div key={product.id} className="flex items-center gap-3 rounded-xl border border-gray-200 p-3 dark:border-slate-700">
-                        <div className="min-w-0 flex-1">
-                          <p className="break-words text-sm font-semibold text-gray-900 dark:text-white">{product.name}</p>
-                          <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                            {product.unit} · {Number(product.discountPercent) > 0 && <span className="mr-1 line-through">₹{product.price}</span>}
-                            ₹{Number(product.discountPercent) > 0
-                              ? Math.round(Number(product.price) * (1 - Number(product.discountPercent) / 100))
-                              : product.price} each
-                          </p>
-                        </div>
-                        {(() => {
-                          const added = addedLines.find(line => line.productId === product.id);
-                          return (
-                            <button type="button" onClick={() => addProduct(product)}
-                              className={`rounded-lg px-3 py-2 text-xs font-bold text-white transition-colors ${added ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
-                              {added ? `Added (${added.quantity})` : 'Add'}
+                    {productResults.map(product => {
+                      const options = getProductOptions(product);
+                      const selectedUnit = selectedOptionUnit[product.id] || (options.find((o: { unit: string }) => o.unit === product.unit)?.unit) || options[0].unit;
+                      const selectedOption = options.find((o: { unit: string }) => o.unit === selectedUnit) || options[0];
+                      const addedCount = addedLines.filter(line => line.productId === product.id).reduce((s, l) => s + l.quantity, 0);
+                      return (
+                        <div key={product.id} className="rounded-xl border border-gray-200 p-3 dark:border-slate-700">
+                          <div className="flex items-start gap-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-semibold text-gray-900 dark:text-white">{product.name}</p>
+                              <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                                {selectedOption.discountPercent > 0 && <span className="mr-1 line-through">₹{selectedOption.mrp}</span>}
+                                ₹{selectedOption.price} each
+                              </p>
+                              {options.length > 1 && (
+                                <select
+                                  value={selectedUnit}
+                                  onChange={e => setSelectedOptionUnit(prev => ({ ...prev, [product.id]: e.target.value }))}
+                                  className="mt-2 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-900 outline-none focus:border-emerald-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
+                                  aria-label={`Select option for ${product.name}`}
+                                >
+                                  {options.map((option: { unit: string; price: number; discountPercent: number }) => (
+                                    <option key={option.unit} value={option.unit}>
+                                      {option.unit} — ₹{option.price}{option.discountPercent > 0 ? ` (${option.discountPercent}% off)` : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                            <button type="button" onClick={() => addProduct(product, selectedOption)}
+                              className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold text-white transition-colors ${addedCount > 0 ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
+                              {addedCount > 0 ? `Added (${addedCount})` : 'Add'}
                             </button>
-                          );
-                        })()}
-                      </div>
-                    ))}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
                 {!productSearching && productQuery.trim().length >= 2 && productResults.length === 0 && !productError && (
@@ -553,24 +583,27 @@ export default function ManageOrderDialog({ onClose, onSaved }: Props) {
                   <div className="mt-3 space-y-2">
                     <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-slate-400">Added items</p>
                     {addedLines.map(line => (
-                      <div key={line.productId} className="flex items-center justify-between gap-2 rounded-xl border border-gray-200 p-3 dark:border-slate-700">
+                      <div key={`${line.productId}-${line.unit}`} className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-800/60 dark:bg-emerald-900/10">
                         <div className="min-w-0">
-                          <p className="break-words text-sm font-semibold text-gray-900 dark:text-white">{line.productName}</p>
-                          <p className="text-[11px] text-gray-500 dark:text-slate-400">₹{line.price} each</p>
+                          <p className="break-words text-sm font-semibold text-gray-900 dark:text-white">
+                            <span className="mr-1.5 inline-flex rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">Added</span>
+                            {line.productName}
+                          </p>
+                          <p className="text-[11px] text-gray-500 dark:text-slate-400">{line.unit} · ₹{line.price} each</p>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          <button type="button" onClick={() => setAddedQuantity(line.productId, line.quantity - 1)} disabled={line.quantity <= 1}
+                          <button type="button" onClick={() => setAddedQuantity(line.productId, line.unit, line.quantity - 1)} disabled={line.quantity <= 1}
                             className="rounded-lg border border-gray-200 p-1.5 text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
                             aria-label={`Reduce added quantity of ${line.productName}`}>
                             <Minus className="h-3.5 w-3.5" />
                           </button>
                           <span className="w-8 text-center text-sm font-bold text-gray-900 dark:text-white">{line.quantity}</span>
-                          <button type="button" onClick={() => setAddedQuantity(line.productId, Math.min(MAX_ADDED_QUANTITY, line.quantity + 1))}
+                          <button type="button" onClick={() => setAddedQuantity(line.productId, line.unit, Math.min(MAX_ADDED_QUANTITY, line.quantity + 1))}
                             className="rounded-lg border border-gray-200 p-1.5 text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-40 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
                             aria-label={`Increase added quantity of ${line.productName}`}>
                             <Plus className="h-3.5 w-3.5" />
                           </button>
-                          <button type="button" onClick={() => setAddedQuantity(line.productId, 0)}
+                          <button type="button" onClick={() => setAddedQuantity(line.productId, line.unit, 0)}
                             className="rounded-lg border border-gray-200 p-1.5 text-gray-600 transition-colors hover:bg-gray-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
                             aria-label={`Remove added item ${line.productName}`}>
                             <X className="h-3.5 w-3.5" />

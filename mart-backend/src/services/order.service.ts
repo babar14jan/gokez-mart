@@ -1862,7 +1862,8 @@ export class OrderService {
         }
         const productResult = await client.query(
           `SELECT p.id, p.name, sp.unit, sp.price::float AS price,
-                  sp.discount_percent::float AS "discountPercent", p.is_bundle AS "isBundle"
+                  sp.discount_percent::float AS "discountPercent", p.is_bundle AS "isBundle",
+                  sp.weight_options as "weightOptions"
              FROM mart_products p
              JOIN mart_store_products sp ON sp.product_id = p.id AND sp.store_id = $2
             WHERE p.id = $1`,
@@ -1870,12 +1871,21 @@ export class OrderService {
         );
         const product = productResult.rows[0];
         if (!product) throw badRequest('One of the added products is not listed by this store');
-        const unit = product.unit;
-        const price = product.discountPercent > 0
-          ? Math.round(Number(product.price) * (1 - Number(product.discountPercent) / 100))
-          : Number(product.price);
+        const options = Array.isArray(product.weightOptions) && product.weightOptions.length > 0 ? product.weightOptions : null;
+        const selectedOption = addition.unit && addition.unit !== product.unit
+          ? options?.find((option: any) => option.label === addition.unit) || null
+          : null;
+        if (addition.unit && addition.unit !== product.unit && !selectedOption) {
+          throw badRequest(`Selected option is unavailable for ${product.name}`);
+        }
+        const basePrice = selectedOption ? Number(selectedOption.price) : Number(product.price);
+        const discountPercent = selectedOption ? Number(selectedOption.discountPercent || 0) : Number(product.discountPercent || 0);
+        const unit = selectedOption ? String(selectedOption.label) : product.unit;
+        const price = discountPercent > 0
+          ? Math.round(basePrice * (1 - discountPercent / 100))
+          : basePrice;
         const lineTotal = Number((price * quantity).toFixed(2));
-        addedSavings += Math.max(0, Number(product.price) - price) * quantity;
+        addedSavings += Math.max(0, basePrice - price) * quantity;
 
         const orderItemId = uuidv4();
         await client.query(

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="topFade" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0%" stop-color="var(--shelf-secondary,#b8dfc7)" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="var(--shelf-secondary,#b8dfc7)" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1200" height="260" fill="url(#topFade)"/>
+  <path d="M0 78 C120 20 240 20 360 58 C480 96 560 96 680 58 C800 20 920 20 1040 58 C1120 82 1160 82 1200 74" fill="none" stroke="var(--shelf-primary,#1f7a4a)" stroke-width="3"/>
+  <path d="M0 96 C140 48 260 48 380 80 C500 112 560 112 700 76 C820 44 940 44 1080 78 C1140 96 1180 98 1200 92" fill="none" stroke="var(--shelf-secondary,#b8dfc7)" stroke-width="2"/>
+  <g fill="none" stroke="var(--shelf-primary,#1f7a4a)" stroke-width="2">
+    <path d="M40 40 C70 10 110 10 140 40 C110 55 70 55 40 40 Z"/><path d="M90 40 L90 78"/>
+    <path d="M1160 40 C1130 10 1090 10 1060 40 C1090 55 1130 55 1160 40 Z"/><path d="M1110 40 L1110 78"/>
+  </g>
+  <g fill="var(--shelf-secondary,#b8dfc7)">
+    <circle cx="300" cy="52" r="4"/><circle cx="600" cy="30" r="5"/><circle cx="900" cy="52" r="4"/>
+    <circle cx="450" cy="86" r="3"/><circle cx="750" cy="86" r="3"/>
+  </g>
+  <path d="M0 258 L1200 258" stroke="var(--shelf-secondary,#b8dfc7)" stroke-width="2"/>
+</svg>
