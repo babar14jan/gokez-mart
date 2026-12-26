@@ -2055,11 +2055,11 @@ export default function App() {
                 onViewAll={(section, sectionProducts) => {
                   const kind = section.kind || section.sectionKey;
                   if (kind === 'combo' || kind === 'todays_combos') {
-                    setComboSheet({ title: typeof section.title === 'string' ? section.title.replace(/\b\w/g, (c: string) => c.toUpperCase()) : section.title, subtitle: typeof section.subtitle === 'string' ? section.subtitle.replace(/\b\w/g, (c: string) => c.toUpperCase()) : (section.subtitle || undefined), products: sectionProducts });
+                    setComboSheet({ title: String(section.title || ''), subtitle: section.subtitle ? String(section.subtitle) : undefined, products: sectionProducts });
                     return;
                   }
                   if (kind === 'deals') {
-                    setDealsSheet({ title: typeof section.title === 'string' ? section.title.replace(/\b\w/g, (c: string) => c.toUpperCase()) : (section.title || "Today's Deals"), products: sectionProducts });
+                    setDealsSheet({ title: String(section.title || "Today's Deals"), products: sectionProducts });
                     return;
                   }
                   if (kind === 'category' || kind === 'fresh_vegetables' || kind === 'multiCategory' || kind === 'multi_category') {
