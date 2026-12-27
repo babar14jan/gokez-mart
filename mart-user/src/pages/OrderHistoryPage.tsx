@@ -53,6 +53,10 @@ function OrderDetailSheet({
 }) {
   const nextOpenWhen = nextOpenLabel || order.scheduledForLabel || null;
   const eta = estimatedDelivery?.trim() || '10-15 mins';
+  const promisedLabel = order.promisedDeliveryAt
+    ? new Date(order.promisedDeliveryAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true })
+    : null;
+  const isOnDemandOrder = (order.items || []).some((item: any) => item.isOnDemand);
   const outsideHoursPending = order.placedOutsideHours
     && (order.status === 'pending' || order.status === 'confirmed');
   const cancellationPolicy = order.cancellationPolicy;
@@ -216,7 +220,7 @@ function OrderDetailSheet({
               <Clock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-200">Estimated delivery</p>
-                <p className="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">Expected in {eta}</p>
+                <p className={`mt-0.5 text-xs font-semibold ${isOnDemandOrder ? 'text-purple-700 dark:text-purple-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{promisedLabel ? `Promised for ${promisedLabel}` : `Expected in ${eta}`}</p>
               </div>
             </div>
           )}
@@ -546,9 +550,12 @@ export default function OrderHistoryPage({ onBack, whatsappNumber, nextOpenLabel
         discountPercent: 0, categoryId: '', categoryName: '',
         description: null, weightOptions: null, localName: null, searchAliases: [],
         approxWeight: null, isBundle: false,
-      });
-      if (result === 'different_unit') blocked += 1;
-      else added += 1;
+        isOnDemand: !!item.isOnDemand,
+        deliverInAmount: item.deliverInAmount ?? null,
+        deliverInUnit: item.deliverInUnit ?? null,
+      } as any);
+      if (result === 'added') added += 1;
+      else blocked += 1;
     });
     setReorderToast(blocked
       ? `${added} added. ${blocked} skipped — only one size per product.`

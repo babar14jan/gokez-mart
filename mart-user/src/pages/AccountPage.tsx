@@ -640,14 +640,31 @@ export default function AccountPage({ storeName, supportPhone, whatsappNumber }:
             flush under the header, and when pinned the solid bg + border-y + shadow separate it
             from the content scrolling under. z-30 keeps it below the
             band's z-40. */}
-        {!isLoggedIn && (
-        <div className="sticky top-0 z-30 -mx-4 overflow-hidden rounded-none border-y border-cream-200 bg-white px-4 pb-4 pt-2 shadow-[0_2px_10px_rgba(23,32,51,0.04)] dark:border-slate-700 dark:bg-slate-800 sm:px-6">
+        <div className={`${!isLoggedIn ? 'sticky top-0 z-30 shadow-[0_2px_10px_rgba(23,32,51,0.04)]' : ''} -mx-4 overflow-hidden rounded-none border-y border-cream-200 bg-white px-4 pb-4 pt-3 dark:border-slate-700 dark:bg-slate-800 sm:px-6`}>
           <div className="min-w-0">
-              <p className="mt-1 text-sm font-semibold text-gray-500 dark:text-slate-400">Log in or sign up to access your account.</p>
-              <button type="button" onClick={openLogin} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-md bg-gray-800 px-3 text-sm font-semibold text-white transition-colors hover:bg-gray-900 dark:bg-gokez-700 dark:hover:bg-gokez-800">Continue login</button>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-base font-extrabold leading-tight text-ink dark:text-white">Hi {isLoggedIn ? (name?.trim().split(/\s+/)[0] || 'there') : (name?.trim().split(/\s+/)[0] || 'Guest')} <span aria-hidden="true">👋</span></p>
+              {isLoggedIn ? (
+                isPhoneVerified && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    Verified mobile
+                  </span>
+                )
+              ) : name?.trim() && name.trim().toLowerCase() !== 'guest' && phone?.trim() ? (
+                <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                  Mobile not verified
+                </span>
+              ) : null}
+            </div>
+            {!isLoggedIn && (
+              <>
+                <p className="mt-1 text-sm font-semibold text-gray-500 dark:text-slate-400">Log in or sign up to access your account.</p>
+                <button type="button" onClick={openLogin} className="mt-3 flex min-h-11 w-full items-center justify-center rounded-md bg-gray-800 px-3 text-sm font-semibold text-white transition-colors hover:bg-gray-900 dark:bg-gokez-700 dark:hover:bg-gokez-800">Continue login</button>
+              </>
+            )}
           </div>
         </div>
-        )}
 
 
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Heart, Share } from 'lucide-react';
+import { Check, ChevronDown, Clock, Heart, Share } from 'lucide-react';
 import { storeApi, type Product } from '../services/api';
 import { useCartStore } from '../store/cartStore';
+import { useOnDemandCartStore } from '../store/onDemandCartStore';
 import { trackOnce } from '../utils/track';
 import { recordRecentlyViewed } from '../utils/recentlyViewed';
 import { getLinePricing } from '../utils/productPricing';
@@ -26,10 +27,12 @@ function DetailBlock({ title, text }: { title: string; text: string }) {
   );
 }
 
-type Props = { product: Product; variant: 'sheet' | 'page'; onClose?: () => void };
+type Props = { product: Product; variant: 'sheet' | 'page'; onClose?: () => void; cartMode?: 'regular' | 'on_demand' };
 
-export default function ProductDetailContent({ product, variant, onClose }: Props) {
-  const { items, addItem, updateQty } = useCartStore();
+export default function ProductDetailContent({ product, variant, onClose, cartMode = 'regular' }: Props) {
+  const regular = useCartStore();
+  const onDemand = useOnDemandCartStore();
+  const { items, addItem, updateQty } = cartMode === 'on_demand' ? onDemand : regular;
   const [showFullDetails, setShowFullDetails] = useState(false);
   const [shareMsg, setShareMsg] = useState('');
   const [wished, setWished] = useState(false);
@@ -104,7 +107,11 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
 
   const handleAdd = () => {
     const result = addItem(product, selectedWeightOption.label, discountedPrice, selectedBasePrice);
-    setAddNotice(result === 'different_unit' && otherUnitItem ? `Remove ${otherUnitItem.unit} from cart to add ${selectedWeightOption.label}.` : '');
+    if (result === 'different_unit' && otherUnitItem) {
+      setAddNotice(`Remove ${otherUnitItem.unit} from cart to add ${selectedWeightOption.label}.`);
+      return;
+    }
+    setAddNotice('');
   };
 
   const shareUrl = `${window.location.origin}/product/${product.id}`;
@@ -135,8 +142,8 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
         </div>
         <div className="w-40 shrink-0">
           {isOutOfStock ? <div className="h-11 flex items-center justify-center rounded-xl bg-gray-100 text-sm font-bold text-gray-500 dark:bg-slate-700 dark:text-slate-400">Out of stock</div>
-          : qty === 0 ? <button type="button" onClick={handleAdd} className="w-full h-11 rounded-xl bg-gokez-700 text-sm font-bold text-white hover:bg-gokez-800">Add to Cart</button>
-          : <CartQuantityControl variant="sheet" quantity={qty} onAdd={handleAdd} onDecrease={() => updateQty(product.id, selectedWeightOption.label, qty - 1)} />}
+          : qty === 0 ? <button type="button" onClick={handleAdd} className={`w-full h-11 rounded-xl text-sm font-bold text-white ${product.isOnDemand ? 'bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-700' : 'bg-gokez-700 hover:bg-gokez-800'}`}>{product.isOnDemand ? 'Add on demand' : 'Add to Cart'}</button>
+          : <CartQuantityControl variant="sheet" quantity={qty} tone={product.isOnDemand ? 'purple' : 'green'} onAdd={handleAdd} onDecrease={() => updateQty(product.id, selectedWeightOption.label, qty - 1)} />}
         </div>
       </div>
     </div>
@@ -182,16 +189,16 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
         <div className="bg-white px-4 pb-3 pt-4 dark:bg-slate-800">
           <div>
             <h2 className="text-xl font-bold leading-snug text-gray-900 dark:text-white">{displayName(product)}</h2>
-            {!isProduce && (product.foodType || 'veg') !== 'na' && (
+            {!isProduce && (product.foodType === 'veg' || product.foodType === 'non_veg' || product.foodType === 'egg') && (
               <span className="mt-2 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-gray-800 shadow-sm ring-1 ring-gray-200 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700">
                 <span className={`h-3 w-3 rounded-full ${
-                  (product.foodType || 'veg') === 'veg'
+                  product.foodType === 'veg'
                     ? 'bg-green-600'
                     : product.foodType === 'egg'
                       ? 'bg-amber-500'
                       : 'bg-red-600'
                 }`} />
-                <span>{(product.foodType || 'veg') === 'veg' ? 'Veg' : product.foodType === 'egg' ? 'Egg' : 'Non-Veg'}</span>
+                <span>{product.foodType === 'veg' ? 'Veg' : product.foodType === 'egg' ? 'Egg' : 'Non-Veg'}</span>
               </span>
             )}
           </div>
@@ -201,6 +208,11 @@ export default function ProductDetailContent({ product, variant, onClose }: Prop
             {savings > 0 && <span className="text-sm font-medium text-gray-500 dark:text-slate-400">MRP <span className="line-through">₹{selectedBasePrice}</span></span>}
             {savings > 0 && <span className="rounded-md bg-green-100 px-2 py-0.5 text-xs font-bold text-green-700 dark:bg-green-950/40 dark:text-green-300">{selectedDiscount}% OFF</span>}
           </div>
+          {product.isOnDemand && !!product.deliverInAmount && product.deliverInUnit && (
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-purple-50 px-3 py-1.5 text-xs font-bold text-purple-800 dark:bg-purple-900/30 dark:text-purple-200">
+              <Clock className="h-3.5 w-3.5" /> Deliver in {product.deliverInAmount} {product.deliverInUnit}
+            </div>
+          )}
 
           {hasFullDetails && (
             <div className="mt-3 flex justify-end">

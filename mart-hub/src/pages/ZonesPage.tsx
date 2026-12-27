@@ -158,7 +158,7 @@ export default function ZonesPage() {
       const payload: Record<string, string> = {};
       for (const k of [
         'store_open', 'store_closed_from', 'store_closed_until', 'store_closed_greeting', 'store_closed_message',
-        'estimated_delivery', 'delivery_charge', 'free_delivery_above', 'min_order_amount',
+        'estimated_delivery', 'delivery_charge', 'free_delivery_above', 'min_order_amount', 'on_demand_enabled',
       ]) {
         if (zoneValues[k] !== undefined) payload[k] = zoneValues[k];
       }
@@ -402,6 +402,20 @@ export default function ZonesPage() {
                 <label className="block text-xs font-medium text-gray-700 dark:text-slate-300">Message (optional)</label>
                 <textarea value={zoneValues['store_closed_message'] || ''}
                   onChange={e => setZoneValues(v => ({ ...v, store_closed_message: e.target.value.slice(0, 200) }))} rows={3} className={inp + ' resize-y'} />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label className="text-sm text-gray-700 dark:text-slate-300">On Demand Module</label>
+                    <p className="mt-0.5 text-[11px] text-gray-500 dark:text-slate-400">Enable the On Demand shopping channel for this zone.</p>
+                  </div>
+                  <button type="button" role="switch" aria-checked={zoneValues['on_demand_enabled'] === 'true'}
+                    onClick={() => setZoneValues(v => ({ ...v, on_demand_enabled: v['on_demand_enabled'] === 'true' ? 'false' : 'true' }))}
+                    className={'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ' + (zoneValues['on_demand_enabled'] === 'true' ? 'bg-emerald-500' : 'bg-gray-200 dark:bg-slate-600')}>
+                    <span className={'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ' + (zoneValues['on_demand_enabled'] === 'true' ? 'translate-x-5' : 'translate-x-0')} />
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-3 border-t border-gray-100 pt-4 dark:border-slate-700">

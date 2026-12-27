@@ -1,5 +1,6 @@
 import { ShoppingCart, ArrowRight } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
+import { useOnDemandCartStore } from '../store/onDemandCartStore';
 
 interface FloatingCartProps {
   onOpen: () => void;
@@ -7,8 +8,8 @@ interface FloatingCartProps {
 }
 
 export default function FloatingCart({ onOpen, hidden }: FloatingCartProps) {
-  const totalItems = useCartStore(s => s.totalItems());
-  const itemSavings = useCartStore(s => s.itemSavings());
+  const totalItems = useCartStore(s => s.totalItems()) + useOnDemandCartStore(s => s.totalItems());
+  const itemSavings = useCartStore(s => s.itemSavings()) + useOnDemandCartStore(s => s.itemSavings());
 
   if (totalItems === 0 || hidden) return null;
 

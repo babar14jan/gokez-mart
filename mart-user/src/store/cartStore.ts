@@ -20,6 +20,9 @@ export interface CartItem {
   smallUrl?: string | null;
   thumbnailUrl?: string | null;
   unavailable?: boolean;
+  isOnDemand?: boolean;
+  deliverInAmount?: number | null;
+  deliverInUnit?: 'hours' | 'days' | null;
 }
 
 export type AddItemResult = 'added' | 'different_unit';
@@ -65,7 +68,7 @@ export const useCartStore = create<CartState>()(
           if (existing) {
             return { items: items.map(i => i.productId === product.id && i.unit === u ? { ...i, quantity: i.quantity + 1, unavailable: existing.unavailable ?? false } : i) };
           }
-          return { items: [...items, { productId: product.id, sourceStoreId: product.storeId, categoryId: product.categoryId, productName: product.name, unit: u, price: p, mrp, quantity: 1, unavailable: false, photoUrl: product.photoUrl, smallUrl: product.smallUrl || product.photoVariants?.[0]?.smallUrl || null, thumbnailUrl: product.thumbnailUrl || product.photoVariants?.[0]?.thumbnailUrl || null }] };
+          return { items: [...items, { productId: product.id, sourceStoreId: product.storeId, categoryId: product.categoryId, productName: product.name, unit: u, price: p, mrp, quantity: 1, unavailable: false, photoUrl: product.photoUrl, smallUrl: product.smallUrl || product.photoVariants?.[0]?.smallUrl || null, thumbnailUrl: product.thumbnailUrl || product.photoVariants?.[0]?.thumbnailUrl || null, isOnDemand: product.isOnDemand, deliverInAmount: product.deliverInAmount ?? null, deliverInUnit: product.deliverInUnit ?? null }] };
         });
         if (isFirstCartInteraction) track('cart_started');
         track('cart_added', { productId: product.id, productName: product.name, unit: u, quantity: 1 });
@@ -91,15 +94,20 @@ export const useCartStore = create<CartState>()(
 
       reconcileWithCatalog: (products, enforceOutOfStock) => {
         const byId = new Map(products.map(product => [product.id, product]));
-        set(state => ({
-          items: state.items.map(item => {
-            const product = byId.get(item.productId);
-            if (!product) return { ...item, unavailable: true };
-            const pricing = getLinePricing(product, item.unit);
-            const unavailable = !pricing.unitMatches || (enforceOutOfStock && (product.availabilityStatus === 'out_of_stock' || !product.isAvailable));
-            return { ...item, price: pricing.price, mrp: pricing.mrp, unavailable };
-          }),
-        }));
+        set(state => {
+          const items = state.items
+            .map(item => {
+              const product = byId.get(item.productId);
+              if (!product) return { ...item, unavailable: true };
+              if (product.isOnDemand) return null;
+              const pricing = getLinePricing(product, item.unit);
+              const unavailable = !pricing.unitMatches || (enforceOutOfStock && (product.availabilityStatus === 'out_of_stock' || !product.isAvailable));
+              return { ...item, price: pricing.price, mrp: pricing.mrp, unavailable,
+                isOnDemand: product.isOnDemand, deliverInAmount: product.deliverInAmount ?? null, deliverInUnit: product.deliverInUnit ?? null };
+            })
+            .filter(Boolean);
+          return { items: items as CartItem[] };
+        });
       },
 
       clearCart: () => {

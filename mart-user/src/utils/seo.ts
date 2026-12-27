@@ -21,7 +21,7 @@ const SITE_ORIGIN = 'https://mart.gokez.com';
 // transactional surface.
 export type SeoView =
   | 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'grievance' | 'feedback' | 'privacy' | 'terms'
-  | 'notification-settings' | 'delete-account' | 'account' | 'login' | 'orders' | 'checkout' | 'fresh' | 'explore' | 'referral' | 'addresses' | 'welcome' | 'permissions' | 'product';
+  | 'notification-settings' | 'delete-account' | 'account' | 'login' | 'orders' | 'checkout' | 'fresh' | 'on_demand' | 'explore' | 'referral' | 'addresses' | 'welcome' | 'permissions' | 'product';
 
 interface RouteMeta {
   title: string;
@@ -151,6 +151,12 @@ const ROUTES: Record<SeoView, RouteMeta> = {
   fresh: {
     title: `${BRAND} – Fresh`,
     description: HOME_DESCRIPTION,
+    path: null,
+    indexable: false,
+  },
+  on_demand: {
+    title: `On demand | ${BRAND}`,
+    description: `Made-to-order essentials delivered in hours or days from local stores on ${BRAND}.`,
     path: null,
     indexable: false,
   },

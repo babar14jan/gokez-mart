@@ -72,6 +72,9 @@ const AVAILABLE_WHERE = `
   AND sp.availability_status = 'available'
   AND sp.price > 0
   AND c.is_active = true
+  AND COALESCE(sp.is_on_demand, false) = false
+  AND LOWER(COALESCE(c.slug, '')) NOT IN ('on-demand', 'on_demand')
+  AND LOWER(COALESCE(c.name, '')) NOT IN ('on demand', 'ondemand')
 `;
 
 export class RecommendationService {

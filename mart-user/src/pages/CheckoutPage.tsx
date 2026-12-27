@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback, useId, type ReactNod
 import { useFinePointer } from '../utils/useFinePointer';
 import { Loader2, Plus, Minus, Trash2, X, Tag, MessageCircle, ChevronRight, User, ShoppingBag } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
+import { useOnDemandCartStore } from '../store/onDemandCartStore';
 import { storeApi, campaignApi, authApi, recommendationApi, referralApi } from '../services/api';
 import type { PublicSettings, StoreOpeningHours, RecommendationResult, Product, ReferralCredit } from '../services/api';
 import { useCustomerStore, type SavedAddress } from '../store/customerStore';
@@ -31,8 +32,11 @@ interface CheckoutPageProps {
   zoneId?: string;
   zoneName?: string;
   storeId?: string;
+  cartMode?: 'regular' | 'on_demand';
+  products?: Product[];
   onBack: () => void;
   onHome: () => void;
+  onViewAll?: () => void;
   onSuccess: (orderNumber: string, preference: string, storeName?: string, savedAmount?: number, orderData?: any) => void;
   /**
    * Awaited before the order is sent. Resolves false to abandon the submission
@@ -63,6 +67,7 @@ const SLOT_LEAD_MINUTES = 30; // a window opening within 30 min is not bookable
 const SCHEDULE_DAY_OFFSET = 1; // tomorrow only
 const FALLBACK_OPEN_MIN = 8 * 60;
 const FALLBACK_CLOSE_MIN = 22 * 60;
+
 const JS_DAY_TO_KEY = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
 export interface DeliverySlot {
@@ -513,7 +518,7 @@ function OffersPanel(props: OffersPanelProps) {
   );
 }
 
-export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBack, onHome, onSuccess, confirmOrder, onLogin }: CheckoutPageProps) {
+export default function CheckoutPage({ settings, zoneId, zoneName, storeId, cartMode = 'regular', products = [], onBack, onHome, onViewAll, onSuccess, confirmOrder, onLogin }: CheckoutPageProps) {
   const formId = `checkout-form-${useId().replace(/:/g, '')}`;
   const estimatedDelivery = settings.estimated_delivery?.trim() || '10-15 mins';
   // While the store is closed there is no ETA to promise; the line says
@@ -531,13 +536,17 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
   // their name and mobile. It lets the address step follow automatically, so the
   // sheet only ever opens on its own as a continuation of that dialog.
   const awaitingAddress = useRef(false);
-  const { items, updateQty, removeItem, subtotal, clearCart, itemSavings } = useCartStore();
+  const regularCart = useCartStore();
+  const onDemandCart = useOnDemandCartStore();
+  const { items, updateQty, removeItem, subtotal, clearCart, itemSavings } = cartMode === 'on_demand' ? onDemandCart : regularCart;
   const activeItems = useMemo(() => items.filter(i => !i.unavailable), [items]);
   const campaignCartItems = useMemo(
     () => activeItems.map(item => ({ categoryId: item.categoryId, price: item.price, quantity: item.quantity })),
     [activeItems],
   );
   const unavailableItems = useMemo(() => items.filter(i => i.unavailable), [items]);
+  const hasOnDemandItems = cartMode === 'on_demand' || activeItems.some(i => i.isOnDemand);
+  const effectiveEstimatedDelivery = hasOnDemandItems ? 'Delivered as early as possible within your promised time' : `Delivery in ${estimatedDelivery}`;
   const { phone: savedPhone, name: savedName, addresses, loadAddresses, getDefaultAddress, setDefaultAddress, addAddress, updateAddress } = useCustomerStore();
   const { phone: authPhone, name: authName, address: authAddress, isLoggedIn, updateProfile, setGuestProfile } = useCustomerAuthStore();
 
@@ -745,10 +754,20 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
     const resolvedStoreId = storeId || SHAPOORJI_ZONE.storeId;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      const cartItems = useCartStore.getState().items.filter(i => !i.unavailable).map(i => ({ productId: i.productId }));
+      const cartStore = cartMode === 'on_demand' ? useOnDemandCartStore : useCartStore;
+      const cartItems = cartStore.getState().items.filter((i: any) => !i.unavailable).map((i: any) => ({ productId: i.productId }));
       const resolvedGuestPhone = !isLoggedIn && isValidIndianMobile(guestPhone)
         ? guestPhone.replace(/\D/g, '')
         : undefined;
+      if (cartMode === 'on_demand') {
+        const cartIds = new Set(cartItems.map((i: any) => i.productId));
+        const onDemandSuggestions = (products || [])
+          .filter(p => p.isOnDemand && p.availabilityStatus !== 'hidden' && !cartIds.has(p.id))
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name))
+          .slice(0, 12);
+        setSuggestions(onDemandSuggestions as any);
+        return;
+      }
       recommendationApi.get(resolvedStoreId, cartItems, cartSubtotal, resolvedGuestPhone).then(r => {
         if (cancelled) return;
         const data = r.data.data;
@@ -756,7 +775,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
       }).catch(() => {});
     }, 300);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [storeId, cartSubtotal, items.length, isLoggedIn, guestPhone]);
+  }, [storeId, cartSubtotal, items.length, isLoggedIn, guestPhone, cartMode, products]);
 
   // Drop the pin once its product is no longer in the cart (qty reduced to 0),
   // so an emptied card doesn't linger forever.
@@ -1387,7 +1406,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
       const orderData = {
         orderNumber: res.data.data.orderNumber,
         trackingToken: res.data.data.trackingToken,
-        items: activeItems.map(i => ({ productId: i.productId, productName: i.productName, unit: i.unit, price: i.price, quantity: i.quantity, photoUrl: i.photoUrl || null })),
+        items: activeItems.map(i => ({ productId: i.productId, productName: i.productName, unit: i.unit, price: i.price, quantity: i.quantity, photoUrl: i.photoUrl || null, isOnDemand: i.isOnDemand, deliverInAmount: i.deliverInAmount ?? null, deliverInUnit: i.deliverInUnit ?? null })),
         total: res.data.data.total,
         referralDiscount: confirmedReferralDiscount,
         guestAddress: orderAddress,
@@ -1396,6 +1415,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
         createdAt: new Date().toISOString(),
         status: 'pending',
         scheduledLabel: deliveryPreference === 'scheduled' && scheduledSlot ? slotLabel(schedule, scheduledSlot) : undefined,
+        promisedDeliveryAt: res.data.data.promisedDeliveryAt || null,
       };
       clearCart();
       clearCheckoutReferralSelection();
@@ -1464,13 +1484,22 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
     </div>
   ) : null;
 
+  const emptyOnDemandRedirectedRef = useRef(false);
+  useEffect(() => {
+    if (items.length === 0 && cartMode === 'on_demand' && !emptyOnDemandRedirectedRef.current && onViewAll) {
+      emptyOnDemandRedirectedRef.current = true;
+      onViewAll();
+    }
+  }, [items.length, cartMode, onViewAll]);
+
   // Reachable from the Orders "Track My Orders" login and the account page, so
   // an empty basket is a real entry state. Without this the page renders a
   // permanently disabled Place Order button and no explanation.
   if (items.length === 0) {
+    if (cartMode === 'on_demand' && onViewAll) return null;
     return (
       <div className="page-shell bg-gray-50 dark:bg-slate-900 flex flex-col">
-        <PageHeader title="My Cart" onBack={onBack} backLabel="Back to shopping" backStyle="square" backSize="md" />
+        <PageHeader title="My Cart" onBack={onBack} backLabel="Back to shopping" backStyle="square" backSize="md" tone="default" />
         <div className="flex-1 flex flex-col items-center justify-center px-6 text-center pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div className="w-16 h-16 bg-gray-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">
             <ShoppingBag className="w-7 h-7 text-gray-300" />
@@ -1551,17 +1580,19 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
   return (
     <div className="page-shell bg-gray-50 dark:bg-slate-900">
       {/* Header */}
-      <PageHeader title="My Cart" onBack={onBack} backLabel="Back to shopping" backStyle="square" backSize="md" position="static" />
+      <PageHeader title={cartMode === 'on_demand' ? 'On Demand Cart' : 'My Cart'} onBack={onBack} backLabel="Back to shopping" backStyle="square" backSize="md" position="static" tone={cartMode === 'on_demand' ? 'on_demand' : 'default'} />
       <div ref={noteSentinelRef} className="h-px" aria-hidden="true" />
-      <div className={`sticky top-0 z-20 border-b px-4 pb-2 dark:border-slate-700 ${stickyNote ? 'border-[#7bd69a]/80 bg-[#FFD34D] pt-[max(0.5rem,env(safe-area-inset-top))] dark:bg-[#18191a]' : 'border-gokez-100 bg-gokez-50 pt-2 dark:border-gokez-900 dark:bg-gokez-900/10'}`}>
-        <p className={`mx-auto max-w-lg text-center text-xs font-semibold ${stickyNote ? 'text-black dark:text-slate-200' : 'text-gokez-800 dark:text-gokez-300'}`}>
-          <span>No Big Warehouses! Freshness from your local trusted shops at best price!</span>
-          <span className={`ml-1.5 font-bold ${stickyNote ? 'text-black dark:text-white' : 'text-gokez-700 dark:text-gokez-400'}`}>
+      <div className={`sticky top-0 z-20 border-b px-4 pb-2 dark:border-slate-700 ${stickyNote ? (cartMode === 'on_demand' ? 'border-purple-300 bg-purple-700 pt-[max(0.5rem,env(safe-area-inset-top))] dark:border-slate-700 dark:bg-[#18191a]' : 'border-[#7bd69a]/80 bg-[#FFD34D] pt-[max(0.5rem,env(safe-area-inset-top))] dark:bg-[#18191a]') : (cartMode === 'on_demand' ? 'border-purple-200 bg-purple-50 pt-2 dark:border-purple-900 dark:bg-purple-900/20' : 'border-gokez-100 bg-gokez-50 pt-2 dark:border-gokez-900 dark:bg-gokez-900/10')}`}>
+        <p className={`mx-auto max-w-lg text-center text-xs font-semibold ${stickyNote ? (cartMode === 'on_demand' ? 'text-white' : 'text-black dark:text-slate-200') : (cartMode === 'on_demand' ? 'text-purple-800 dark:text-purple-200' : 'text-gokez-800 dark:text-gokez-300')}`}>
+          {cartMode !== 'on_demand' && (
+            <span>No Big Warehouses! Freshness from your local trusted shops at best price!</span>
+          )}
+          <span className={`${cartMode !== 'on_demand' ? 'ml-1.5 ' : ''}font-bold ${stickyNote ? (cartMode === 'on_demand' ? 'text-white' : 'text-black dark:text-white') : (cartMode === 'on_demand' ? 'text-purple-800 dark:text-purple-100' : 'text-gokez-700 dark:text-gokez-400')}`}>
             {deliveryPreference === 'scheduled' && scheduledSlot
               ? `Scheduled: ${slotLabel(schedule, scheduledSlot)}`
               : storeClosedResumeLabel
                 ? <StartDeliveringFromLabel label={storeClosedResumeLabel} />
-                : `Delivery in ${estimatedDelivery}`}
+                : effectiveEstimatedDelivery}
           </span>
         </p>
       </div>
@@ -1651,6 +1682,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
               </div>
             )}
             {/* Missed something */}
+            {cartMode !== 'on_demand' && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-gray-50 dark:border-slate-700">
               <span className="text-sm text-gray-500 dark:text-slate-400">Missed something?</span>
               <button type="button" onClick={onHome} disabled={loading}
@@ -1658,12 +1690,13 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
                 <Plus className="w-3.5 h-3.5" /> Add more items
               </button>
             </div>
+            )}
           </div>
 
           {/* ── You may also like / Add ₹X for free delivery ── */}
           {visibleSuggestions.length > 0 && (
             <div className="suggestions-enter">
-              <p className="text-sm font-bold text-gray-900 dark:text-white mb-2 px-1">You may also like</p>
+              <p className="text-sm font-bold text-gray-900 dark:text-white mb-2 px-1">{cartMode === 'on_demand' ? 'More on demand items' : 'You may also like'}</p>
               {/* No scroll-snap here: iOS Safari swallows taps on buttons inside a
                   snap-mandatory horizontal scroller (the ADD tap never becomes a
                   click, so the cart and "To Pay" silently never update). The home
@@ -1671,12 +1704,12 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
               <div className="flex gap-2.5 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-hide">
                 {visibleSuggestions.map(product => (
                   <div key={product.id} className="w-32 shrink-0">
-                    <ProductCard product={product} disabled={loading} onAdd={() => setPinnedSuggestion(product)} />
+                    <ProductCard product={product} cartMode={cartMode} disabled={loading} onAdd={() => setPinnedSuggestion(product)} />
                   </div>
                 ))}
                 <div className="flex w-32 shrink-0">
-                  <button type="button" onClick={onHome} disabled={loading}
-                    className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-gokez-300 bg-gokez-50 text-gokez-700 transition-colors hover:border-gokez-400 hover:bg-gokez-100 dark:border-gokez-800 dark:bg-gokez-900/20 dark:text-gokez-400 dark:hover:bg-gokez-900/40 disabled:opacity-40">
+                  <button type="button" onClick={cartMode === 'on_demand' && onViewAll ? onViewAll : onHome} disabled={loading}
+                    className={`flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed transition-colors disabled:opacity-40 ${cartMode === 'on_demand' ? 'border-purple-300 bg-purple-50 text-purple-700 hover:border-purple-400 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-900/20 dark:text-purple-300 dark:hover:bg-purple-900/40' : 'border-gokez-300 bg-gokez-50 text-gokez-700 hover:border-gokez-400 hover:bg-gokez-100 dark:border-gokez-800 dark:bg-gokez-900/20 dark:text-gokez-400 dark:hover:bg-gokez-900/40'}`}>
                     <ChevronRight className="h-6 w-6" />
                     <span className="text-sm font-bold">View all</span>
                   </button>
@@ -1803,7 +1836,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
           )}
 
           {/* ── Offers / Coupons ── */}
-          <OffersPanel
+          {cartMode !== 'on_demand' && <OffersPanel
             cardClass={card}
             campaigns={eligibleCampaigns.filter(c => !isWelcomeCouponOffer(c))}
             applied={appliedCampaign}
@@ -1843,7 +1876,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
             onSaveSchedule={commitSchedule}
             onClearSchedule={clearSchedule}
             referralSection={referralSection}
-          />
+          />}
 
           {/* ── Delivery note ── */}
           <div className={`${card} !overflow-visible`}>
@@ -2009,7 +2042,7 @@ export default function CheckoutPage({ settings, zoneId, zoneName, storeId, onBa
                 <p key={payAmount} className="text-lg font-bold text-gray-900 dark:text-white">₹{payAmount.toFixed(0)}</p>
               </div>
               <button type="submit" form={formId} disabled={loading || couponLoading || !canCheckout}
-                className="flex-1 h-14 bg-gokez-700 hover:bg-gokez-800 text-white font-bold rounded-2xl disabled:opacity-50 transition-all shadow-sm flex flex-col items-center justify-center leading-tight dark:bg-gokez-700 dark:text-white dark:hover:bg-gokez-800">
+                className={`flex-1 h-14 text-white font-bold rounded-2xl disabled:opacity-50 transition-all shadow-sm flex flex-col items-center justify-center leading-tight ${hasOnDemandItems ? 'bg-purple-700 hover:bg-purple-800 dark:bg-purple-700 dark:hover:bg-purple-800' : 'bg-gokez-700 hover:bg-gokez-800 dark:bg-gokez-700 dark:hover:bg-gokez-800'}`}>
                 {loading || couponLoading ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />

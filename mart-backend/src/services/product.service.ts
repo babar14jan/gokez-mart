@@ -9,6 +9,7 @@ export interface MartProduct {
   id: string;
   productCode: string;
   categoryId: string | null;
+  subcategoryId?: string | null;
   categoryName?: string;
   name: string;
   localName: string | null;
@@ -29,6 +30,9 @@ export interface MartProduct {
   availabilityStatus: 'available' | 'out_of_stock' | 'hidden';
   isBundle: boolean;
   isCatalog: boolean;
+  isOnDemand: boolean;
+  deliverInAmount: number | null;
+  deliverInUnit: 'hours' | 'days' | null;
   sortOrder: number;
   foodType?: 'veg' | 'non_veg' | 'egg' | 'na' | null;
   catalogDetails?: PublicCatalogDetails | null;
@@ -99,7 +103,7 @@ function decorateProductImages<T extends { photoUrl: string | null; photos: unkn
 }
 
 const PRODUCT_SELECT = `
-  SELECT p.id, p.product_code as "productCode", p.category_id as "categoryId", c.name as "categoryName",
+  SELECT p.id, p.product_code as "productCode", p.category_id as "categoryId", p.subcategory_id as "subcategoryId", c.name as "categoryName", c.slug as "categorySlug",
          p.name, p.local_name as "localName", p.search_aliases as "searchAliases",
           p.description, p.photo_url as "photoUrl", p.photos as "photos", p.photo_variants as "photoVariants",
           sp.weight_options as "weightOptions",
@@ -110,6 +114,9 @@ const PRODUCT_SELECT = `
          sp.availability_status as "availabilityStatus",
          p.is_bundle as "isBundle",
          p.is_catalog as "isCatalog",
+         sp.is_on_demand as "isOnDemand",
+         sp.deliver_in_amount as "deliverInAmount",
+         sp.deliver_in_unit as "deliverInUnit",
          sp.sort_order as "sortOrder",
          p.food_type as "foodType",
          sp.stock_quantity::float as "stockQuantity",
@@ -121,6 +128,60 @@ const PRODUCT_SELECT = `
   LEFT JOIN mart_categories c ON c.id = p.category_id
 `;
 const BUNDLE_DEDUCTION_UNITS = new Set(['kg', 'g', 'pcs', 'dozen', 'litre', 'ml', 'bunch', 'packet']);
+
+export function normalizeOnDemand(data: {
+  isOnDemand?: unknown;
+  deliverInAmount?: unknown;
+  deliverInUnit?: unknown;
+}): { isOnDemand: boolean; deliverInAmount: number | null; deliverInUnit: 'hours' | 'days' | null } {
+  const enabled = data.isOnDemand === true || data.isOnDemand === 'true';
+  const amount = Number(data.deliverInAmount);
+  const unit = data.deliverInUnit === 'hours' || data.deliverInUnit === 'days' ? data.deliverInUnit : null;
+  if (!enabled) return { isOnDemand: false, deliverInAmount: null, deliverInUnit: null };
+  if (!Number.isInteger(amount) || amount < 1 || amount > 365 || !unit) {
+    throw badRequest('Choose a delivery time in hours or days for on-demand products');
+  }
+  return { isOnDemand: true, deliverInAmount: amount, deliverInUnit: unit };
+}
+
+export function isOnDemandCategoryRow(category?: { slug?: string | null; name?: string | null } | null): boolean {
+  const slug = String(category?.slug ?? '').trim().toLowerCase();
+  const name = String(category?.name ?? '').trim().toLowerCase();
+  return slug === 'on-demand' || slug === 'on_demand' || name === 'on demand' || name === 'ondemand';
+}
+
+export function isOnDemandProduct(product?: { isOnDemand?: unknown; categorySlug?: string | null; categoryName?: string | null } | null): boolean {
+  return product?.isOnDemand === true || product?.isOnDemand === 'true'
+    || isOnDemandCategoryRow({ slug: product?.categorySlug, name: product?.categoryName });
+}
+
+export async function resolveOnDemandForCategory(
+  categoryId: string | null | undefined,
+  data: { isOnDemand?: unknown; deliverInAmount?: unknown; deliverInUnit?: unknown },
+  executor: { query: typeof query } = { query }
+): Promise<{ isOnDemand: boolean; deliverInAmount: number | null; deliverInUnit: 'hours' | 'days' | null }> {
+  if (categoryId) {
+    const res = await executor.query<{ slug: string | null; name: string | null }>(
+      `SELECT slug, name FROM mart_categories WHERE id = $1`,
+      [categoryId]
+    );
+    if (isOnDemandCategoryRow(res.rows[0])) {
+      if (data.isOnDemand === false || data.isOnDemand === 'false') {
+        throw badRequest('On Demand category products require a delivery time');
+      }
+      return normalizeOnDemand({ ...data, isOnDemand: true });
+    }
+  }
+  if (data.isOnDemand !== undefined || data.deliverInAmount !== undefined || data.deliverInUnit !== undefined) {
+    const isOff = data.isOnDemand === false || data.isOnDemand === 'false';
+    const hasPartialDeliver = (data.deliverInAmount !== undefined && data.deliverInAmount !== null)
+      || (data.deliverInUnit !== undefined && data.deliverInUnit !== null);
+    if ((data.isOnDemand === undefined && hasPartialDeliver) || (isOff && hasPartialDeliver)) {
+      throw badRequest('On demand fields are only valid for the On Demand category');
+    }
+  }
+  return normalizeOnDemand({ isOnDemand: false });
+}
 
 export function normalizeSearchAliases(value: unknown): string[] {
   if (!Array.isArray(value)) throw badRequest('Search aliases must be a list of text values');
@@ -266,7 +327,7 @@ export class ProductService {
     }
     const where = `WHERE ${conditions.join(' AND ')}`;
     const result = await query<MartProduct & { storeId: string; storeName: string }>(
-      `SELECT p.id, p.product_code as "productCode", p.category_id as "categoryId", c.name as "categoryName",
+      `SELECT p.id, p.product_code as "productCode", p.category_id as "categoryId", p.subcategory_id as "subcategoryId", c.name as "categoryName", c.slug as "categorySlug",
              p.name, p.local_name as "localName", p.search_aliases as "searchAliases",
               p.description, p.photo_url as "photoUrl", p.photos as "photos", p.photo_variants as "photoVariants",
               sp.weight_options as "weightOptions",
@@ -277,6 +338,9 @@ export class ProductService {
              sp.availability_status as "availabilityStatus",
              p.is_bundle as "isBundle",
              p.is_catalog as "isCatalog",
+             sp.is_on_demand as "isOnDemand",
+             sp.deliver_in_amount as "deliverInAmount",
+             sp.deliver_in_unit as "deliverInUnit",
              sp.sort_order as "sortOrder",
              p.food_type as "foodType",
              sp.stock_quantity::float as "stockQuantity",
@@ -337,17 +401,19 @@ export class ProductService {
        data.description || null, photos[0] || null, JSON.stringify(photos), JSON.stringify(photoVariants),
        data.isCatalog === true]
     );
+    const onDemand = await resolveOnDemandForCategory(data.categoryId, data as any);
     await query(
       `INSERT INTO mart_store_products
-         (store_id, product_id, price, unit, discount_percent, availability_status, is_available, sort_order, approx_weight, weight_options)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+         (store_id, product_id, price, unit, discount_percent, availability_status, is_available, sort_order, approx_weight, weight_options, is_on_demand, deliver_in_amount, deliver_in_unit)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [data.storeId, id, data.price, data.unit || '1 kg',
        data.discountPercent || 0,
        data.availabilityStatus || 'available',
        data.isAvailable !== false,
        data.sortOrder || 0,
        data.approxWeight || null,
-       data.weightOptions ? JSON.stringify(data.weightOptions) : null]
+       data.weightOptions ? JSON.stringify(data.weightOptions) : null,
+       onDemand.isOnDemand, onDemand.deliverInAmount, onDemand.deliverInUnit]
     );
     return (await this.findById(id, data.storeId))!;
   }
@@ -544,6 +610,19 @@ export class ProductService {
         storeFields.push(`is_available = $${si++}`); storeParams.push(data.isAvailable);
       }
       if (data.sortOrder !== undefined) { storeFields.push(`sort_order = $${si++}`); storeParams.push(data.sortOrder); }
+      if (data.categoryId !== undefined || data.isOnDemand !== undefined || data.deliverInAmount !== undefined || data.deliverInUnit !== undefined) {
+        let effectiveCategoryId = data.categoryId;
+        if (effectiveCategoryId === undefined) {
+          const existing = await client.query(
+            `SELECT category_id as "categoryId" FROM mart_products WHERE id = $1`,
+            [id]
+          );
+          effectiveCategoryId = (existing.rows[0] as { categoryId: string | null } | undefined)?.categoryId ?? null;
+        }
+        const onDemand = await resolveOnDemandForCategory(effectiveCategoryId, data as any, client);
+        storeFields.push(`is_on_demand = $${si++}`, `deliver_in_amount = $${si++}`, `deliver_in_unit = $${si++}`);
+        storeParams.push(onDemand.isOnDemand, onDemand.deliverInAmount, onDemand.deliverInUnit);
+      }
       if (storeFields.length) {
         storeFields.push(`updated_at = NOW()`);
         storeParams.push(data.storeId, id);

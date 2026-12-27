@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { SettingsService } from './settings.service';
 import { InventoryService } from './inventory.service';
 import { ZoneService } from './zone.service';
+import { isOnDemandProduct } from './product.service';
 import { evaluateStoreOpen, formatIstDateTime, formatIstScheduledRange, isNextDayIst, isValidScheduledDelivery, isWithinFirstOpeningHour } from '../utils/storeHours';
 import { FunnelCartService } from './funnelCart.service';
 import { isValidCustomerPhone, normalizeCustomerPhone } from '../utils/customerPhone';
@@ -65,6 +66,9 @@ export interface OrderItem {
   clientPrice?: number;
   priceChanged?: boolean;
   available?: boolean;
+  isOnDemand?: boolean;
+  deliverInAmount?: number | null;
+  deliverInUnit?: 'hours' | 'days' | null;
 }
 
 export interface CreateOrderDto {
@@ -428,6 +432,7 @@ export class OrderService {
       throw badRequest('Selected delivery zone is unavailable');
     }
     const settings = effectiveZone?.settings ?? await SettingsService.getPublic(data.storeId);
+    const onDemandEnabled = settings.on_demand_enabled === 'true';
     const deliveryCharge = parseFloat(settings.delivery_charge || '0');
     const freeAbove = parseFloat(settings.free_delivery_above || '0');
     const minOrderAmount = parseFloat(settings.min_order_amount || '0');
@@ -544,6 +549,7 @@ export class OrderService {
 
       const productIds = new Set<string>();
       const resolvedItems: OrderItem[] = [];
+      const onDemandLeadMinutes: number[] = [];
       const bundleComponentsByProduct = new Map<string, Array<{
         productId: string; name: string; unit: string; quantity: number;
       }>>();
@@ -555,20 +561,25 @@ export class OrderService {
           throw badRequest('An item is assigned to a store outside the selected delivery zone');
         }
         const product = await client.query(
-            `SELECT p.name, p.category_id as "categoryId", p.is_bundle as "isBundle", sp.price::float AS price,
+            `SELECT p.name, p.category_id as "categoryId", c.slug as "categorySlug", c.name as "categoryName",
+              p.is_bundle as "isBundle", sp.price::float AS price,
               sp.discount_percent::float AS "discountPercent", sp.unit,
               sp.weight_options as "weightOptions",
-              sp.is_available as "isAvailable", sp.availability_status as "availabilityStatus"
+              sp.is_available as "isAvailable", sp.availability_status as "availabilityStatus",
+              sp.is_on_demand as "isOnDemand", sp.deliver_in_amount as "deliverInAmount", sp.deliver_in_unit as "deliverInUnit"
            FROM mart_store_products sp
            JOIN mart_products p ON p.id = sp.product_id
+           LEFT JOIN mart_categories c ON c.id = p.category_id
            WHERE sp.store_id = $1 AND sp.product_id = $2
-           FOR SHARE`,
+           FOR SHARE OF sp, p`,
           [sourceStoreId, item.productId]
         );
         const catalogItem = product.rows[0] as {
           name: string; categoryId: string | null; isBundle: boolean; price: number; discountPercent: number; unit: string;
           weightOptions: Array<{ label: string; price: number; discountPercent?: number; approxWeight?: string | null }> | null;
           isAvailable: boolean; availabilityStatus: string;
+          isOnDemand: boolean; deliverInAmount: number | null; deliverInUnit: 'hours' | 'days' | null;
+          categorySlug?: string | null; categoryName?: string | null;
         } | undefined;
         const selectedOption = item.unit !== catalogItem?.unit
           ? catalogItem?.weightOptions?.find(option => option.label === item.unit) || null
@@ -614,6 +625,14 @@ export class OrderService {
           )) throw badRequest('This combo is no longer available');
           bundleComponentsByProduct.set(item.productId, componentRows);
         }
+        const onDemand = isOnDemandProduct(catalogItem);
+        if (onDemand && !onDemandEnabled) {
+          throw badRequest('On demand delivery is currently unavailable');
+        }
+        if (onDemand && (!Number.isInteger(catalogItem.deliverInAmount) || catalogItem.deliverInAmount! < 1
+          || catalogItem.deliverInAmount! > 365 || !catalogItem.deliverInUnit)) {
+          throw badRequest('Choose a delivery time in hours or days for on-demand products');
+        }
         resolvedItems.push({
           productId: item.productId,
           sourceStoreId,
@@ -626,7 +645,14 @@ export class OrderService {
           clientPrice: Number.isFinite(clientPrice) ? clientPrice : undefined,
           priceChanged,
           available,
+          isOnDemand: onDemand,
+          deliverInAmount: catalogItem.deliverInAmount,
+          deliverInUnit: catalogItem.deliverInUnit,
         });
+        if (onDemand) {
+          const unitMinutes = catalogItem.deliverInUnit === 'days' ? 24 * 60 : 60;
+          onDemandLeadMinutes.push(catalogItem.deliverInAmount! * unitMinutes);
+        }
       }
       // Quantity-level availability/shortage handling. Overselling is allowed
       // when auto_out_of_stock is off; otherwise the order must fit the recorded
@@ -875,9 +901,16 @@ export class OrderService {
       const selectedMinutes = data.deliveryPreference === 'within_30' ? 30
         : data.deliveryPreference === 'within_60' ? 60
         : data.deliveryPreference === 'within_15' || !data.deliveryPreference ? 15 : null;
-      const promisedDeliveryAt = data.deliveryPreference === 'scheduled'
+      let promisedDeliveryAt = data.deliveryPreference === 'scheduled'
         ? scheduledAt
         : selectedMinutes ? new Date(creationTime.getTime() + selectedMinutes * 60 * 1000) : null;
+      if (onDemandLeadMinutes.length) {
+        const maxLeadMinutes = Math.max(...onDemandLeadMinutes);
+        const onDemandPromise = new Date(creationTime.getTime() + maxLeadMinutes * 60 * 1000);
+        if (!promisedDeliveryAt || onDemandPromise > promisedDeliveryAt) {
+          promisedDeliveryAt = onDemandPromise;
+        }
+      }
       const cancellationWindowEndsAt = data.deliveryPreference === 'scheduled' && scheduledAt
         ? new Date(scheduledAt.getTime() - 30 * 60 * 1000)
         : null;
@@ -1065,11 +1098,15 @@ export class OrderService {
           clientPrice: item.clientPrice,
           priceChanged: item.priceChanged,
           available: item.available,
+          isOnDemand: item.isOnDemand,
+          deliverInAmount: item.deliverInAmount ?? null,
+          deliverInUnit: item.deliverInUnit ?? null,
           quantity: item.quantity,
           lineTotal: Math.round(item.price * item.quantity * 100) / 100,
         })),
         inventoryEnforced: enforceInventoryAvailability,
         scheduledLabel: data.scheduledLabel || null,
+        promisedDeliveryAt: promisedDeliveryAt ? promisedDeliveryAt.toISOString() : null,
         whatsappMessage: this.buildWhatsAppMessage({
           orderNumber, guestName: data.guestName,
           guestPhone: data.guestPhone, // display format for WhatsApp

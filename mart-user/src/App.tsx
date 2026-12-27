@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode, typ
 import { createPortal } from 'react-dom';
 import { Search, CheckCircle, BellRing, RefreshCw, CalendarClock, X, ChevronRight } from 'lucide-react';
 import { API_URL, isApiConfigured, storeApi } from './services/api';
-import type { Category, Product, PublicSettings, HomeSection } from './services/api';
+import type { Category, Subcategory, Product, PublicSettings, HomeSection } from './services/api';
 import { useThemeStore } from './store/themeStore';
 import { useCustomerStore } from './store/customerStore';
 import { useZoneStore, SHAPOORJI_ZONE, type ZoneAction } from './store/zoneStore';
@@ -39,6 +39,7 @@ import BrandFooter from './components/BrandFooter';
 
 import CheckoutPage from './pages/CheckoutPage';
 import DealsPage from './pages/DealsPage';
+import OnDemandPage from './pages/OnDemandPage';
 import ExplorePage from './pages/ExplorePage';
 import { useCustomerAuthStore } from './store/customerAuthStore';
 import { useAppUpdate } from './hooks/useAppUpdate';
@@ -47,6 +48,7 @@ import { useUpdateStore } from './store/updateStore';
 import { hideSplash, MIN_SPLASH_MS } from './utils/splash';
 import { rememberClosedCopy, shouldShowClosedNotice } from './utils/storeClosed';
 import { useCartStore } from './store/cartStore';
+import { useOnDemandCartStore } from './store/onDemandCartStore';
 import { useInstallGuide, dismissInstallGuide } from './utils/install';
 import { trackInstall } from './utils/track';
 import HomeCarousel from './components/HomeCarousel';
@@ -67,7 +69,7 @@ import { clearNativePushAssociation, consumePendingPushRoute, isNativePush, requ
 
 const FIRST_ORDER_KEY = 'mart_first_order_completed_at';
 
-type View = 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'orders' | 'account' | 'login' | 'privacy' | 'terms' | 'grievance' | 'delete-account' | 'feedback' | 'referral' | 'addresses' | 'fresh' | 'explore' | 'welcome' | 'permissions' | 'product';
+type View = 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'orders' | 'account' | 'login' | 'privacy' | 'terms' | 'grievance' | 'delete-account' | 'feedback' | 'referral' | 'addresses' | 'fresh' | 'on_demand' | 'explore' | 'welcome' | 'permissions' | 'product';
 
 // Canonical URL for each view. Used to give every tab its own history entry so a
 // sub-page opened from it can return there with the back button.
@@ -90,6 +92,7 @@ const VIEW_PATH: Record<View, string> = {
   referral: '/referrals',
   addresses: '/addresses',
   fresh: '/fresh',
+  on_demand: '/on-demand',
   explore: '/explore',
   product: '/product',
 };
@@ -106,6 +109,12 @@ const PULL_REFRESH_THRESHOLD = 76;
 const LAST_VIEW_KEY = 'mart-last-view';
 const PENDING_PERMISSIONS_KEY = 'mart_pending_permissions';
 const PENDING_PERMISSIONS_TARGET_KEY = 'mart_pending_permissions_target';
+
+function formatPromiseDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true });
+}
 
 function hasPendingPermissions(): boolean {
   try {
@@ -224,6 +233,7 @@ const DEFAULT_SETTINGS: PublicSettings = {
   phonepay_qr_url: '', upi_phone: '', upi_id: '', whatsapp_number: '',
   support_name: '', support_phone: '', store_closed_message: '', store_closed_greeting: '',
   store_closed_from: '', store_closed_until: '',
+  on_demand_enabled: 'false',
 };
 
 export default function App() {
@@ -284,6 +294,7 @@ export default function App() {
     if (path === '/orders') return 'orders';
     if (path === '/categories' || path.startsWith('/categories')) return 'categories';
     if (path === '/deals') return 'deals';
+    if (path === '/on-demand') return 'on_demand';
     if (path === '/explore') return 'explore';
     if (path.startsWith('/product/')) return 'product';
     if (path === '/') {
@@ -328,6 +339,7 @@ export default function App() {
     return 'home';
   });
   const [checkoutActive, setCheckoutActive] = useState(false);
+  const [checkoutMode, setCheckoutMode] = useState<'regular' | 'on_demand'>('regular');
   // The bottom tabs move `view` without pushing history. Tapping Account from any
   // tab opens the login page, and the guest escape from there exits to Home
   // rather than bouncing back to the tab it was opened from (e.g. Categories).
@@ -338,7 +350,7 @@ export default function App() {
   );
 
   const [preCheckoutView, setPreCheckoutView] = useState<View>('home');
-  const [successData, setSuccessData] = useState<{ num: string; preference: string; storeName?: string; savedAmount?: number; trackingToken?: string; items?: any[]; total?: number; guestAddress?: string; guestName?: string; guestPhone?: string; createdAt?: string; status?: string; scheduledLabel?: string } | null>(null);
+  const [successData, setSuccessData] = useState<{ num: string; preference: string; storeName?: string; savedAmount?: number; trackingToken?: string; items?: any[]; total?: number; guestAddress?: string; guestName?: string; guestPhone?: string; createdAt?: string; status?: string; scheduledLabel?: string; promisedDeliveryAt?: string | null } | null>(null);
   const installGuide = useInstallGuide();
   const [installCardHidden, setInstallCardHidden] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
@@ -406,7 +418,7 @@ export default function App() {
   // Secondary Account/Profile sub-pages render their own green header (see
   // PageHeader), so the browsing Navbar — with its delivery-zone selector —
   // must not stack above it. Embed mode is already handled by `isEmbed`.
-  const accountSubPage = view === 'feedback' || view === 'grievance' || view === 'privacy' || view === 'terms' || view === 'delete-account' || view === 'about' || view === 'what-is-gokez-mart' || view === 'referral' || view === 'orders' || view === 'addresses';
+  const accountSubPage = view === 'feedback' || view === 'grievance' || view === 'privacy' || view === 'terms' || view === 'delete-account' || view === 'about' || view === 'what-is-gokez-mart' || view === 'referral' || view === 'orders' || view === 'addresses' || view === 'account';
   const productRouteId = view === ('product' as View) ? window.location.pathname.replace(/\/+$/, '').split('/').pop() || '' : '';
 
   // Load the customer's address book from the backend on login.
@@ -428,6 +440,7 @@ export default function App() {
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
+  const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [pendingCategorySlug, setPendingCategorySlug] = useState<string | null>(null);
   const [pendingCategoryId, setPendingCategoryId] = useState<string | null>(null);
   const [carouselPosition] = useState<'top' | 'bottom'>(() => {
@@ -450,7 +463,9 @@ export default function App() {
   useEffect(() => { categoriesRef.current = categories; }, [categories]);
   const [products, setProducts] = useState<Product[]>([]);
   useEffect(() => {
-    const iconUrls = [...new Set(categories.map(category => category.icon)
+    const iconUrls = [...new Set(categories
+      .filter(category => !/(^|[-_\s])on[-_\s]?demand($|[-_\s])/i.test(`${category.slug || ''} ${category.name || ''}`))
+      .map(category => category.icon)
       .filter(icon => icon?.startsWith('/') || icon?.startsWith('http')))];
     iconUrls.forEach(icon => { const image = new Image(); image.src = icon; });
   }, [categories]);
@@ -462,6 +477,11 @@ export default function App() {
   const [comboSheet, setComboSheet] = useState<{ title: string; subtitle?: string; products: Product[] } | null>(null);
   const [dealsSheet, setDealsSheet] = useState<{ title: string; products: Product[] } | null>(null);
   const [settings, setSettings] = useState<PublicSettings>(DEFAULT_SETTINGS);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const onDemandEnabledRef = useRef(false);
+  useEffect(() => {
+    onDemandEnabledRef.current = settings.on_demand_enabled === 'true';
+  }, [settings.on_demand_enabled]);
   // Holds the resolver for the in-flight "store is closed" confirmation. Kept as
   // a ref-backed closure rather than a boolean so the promise settles exactly
   // once, whether the customer confirms, cancels, or the dialog unmounts.
@@ -536,10 +556,19 @@ export default function App() {
   // the legal/info sub-pages, or the combo/deals sheets (which are short and
   // back out to Home, where the cart already lives), so none of those reserve
   // bottom clearance for it.
+  const onDemandCategoryIdSet = new Set(categories.filter(c => /(^|[-_\s])on[-_\s]?demand($|[-_\s])/.test(String(c.slug || '').toLowerCase()) || String(c.slug || '').toLowerCase() === 'on-demand' || String(c.name || '').trim().toLowerCase() === 'on demand').map(c => c.id));
+  const catalogProducts = products.map(p => onDemandCategoryIdSet.has(String(p.categoryId || '')) ? { ...p, isOnDemand: true } : p);
+  const standardProducts = catalogProducts.filter(p => !p.isOnDemand);
+  const onDemandProducts = catalogProducts.filter(p => p.isOnDemand);
+  const standardCategories = categories.filter(c => !onDemandCategoryIdSet.has(c.id));
+  const onDemandSubcategories = subcategories
+    .filter(s => onDemandCategoryIdSet.has(String(s.categoryId)))
+    .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.name.localeCompare(b.name));
+
   const productPage = view === 'home' || view === 'categories' || view === 'orders' || view === 'fresh';
   const productPageBottom = cartItems > 0 ? PAGE_BOTTOM_CART : PAGE_BOTTOM;
 
-  const searchPrompt = useRotatingSearchPrompt(products, categories);
+  const searchPrompt = useRotatingSearchPrompt(standardProducts, standardCategories);
   // Delivery-area state lives in the shared zone store so the navbar picker, the
   // Account page toggle and this catalog loader all read/write one source of truth.
   const selectedZone = useZoneStore(s => s.selectedZone);
@@ -579,18 +608,21 @@ export default function App() {
   const catalogRefreshGenerationRef = useRef(0);
 
   const fetchCatalogBundle = useCallback(async (storeId?: string, zoneId?: string, fresh = false, isCancelled?: () => boolean) => {
-    const [catRes, prodRes, settingsRes, sectionsRes] = await Promise.all([
+    const [catRes, subRes, prodRes, settingsRes, sectionsRes] = await Promise.all([
       storeApi.getCategories({ fresh }),
-      storeApi.getProducts(undefined, storeId, { fresh }, zoneId),
+      storeApi.getSubcategories(undefined, { fresh }),
+      storeApi.getProducts(undefined, storeId, { fresh }, zoneId, 'include'),
       storeApi.getSettings(storeId, { fresh }, zoneId),
-      storeApi.getHomeSections(storeId, { fresh }),
+      storeApi.getHomeSections(storeId, { fresh }, zoneId),
     ]);
     // A store switch (or Try Again) started a newer load while this one was in
     // flight — discard it, or it would overwrite the new store's catalogue.
     if (isCancelled?.()) return;
     setCategories([...(catRes.data.data || [])]);
+    setSubcategories([...(subRes.data.data || [])]);
     setProducts([...(prodRes.data.data || [])]);
     setSettings(settingsRes.data.data || DEFAULT_SETTINGS);
+    setCatalogLoaded(true);
     // Keep the store's closure wording on the device. When the backend is
     // genuinely down the app cannot ask it for the message, and the customer's
     // screen should still say what the store would have said.
@@ -612,6 +644,7 @@ export default function App() {
   const reconcileCartWithCatalog = useCallback((products: Product[], settings: PublicSettings) => {
     const enforceOutOfStock = settings.inventory_tracking === 'true' && settings.auto_out_of_stock === 'on_zero';
     useCartStore.getState().reconcileWithCatalog(products, enforceOutOfStock);
+    useOnDemandCartStore.getState().reconcileWithCatalog(products, enforceOutOfStock);
   }, []);
 
   const refreshCatalog = useCallback(async (storeId?: string, zoneId?: string, opts?: { force?: boolean; reconcileCart?: boolean }) => {
@@ -643,7 +676,7 @@ export default function App() {
   const revalidateCart = useCallback(async () => {
     try {
       const [productsRes, settingsRes] = await Promise.all([
-        storeApi.getProducts(undefined, activeStoreId, { fresh: true }, selectedZone?.id),
+        storeApi.getProducts(undefined, activeStoreId, { fresh: true }, selectedZone?.id, 'include'),
         storeApi.getSettings(activeStoreId, { fresh: true }, selectedZone?.id),
       ]);
       reconcileCartWithCatalog(productsRes.data.data || [], settingsRes.data.data || DEFAULT_SETTINGS);
@@ -704,7 +737,7 @@ export default function App() {
   useContainTopPull(desktopCheckoutScrollRef, checkoutActive);
   // ONE controller for the header row and bottom nav. The delivery row
   // collapses in flow, so the search row moves up with it.
-  const chromeAutoHide = !onboardingActive && !checkoutActive && !accountSubPage && view !== 'account';
+  const chromeAutoHide = !onboardingActive && !checkoutActive && !accountSubPage;
   const { hidden: chromeHidden, navHidden } = useScrollChrome(scrollRef, chromeAutoHide, categoriesPaneEl);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
   const pullDistance = useRef(0);
@@ -780,6 +813,14 @@ export default function App() {
   // Keep the last-view mirror fresh for the next boot (pull-to-refresh, browser
   // refresh, PWA resume). Checkout deliberately stays out: it is an overlay, and
   // the pending-checkout flow (not the view) is what restores it after a reload.
+  useEffect(() => {
+    if (view === 'on_demand' && catalogLoaded && settings.on_demand_enabled !== 'true') {
+      window.history.replaceState({}, '', '/');
+      setView('home');
+      setCheckoutActive(false);
+    }
+  }, [view, catalogLoaded, settings.on_demand_enabled]);
+
   useEffect(() => {
     if (view === 'welcome' || view === 'permissions') return;
     try { sessionStorage.setItem(LAST_VIEW_KEY, VIEW_PATH[view]); } catch {}
@@ -867,6 +908,10 @@ export default function App() {
       // resolve to a view. Without it the guest exit fell through to Home.
       else if (path === '/categories' || path.startsWith('/categories')) setView('categories');
       else if (path === '/deals') setView('deals');
+      else if (path === '/on-demand') {
+        if (onDemandEnabledRef.current) setView('on_demand');
+        else { window.history.replaceState({}, '', '/'); setView('home'); }
+      }
       else if (path.startsWith('/product/')) setView('product');
       else if (path === '/checkout') { setView('home'); setCheckoutActive(true); }
       else setView('home');
@@ -1135,7 +1180,13 @@ export default function App() {
       if (bRef && aTiles) return 1;
       return a.sortOrder - b.sortOrder;
     })
-    .map(section => ({ section, items: resolveSectionItems(section, products, categories) }))
+    .map(section => {
+      if (section.kind === 'on_demand') {
+        const showOnHome = section.config?.showOnHome === true && settings.on_demand_enabled === 'true';
+        return { section, items: showOnHome ? onDemandProducts : [] };
+      }
+      return { section, items: resolveSectionItems(section, standardProducts, standardCategories) };
+    })
     .filter(entry => entry.items.length > 0);
 
   // Fresh page config (a `fresh` Home Section row). It never renders as a home
@@ -1144,6 +1195,9 @@ export default function App() {
   const freshSection = homeSections.find(
     section => section.isEnabled && (section.kind === 'fresh' || section.sectionKey === 'fresh')
   );
+  const onDemandSections = homeSections
+    .filter(section => section.kind === 'on_demand' && section.isEnabled)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
   const freshCategorySlugs = freshSection?.config?.categorySlugs?.length
     ? freshSection.config.categorySlugs
     : ['vegetables'];
@@ -1155,6 +1209,11 @@ export default function App() {
   // Account tab — show login modal if not logged in, but still navigate
   const handleNavChange = (v: View) => {
     setCatalogSearchOpen(false);
+    if (v === 'on_demand' && settings.on_demand_enabled !== 'true') {
+      window.history.replaceState({}, '', '/');
+      setView('home');
+      return;
+    }
     setView(v);
     // Give each tab its own history entry so a sub-page opened from it (feedback,
     // grievance, privacy, terms, delete account) returns here on back instead of
@@ -1257,8 +1316,12 @@ export default function App() {
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const handleCheckout = async () => {
+  const handleCheckout = async (mode: 'regular' | 'on_demand' = (view === 'on_demand' ? 'on_demand' : 'regular')) => {
+    if (mode === 'on_demand' && settings.on_demand_enabled !== 'true') return;
+    const store = mode === 'on_demand' ? useOnDemandCartStore.getState() : useCartStore.getState();
+    if (store.items.length === 0) return;
     setPreCheckoutView(view);
+    setCheckoutMode(mode);
     setCheckoutActive(true);
   };
 
@@ -1389,8 +1452,9 @@ export default function App() {
     const result = await useZoneStore.getState().detectAndApply();
     switch (result.status) {
       case 'applied':
-        if (previousZoneId !== result.zone.id && useCartStore.getState().items.length > 0) {
-          useCartStore.getState().clearCart();
+        if (previousZoneId !== result.zone.id && (useCartStore.getState().items.length > 0 || useOnDemandCartStore.getState().items.length > 0)) {
+          if (useCartStore.getState().items.length > 0) useCartStore.getState().clearCart();
+          if (useOnDemandCartStore.getState().items.length > 0) useOnDemandCartStore.getState().clearCart();
           setLocationNotice(`Delivery area changed to ${result.zone.name}. Your cart was cleared because products and prices can differ by area.`);
         } else {
           setLocationNotice(`Delivering to ${result.zone.name}`);
@@ -1465,7 +1529,7 @@ export default function App() {
                     ? (successData.scheduledLabel
                       ? <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled · {successData.scheduledLabel}</span>
                       : <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />Scheduled delivery</span>)
-                    : `⚡ Expected in ${settings.estimated_delivery?.trim() || '10-15 mins'}`}
+                    : (successData.promisedDeliveryAt ? `⏱ Expected in ${formatPromiseDate(successData.promisedDeliveryAt)}` : `⚡ Expected in ${settings.estimated_delivery?.trim() || '10-15 mins'}`)}
                 </p>
               </div>
               <div className="text-right">
@@ -1712,10 +1776,10 @@ export default function App() {
          never scrolls away and page content pins beneath it at top-0. */
       header={
         <>
-      {!isEmbed && !accountSubPage && !onboardingActive && view !== 'product' && view !== 'login' && (
+      {!isEmbed && (!accountSubPage || view === 'account') && !onboardingActive && !loginPageActive && view !== 'product' && view !== 'on_demand' && (
         <Navbar
           onUseMyLocation={useMyLocation}
-          activeView={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh'}
+          activeView={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh' | 'on_demand'}
           onNavChange={handleNavChange}
           onCheckout={handleCheckout}
           onSearchOpen={() => openCatalogSearch()}
@@ -1724,6 +1788,7 @@ export default function App() {
           cartActive={checkoutActive}
           estimatedDelivery={settings.estimated_delivery}
           storeClosedResumeLabel={openState?.isOpen === false ? storeResumeLabel : null}
+          onDemandEnabled={settings.on_demand_enabled === 'true'}
         />
       )}
 
@@ -1739,17 +1804,23 @@ export default function App() {
       )}
         </>
       }
-      floatingCart={<FloatingCart onOpen={handleCheckout} hidden={checkoutActive || !productPage || onboardingActive || (view as string) === 'product'} />}
-      bottomNav={!checkoutActive && !loginPageActive && !onboardingActive && (view as string) !== 'product' && view !== 'orders' ? (
+      floatingCart={<FloatingCart onOpen={() => {
+        const regularItems = useCartStore.getState().totalItems();
+        const onDemandItems = useOnDemandCartStore.getState().totalItems();
+        if (onDemandItems > 0 && regularItems === 0) void handleCheckout('on_demand');
+        else void handleCheckout('regular');
+      }} hidden={checkoutActive || !productPage || onboardingActive || (view as string) === 'product'} />}
+      bottomNav={!checkoutActive && !loginPageActive && !onboardingActive && (view as string) !== 'product' && view !== 'orders' && (view as string) !== 'on_demand' ? (
         <BottomNav
-          active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'account' | 'fresh'}
+          active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'account' | 'fresh' | 'on_demand'}
           onChange={handleNavChange}
           onFreshness={openFreshPage}
           freshActive={view === 'fresh'}
           hidden={navHidden}
+          onDemandEnabled={settings.on_demand_enabled === 'true'}
         />
       ) : null}
-      footer={(view === 'home' || view === 'account' || view === 'fresh') && !checkoutActive && !loginPageActive ? <BrandFooter /> : undefined}
+      footer={(view === 'home' || view === 'account' || view === 'fresh' || view === 'on_demand') && !checkoutActive && !loginPageActive ? <BrandFooter /> : undefined}
     >
 
       {/* One dialog for both checkout mounts. Resolved explicitly in both
@@ -1795,11 +1866,14 @@ export default function App() {
               zoneId={selectedZone?.id}
               zoneName={selectedZone?.name}
               storeId={selectedZone?.storeId}
+              cartMode={checkoutMode}
+              products={catalogProducts}
               onBack={handleCheckoutClose}
               onHome={() => { setCatalogSearchOpen(false); setCheckoutActive(false); setView('home'); }}
+              onViewAll={() => { setCatalogSearchOpen(false); setCheckoutActive(false); handleNavChange('on_demand'); }}
               onLogin={(campaign?: any) => handleCheckoutLogin(campaign)}
               confirmOrder={confirmOrder}
-              onSuccess={(num: string, preference: string, storeName?: string, savedAmount?: number, orderData?: any) => { setCatalogSearchOpen(false); setCheckoutActive(false); setSuccessData({ num, preference, storeName, savedAmount, trackingToken: orderData?.trackingToken, items: orderData?.items, total: orderData?.total, guestAddress: orderData?.guestAddress, guestName: orderData?.guestName, guestPhone: orderData?.guestPhone, createdAt: orderData?.createdAt, status: orderData?.status, scheduledLabel: orderData?.scheduledLabel }); }}
+              onSuccess={(num: string, preference: string, storeName?: string, savedAmount?: number, orderData?: any) => { setCatalogSearchOpen(false); setCheckoutActive(false); setSuccessData({ num, preference, storeName, savedAmount, trackingToken: orderData?.trackingToken, items: orderData?.items, total: orderData?.total, guestAddress: orderData?.guestAddress, guestName: orderData?.guestName, guestPhone: orderData?.guestPhone, createdAt: orderData?.createdAt, status: orderData?.status, scheduledLabel: orderData?.scheduledLabel, promisedDeliveryAt: orderData?.promisedDeliveryAt || null }); }}
             />
           </div>
           {/* Desktop — right side drawer (same `isolate` reasoning as the mobile
@@ -1810,11 +1884,14 @@ export default function App() {
               zoneId={selectedZone?.id}
               zoneName={selectedZone?.name}
               storeId={selectedZone?.storeId}
+              cartMode={checkoutMode}
+              products={catalogProducts}
               onBack={handleCheckoutClose}
               onHome={() => { setCatalogSearchOpen(false); setCheckoutActive(false); setView('home'); }}
+              onViewAll={() => { setCatalogSearchOpen(false); setCheckoutActive(false); handleNavChange('on_demand'); }}
               onLogin={(campaign?: any) => handleCheckoutLogin(campaign)}
               confirmOrder={confirmOrder}
-              onSuccess={(num: string, preference: string, storeName?: string, savedAmount?: number, orderData?: any) => { setCatalogSearchOpen(false); setCheckoutActive(false); setSuccessData({ num, preference, storeName, savedAmount, trackingToken: orderData?.trackingToken, items: orderData?.items, total: orderData?.total, guestAddress: orderData?.guestAddress, guestName: orderData?.guestName, guestPhone: orderData?.guestPhone, createdAt: orderData?.createdAt, status: orderData?.status, scheduledLabel: orderData?.scheduledLabel }); }}
+              onSuccess={(num: string, preference: string, storeName?: string, savedAmount?: number, orderData?: any) => { setCatalogSearchOpen(false); setCheckoutActive(false); setSuccessData({ num, preference, storeName, savedAmount, trackingToken: orderData?.trackingToken, items: orderData?.items, total: orderData?.total, guestAddress: orderData?.guestAddress, guestName: orderData?.guestName, guestPhone: orderData?.guestPhone, createdAt: orderData?.createdAt, status: orderData?.status, scheduledLabel: orderData?.scheduledLabel, promisedDeliveryAt: orderData?.promisedDeliveryAt || null }); }}
             />
           </div>
         </div>,
@@ -1826,7 +1903,7 @@ export default function App() {
           title={comboSheet.title}
           products={comboSheet.products}
           onClose={() => setComboSheet(null)}
-          onOpenCart={() => handleCheckout()}
+          onOpenCart={() => handleCheckout('regular')}
         />
       )}
 
@@ -1835,14 +1912,14 @@ export default function App() {
           title={dealsSheet.title}
           products={dealsSheet.products}
           onClose={() => setDealsSheet(null)}
-          onOpenCart={() => handleCheckout()}
+          onOpenCart={() => handleCheckout('regular')}
         />
       )}
 
       {catalogSearchOpen && (
         <CatalogSearchSheet
-          categories={categories}
-          products={products}
+          categories={standardCategories}
+          products={standardProducts}
           searchPrompt={searchPrompt}
           autoFocus={catalogSearchAutoFocus}
           mode={catalogSearchMode}
@@ -1885,7 +1962,7 @@ export default function App() {
         // padding here would make the content taller than the scrollport and
         // re-introduce the outer "second scroll" the pane is meant to replace.
         <div className="h-full">
-          <CategoriesView categories={categories} products={products} initialCategoryId={pendingCategoryId} initialCategorySlug={pendingCategorySlug} loading={loading} onEmpty={() => setView('home')} paneScrollRef={setCategoriesPaneEl} />
+          <CategoriesView categories={standardCategories} products={standardProducts} initialCategoryId={pendingCategoryId} initialCategorySlug={pendingCategorySlug} loading={loading} onEmpty={() => setView('home')} paneScrollRef={setCategoriesPaneEl} />
         </div>
       ) : view === 'product' ? (
         <DeferredPage>
@@ -1895,8 +1972,8 @@ export default function App() {
         <div className={productPageBottom}>
           <CatalogSearchSheet
             inline
-            categories={categories}
-            products={products}
+            categories={standardCategories}
+            products={standardProducts}
             searchPrompt={searchPrompt}
             autoFocus={false}
             mode="fresh"
@@ -1914,12 +1991,29 @@ export default function App() {
         </div>
       ) : view === 'deals' ? (
         <div className={PAGE_BOTTOM}>
-          <DealsPage products={products} onBack={() => setView('home')} />
+          <DealsPage products={standardProducts} onBack={() => setView('home')} />
+        </div>
+      ) : view === 'on_demand' ? (
+        <div className={productPageBottom}>
+          <OnDemandPage
+            sections={onDemandSections}
+            products={onDemandProducts}
+            subcategories={onDemandSubcategories}
+            zoneName={selectedZone?.name}
+            onBack={() => handleNavChange('home')}
+            onCheckout={() => handleCheckout('on_demand')}
+            onAccount={() => handleNavChange('account')}
+            onSelectCategory={(slug) => {
+              setPendingCategoryId(null);
+              setPendingCategorySlug(slug);
+              handleNavChange('categories');
+            }}
+          />
         </div>
       ) : view === 'explore' ? (
         <div className={PAGE_BOTTOM}>
           <ExplorePage
-            products={products}
+            products={standardProducts}
             supportPhone={settings.support_phone}
             whatsappNumber={settings.whatsapp_number}
             isLoggedIn={isLoggedIn}
@@ -1984,8 +2078,8 @@ export default function App() {
 
           {/* Shop by categories */}
           {(() => {
-            const visibleCategories = categories
-              .filter(cat => products.some(product => product.categoryId === cat.id))
+            const visibleCategories = standardCategories
+              .filter(cat => standardProducts.some(product => product.categoryId === cat.id))
               .slice(0, 8);
             if (visibleCategories.length === 0) return null;
             return (
@@ -2045,8 +2139,8 @@ export default function App() {
             <>
               <HomeSections
                 entries={resolvedHomeSections}
-                categories={categories}
-                products={products}
+                categories={standardCategories}
+                products={standardProducts}
                 onSelectCategory={(slug) => {
                   setPendingCategoryId(null);
                   setPendingCategorySlug(slug);
@@ -2091,8 +2185,8 @@ export default function App() {
           ) : (
             /* Fallback — built-in category-grouped layout when no sections resolve */
             <div className="space-y-6">
-              {categories.map(cat => {
-                const catProducts = products.filter(p => p.categoryId === cat.id && !(p as any).isBundle);
+              {standardCategories.map(cat => {
+                const catProducts = standardProducts.filter(p => p.categoryId === cat.id && !(p as any).isBundle);
                 if (catProducts.length === 0) return null;
                 return (
                   <div key={cat.id}>
@@ -2109,7 +2203,7 @@ export default function App() {
               })}
               {/* Uncategorised */}
               {(() => {
-                const uncat = products.filter(p => !p.categoryId && !(p as any).isBundle);
+                const uncat = standardProducts.filter(p => !p.categoryId && !(p as any).isBundle);
                 if (uncat.length === 0) return null;
                 return (
                   <div>

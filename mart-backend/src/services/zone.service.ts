@@ -49,6 +49,7 @@ export const ZONE_SETTING_KEYS = [
   'store_open', 'store_closed_from', 'store_closed_until',
   'store_closed_message', 'store_closed_greeting',
   'estimated_delivery', 'delivery_charge', 'free_delivery_above', 'min_order_amount',
+  'on_demand_enabled',
 ];
 
 export class ZoneService {
@@ -279,9 +280,9 @@ export class ZoneService {
   /** Zone delivery policy overrides its head store's legacy settings. */
   static async getEffectiveSettings(zoneId: string): Promise<{ zone: MartZone; settings: Record<string, string> } | null> {
     const zone = await this.findById(zoneId);
-    if (!zone?.primaryStoreId) return null;
+    if (!zone) return null;
     const [headSettings, zoneSettings] = await Promise.all([
-      SettingsService.getPublic(zone.primaryStoreId),
+      zone.primaryStoreId ? SettingsService.getPublic(zone.primaryStoreId) : Promise.resolve({}),
       this.getSettings(zoneId),
     ]);
     const overrides = Object.fromEntries(

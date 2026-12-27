@@ -15,7 +15,8 @@ export type SectionKind =
   | 'promo_banner'
   | 'category_tiles'
   | 'fresh'
-  | 'below_30';
+  | 'below_30'
+  | 'on_demand';
 
 export interface HomeSectionConfig {
   // Category scope (multi-category supported)
@@ -49,6 +50,7 @@ export interface HomeSectionConfig {
   columns?: number | null;
   buttonText?: string | null;
   cta?: string | null;
+  showOnHome?: boolean;
   viewAllStyle?: 'button' | 'bar' | 'none';
   titleAlign?: 'left' | 'center';
   appearance?: ShelfAppearance | null;
@@ -95,7 +97,7 @@ export interface HomeSection {
 }
 
 export const SECTION_KINDS: SectionKind[] = [
-  'manual', 'category', 'combo', 'deals', 'below_30', 'bestsellers', 'new_arrivals', 'buy_again', 'banner', 'referral_banner', 'promo_banner', 'category_tiles', 'fresh'
+  'manual', 'category', 'combo', 'deals', 'below_30', 'bestsellers', 'new_arrivals', 'buy_again', 'banner', 'referral_banner', 'promo_banner', 'category_tiles', 'fresh', 'on_demand'
 ];
 // Keep old test name/export for compatibility
 export const HOME_SECTION_KEYS = ['todays_combos', 'fresh_vegetables', 'deals', 'top_picks', 'below_30'];
@@ -186,7 +188,7 @@ export function normalizeShelfAppearance(value: unknown): ShelfAppearance {
   };
 }
 
-function normalizeSectionConfig(config: unknown): HomeSectionConfig {
+export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   const source = config && typeof config === 'object' ? config as Record<string, unknown> : {};
 
   // Legacy single slug
@@ -268,6 +270,7 @@ function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   if (href !== null) result.href = href;
   if (alt !== null) result.alt = alt;
   if (buttonText !== null) { result.buttonText = buttonText; result.cta = buttonText; }
+  if (source.showOnHome === true || source.showOnHome === 'true') result.showOnHome = true;
   if (columns !== null) result.columns = columns;
   result.viewAllStyle = source.viewAllStyle === 'bar' || source.viewAllStyle === 'none' ? source.viewAllStyle : 'button';
   result.titleAlign = source.titleAlign === 'center' ? 'center' : 'left';
@@ -308,6 +311,22 @@ const PRODUCT_RESOLVE_SELECT = `
   WHERE sp.store_id = $1
 `;
 
+const STANDARD_PRODUCT_RESOLVE_SELECT = PRODUCT_RESOLVE_SELECT.replace(
+  'WHERE sp.store_id = $1',
+  `WHERE sp.store_id = $1
+   AND COALESCE(sp.is_on_demand, false) = false
+   AND LOWER(COALESCE(c.slug, '')) NOT IN ('on-demand', 'on_demand')
+   AND LOWER(COALESCE(c.name, '')) NOT IN ('on demand', 'ondemand')`
+);
+
+const ON_DEMAND_RESOLVE_SELECT = PRODUCT_RESOLVE_SELECT.replace(
+  'p.is_bundle as "isBundle",',
+  `p.is_bundle as "isBundle",
+         sp.is_on_demand as "isOnDemand",
+         sp.deliver_in_amount as "deliverInAmount",
+         sp.deliver_in_unit as "deliverInUnit",`
+);
+
 async function resolveItems(storeId: string, section: HomeSection): Promise<any[]> {
   const cfg = normalizeSectionConfig(section.config);
   const now = new Date();
@@ -319,6 +338,22 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
 
   // Banner / tiles / the Fresh page config are config-driven, not product lists
   if (section.kind === 'banner' || section.kind === 'referral_banner' || section.kind === 'promo_banner' || section.kind === 'category_tiles' || section.kind === 'fresh') return [];
+
+  if (section.kind === 'on_demand') {
+    const params: any[] = [storeId];
+    let where = `AND (sp.is_on_demand = true OR LOWER(c.slug) IN ('on-demand', 'on_demand') OR LOWER(c.name) IN ('on demand', 'ondemand')) AND sp.availability_status != 'hidden'`;
+    if (inStock) where += ` AND sp.is_available = true AND sp.availability_status != 'out_of_stock'`;
+    if ((cfg.productIds || []).length) {
+      where += ` AND p.id = ANY($${params.length + 1}::uuid[])`;
+      params.push(cfg.productIds);
+    }
+    const res = await query(
+      `${ON_DEMAND_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)}
+       ORDER BY (COALESCE(sp.deliver_in_amount, 0) * CASE WHEN sp.deliver_in_unit = 'days' THEN 24 ELSE 1 END) ASC, sp.sort_order ASC, p.name ASC`,
+      params
+    );
+    return res.rows.filter((r: any) => !exc.has(r.id));
+  }
 
   // Manual picks (Hand-picked shelves, incl. legacy/new_arrivals treated as manual)
   if (section.kind === 'manual' || section.kind === 'new_arrivals') {
@@ -344,7 +379,7 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
       where += ` AND p.id = ANY($${params.length + 1}::uuid[])`;
       params.push(cfg.productIds);
     }
-    const res = await query(`${PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ORDER BY sp.sort_order ASC, p.name ASC`, params);
+    const res = await query(`${STANDARD_PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ORDER BY sp.sort_order ASC, p.name ASC`, params);
     let rows = res.rows.filter((r: any) => !exc.has(r.id));
     if ((cfg.productIds || []).length) {
       const map = new Map(rows.map((r: any) => [r.id, r]));
@@ -362,7 +397,7 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
     if (inStock) where += ` AND sp.is_available = true AND sp.availability_status != 'out_of_stock'`;
     if (typeof cfg.minDiscount === 'number') { where += ` AND sp.discount_percent >= $${params.length + 1}`; params.push(cfg.minDiscount); }
     if (slugs.length) { where += ` AND LOWER(c.slug) = ANY($${params.length + 1}::text[])`; params.push(slugs); }
-    const res = await query(`${PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ORDER BY sp.discount_percent DESC, sp.sort_order ASC`, params);
+    const res = await query(`${STANDARD_PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ORDER BY sp.discount_percent DESC, sp.sort_order ASC`, params);
     let rows = res.rows.filter((r: any) => !exc.has(r.id));
     if (cfg.limit && rows.length > cfg.limit) rows = rows.slice(0, cfg.limit);
     return rows;
@@ -375,7 +410,7 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
     const discounted = `ROUND(sp.price::numeric * (1 - COALESCE(sp.discount_percent, 0)::numeric / 100.0))`;
     let where = `AND sp.availability_status = 'available' AND sp.is_available = true AND ${discounted} < $2`;
     if (slugs.length) { where += ` AND LOWER(c.slug) = ANY($${params.length + 1}::text[])`; params.push(slugs); }
-    const res = await query(`${PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ORDER BY ${discounted} ASC, sp.discount_percent DESC, sp.sort_order ASC`, params);
+    const res = await query(`${STANDARD_PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ORDER BY ${discounted} ASC, sp.discount_percent DESC, sp.sort_order ASC`, params);
     let rows = res.rows.filter((r: any) => !exc.has(r.id));
     const limit = cfg.limit || 30;
     if (rows.length > limit) rows = rows.slice(0, limit);
@@ -403,10 +438,13 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
              AND o.created_at > NOW() - make_interval(days => $2::int)
            GROUP BY oi.product_id
          ) ob ON ob.product_id = p.id
-         WHERE sp.store_id = $1
-           AND (sp.availability_status != 'hidden')
-           AND (${inStock ? 'sp.is_available = true AND sp.availability_status != \'out_of_stock\'' : 'true'})
-           ${cat}
+          WHERE sp.store_id = $1
+            AND COALESCE(sp.is_on_demand, false) = false
+            AND LOWER(COALESCE(c.slug, '')) NOT IN ('on-demand', 'on_demand')
+            AND LOWER(COALESCE(c.name, '')) NOT IN ('on demand', 'ondemand')
+            AND (sp.availability_status != 'hidden')
+            AND (${inStock ? 'sp.is_available = true AND sp.availability_status != \'out_of_stock\'' : 'true'})
+            ${cat}
          ORDER BY COALESCE(ob.qty, 0) DESC, sp.sort_order ASC
          LIMIT 60`,
       params
@@ -428,7 +466,7 @@ async function resolveItems(storeId: string, section: HomeSection): Promise<any[
     if (cfg.sort === 'price_asc') order = 'ORDER BY sp.price ASC';
     else if (cfg.sort === 'price_desc') order = 'ORDER BY sp.price DESC';
     else if (cfg.sort === 'newest') order = 'ORDER BY p.created_at DESC';
-    const res = await query(`${PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ${order} LIMIT 60`, params);
+    const res = await query(`${STANDARD_PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 ${where}`)} ${order} LIMIT 60`, params);
     let rows = res.rows.filter((r: any) => !exc.has(r.id));
     // If manual picks also provided, intersect+order by picks
     if ((cfg.productIds || []).length) {
@@ -452,7 +490,7 @@ async function fetchByIds(storeId: string, ids: string[], exc: Set<string>, inSt
   const params: any[] = [storeId, ids];
   let where = inStock ? `AND sp.is_available = true AND sp.availability_status != 'out_of_stock'` : '';
   const res = await query(
-    `${PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 AND p.id = ANY($2::uuid[]) ${where}`)}`,
+    `${STANDARD_PRODUCT_RESOLVE_SELECT.replace('WHERE sp.store_id = $1', `WHERE sp.store_id = $1 AND p.id = ANY($2::uuid[]) ${where}`)}`,
     params
   );
   const map = new Map(res.rows.map((r: any) => [r.id, r]));
@@ -523,7 +561,7 @@ export class HomeSectionService {
       if (sec.startsAt && new Date(sec.startsAt) > now) continue;
       if (sec.endsAt && new Date(sec.endsAt) < now) continue;
       const items = await resolveItems(storeId, sec as any);
-      if (kind === 'banner' || kind === 'referral_banner' || kind === 'promo_banner' || kind === 'category_tiles' || kind === 'fresh') {
+      if (kind === 'banner' || kind === 'referral_banner' || kind === 'promo_banner' || kind === 'category_tiles' || kind === 'fresh' || kind === 'on_demand') {
         // Fresh is a page config consumed by nav, not a home shelf; keep it in
         // the payload even though it resolves no items.
         const cfg = normalizeSectionConfig(sec.config || {});
@@ -550,10 +588,10 @@ export class HomeSectionService {
     const kindInput = data.kind ?? (data as any).sectionKey ?? (data as any).type ?? (data as any).key;
     assertKind(kindInput);
     const kind = normalizeKind(kindInput) as SectionKind;
-    // The Fresh page is one config per store.
+    // The Fresh page is one config per store; on-demand banners can be many.
     if (kind === 'fresh') {
       const existing = await HomeSectionService.findByStore(storeId, false);
-      if (existing.some((section: any) => (section.kind || section.sectionKey) === 'fresh')) {
+      if (existing.some((section: any) => (section.kind || section.sectionKey) === kind)) {
         throw conflict('Only one Fresh page config is allowed per store');
       }
     }
@@ -592,6 +630,16 @@ export class HomeSectionService {
     sortOrder?: unknown; config?: unknown; kind?: unknown;
     layout?: unknown; badge?: unknown; startsAt?: unknown; endsAt?: unknown; visibilityRule?: unknown;
   }): Promise<HomeSection | null> {
+    if (data.kind !== undefined) {
+      const kind = normalizeKind(data.kind);
+      assertKind(kind);
+      if (kind === 'fresh') {
+        const existing = await HomeSectionService.findByStore(storeId, false);
+        if (existing.some((section: any) => (section.kind || section.sectionKey) === kind && section.id !== id)) {
+          throw conflict('Only one Fresh page config is allowed per store');
+        }
+      }
+    }
     const fields: string[] = [];
     const params: unknown[] = [];
     let i = 1;

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { ChevronDown, Check, Home, ShoppingCart, LayoutGrid, User, Search, Loader2, LocateFixed } from 'lucide-react';
+import { ChevronDown, Check, ChevronLeft, Clock, Home, ShoppingCart, LayoutGrid, User, Search, Loader2, LocateFixed } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
-import { useCustomerAuthStore } from '../store/customerAuthStore';
+import { useOnDemandCartStore } from '../store/onDemandCartStore';
 import { useZoneStore, type ZoneAction } from '../store/zoneStore';
 
 import StartDeliveringFromLabel from './StartDeliveringFromLabel';
 import ConfirmDialog from './ConfirmDialog';
 
-type View = 'home' | 'categories' | 'orders' | 'account' | 'fresh';
+type View = 'home' | 'categories' | 'orders' | 'account' | 'fresh' | 'on_demand';
 
 interface NavbarProps {
   onUseMyLocation?: () => void | Promise<ZoneAction | void>;
@@ -24,6 +24,7 @@ interface NavbarProps {
    * that replaces the "Delivery in ..." ETA line.
    */
   storeClosedResumeLabel?: string | null;
+  onDemandEnabled?: boolean;
 }
 
 interface ZoneDropdownProps {
@@ -38,8 +39,11 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
   const locationBusy = useZoneStore(s => s.locating);
   const [zoneOpen, setZoneOpen] = useState(false);
   const [pendingZone, setPendingZone] = useState<(typeof zones)[number] | null>(null);
-  const totalItems = useCartStore(s => s.totalItems());
-  const clearCart = useCartStore(s => s.clearCart);
+  const totalItems = useCartStore(s => s.totalItems()) + useOnDemandCartStore(s => s.totalItems());
+  const clearCart = () => {
+    useCartStore.getState().clearCart();
+    useOnDemandCartStore.getState().clearCart();
+  };
 
   const deliveryEta = estimatedDelivery?.trim() || '10-15 mins';
   // While the store is closed there is no ETA to promise; the line says
@@ -168,13 +172,11 @@ const navItems = [
   { id: 'home',       label: 'Home',       Icon: Home },
   { id: 'categories', label: 'Categories', Icon: LayoutGrid },
   { id: 'fresh',      label: 'Freshness',  image: '/Daily.webp' },
+  { id: 'on_demand',  label: 'On demand',  Icon: Clock },
 ] as const;
 
-export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel }: NavbarProps) {
-  const totalItems = useCartStore(s => s.totalItems());
-  const name = useCustomerAuthStore(s => s.name);
-  const isLoggedIn = useCustomerAuthStore(s => s.isLoggedIn);
-  const firstName = (name || '').trim().split(/\s+/)[0] || '';
+export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel, onDemandEnabled = false }: NavbarProps) {
+  const totalItems = useCartStore(s => s.totalItems()) + useOnDemandCartStore(s => s.totalItems());
 
   return (
     <>
@@ -201,9 +203,10 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                 changes width (zone picker vs. account greeting). */}
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               {activeView === 'account' ? (
-                <span className="truncate text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">
-                  Hi, {isLoggedIn && firstName ? firstName : 'Guest'}
-                </span>
+                <button type="button" onClick={() => { if (window.history.length > 1) window.history.back(); else onNavChange('home'); }} className="flex min-w-0 items-center gap-1 text-black dark:text-white">
+                  <ChevronLeft className="h-6 w-6 shrink-0" strokeWidth={2.5} />
+                  <span className="truncate text-sm font-extrabold leading-tight sm:text-[15px]">Account</span>
+                </button>
               ) : (
                 <div className="flex min-w-0 items-center">
                   <ZoneDropdown onUseMyLocation={onUseMyLocation} estimatedDelivery={estimatedDelivery} storeClosedResumeLabel={storeClosedResumeLabel} />
@@ -216,7 +219,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
             {/* Center: nav items + Cart. Pinned to the container centre by the two
                 equal-width side slots so the nav is stable across views. */}
             <nav className="hidden sm:flex shrink-0 items-center gap-0.5">
-              {navItems.map(item => {
+              {navItems.filter(item => item.id !== 'on_demand' || onDemandEnabled).map(item => {
                 const { id, label } = item;
                 const isActive = activeView === id;
                 return (
@@ -235,11 +238,11 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
 
             {/* Right slot — balances the left identity so the nav stays centred.
                 Holds the account button, then the cart at the far right. */}
-            <div className="hidden flex-1 items-center justify-end gap-1 sm:flex">
+            <div className="flex flex-1 items-center justify-end gap-1">
               {activeView !== 'account' && (
               <button onClick={() => onNavChange('account')} aria-label="Account"
-                className="hidden items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 dark:text-slate-200 sm:flex lg:px-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/5 text-black dark:bg-white/10 dark:text-white">
+                className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 dark:text-slate-200 lg:px-3">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black shadow-sm ring-1 ring-black/5">
                   <User className="h-5 w-5" fill="currentColor" />
                 </span>
                 <span className="hidden lg:inline">Account</span>

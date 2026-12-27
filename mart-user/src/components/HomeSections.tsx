@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { Category, HomeSection, Product } from '../services/api';
 import ProductCard, { getDiscountedPrice } from './ProductCard';
@@ -11,19 +12,24 @@ function getKind(section: HomeSection) {
   return section.kind || section.sectionKey || 'manual';
 }
 
+function isOnDemandProduct(product: any): boolean {
+  if (product?.isOnDemand === true || product?.is_on_demand === true) return true;
+  return /on[-_\s]?demand/i.test(`${product?.categorySlug || ''} ${product?.categoryName || ''}`);
+}
+
 export function resolveSectionItems(
   section: HomeSection,
   products: Product[],
   categories: Category[],
 ): Product[] {
-  if (section.kind === 'referral_banner') return [];
+  if (section.kind === 'referral_banner' || section.kind === 'on_demand') return [];
 
   if (Array.isArray((section as any).items) && (section as any).items.length) {
     const byId = new Map(products.map(p => [p.id, p]));
     const merged: Product[] = [];
     for (const it of (section as any).items) {
       const m = byId.get(it.id) || it;
-      if (m) merged.push(m as Product);
+      if (m && !isOnDemandProduct(m)) merged.push(m as Product);
     }
     return merged;
   }
@@ -77,6 +83,7 @@ export function resolveSectionItems(
     }
   }
 
+  list = list.filter(p => !isOnDemandProduct(p));
   const limit = typeof cfg.limit === 'number' && cfg.limit > 0 ? cfg.limit : null;
   if (kind === 'combo' || kind === 'todays_combos') return list as Product[];
   return (limit ? list.slice(0, limit) : list) as Product[];
@@ -118,7 +125,64 @@ interface HomeSectionsProps {
   onSelectCategory: (slug: string) => void;
 }
 
-function openBannerHref(href: string, onSelectCategory: (slug: string) => void) {
+export function resolveOnDemandBannerHref(section: HomeSection): string | null {
+  const cfg = section.config || {};
+  if (cfg.productId) return `/on-demand?product=${cfg.productId}`;
+  return cfg.href || null;
+}
+
+function normalizeOnDemandBanner(section: HomeSection, products: Product[]): HomeSection {
+  const cfg: any = section.config || {};
+  const product = cfg.productId ? products.find(p => p.id === cfg.productId) : undefined;
+  return {
+    ...section,
+    config: {
+      ...cfg,
+      imageUrl: cfg.imageUrl || product?.photoUrl || null,
+      href: resolveOnDemandBannerHref(section) || cfg.href || null,
+      buttonText: cfg.buttonText || cfg.cta || 'Shop now',
+    },
+  };
+}
+
+export function BannerSlider({ count, children }: { count: number; children: React.ReactNode }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const step = () => {
+    const first = trackRef.current?.firstElementChild as HTMLElement | undefined;
+    return first ? first.offsetWidth + 12 : 0;
+  };
+  return (
+    <div>
+      <div
+        ref={trackRef}
+        onScroll={() => {
+          const el = trackRef.current;
+          const s = step();
+          if (el && s > 0) setActive(Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / s))));
+        }}
+        className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-hide snap-x snap-mandatory"
+      >
+        {children}
+      </div>
+      {count > 1 && (
+        <div className="mt-2 flex items-center justify-center gap-1.5">
+          {Array.from({ length: count }, (_, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Go to banner ${i + 1}`}
+              onClick={() => trackRef.current?.scrollTo({ left: i * step(), behavior: 'smooth' })}
+              className={`h-1.5 rounded-full transition-all ${active === i ? 'w-4 bg-gokez-700 dark:bg-gokez-400' : 'w-1.5 bg-gokez-200 dark:bg-slate-600'}`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function openBannerHref(href: string, onSelectCategory: (slug: string) => void) {
   if (href.startsWith('#')) {
     window.location.hash = href;
     window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -139,13 +203,18 @@ function openBannerHref(href: string, onSelectCategory: (slug: string) => void) 
 
 export default function HomeSections({ entries, categories, products, onViewAll, onSelectCategory }: HomeSectionsProps) {
   // Group consecutive promo/referral banner cards into one horizontal slider (separate from top carousel).
-  const groups: Array<{ kind: 'section'; entry: ResolvedSection } | { kind: 'promo_row'; entries: ResolvedSection[] }> = [];
+  // All on-demand banners are gathered into a single slider at the first one's position.
+  const groups: Array<{ kind: 'section'; entry: ResolvedSection } | { kind: 'promo_row'; entries: ResolvedSection[]; onDemand?: boolean }> = [];
   for (const entry of entries) {
     const k = getKind(entry.section);
     if (k === 'referral_banner' || k === 'promo_banner') {
       const last = groups[groups.length - 1];
-      if (last?.kind === 'promo_row') last.entries.push(entry);
+      if (last?.kind === 'promo_row' && !last.onDemand) last.entries.push(entry);
       else groups.push({ kind: 'promo_row', entries: [entry] });
+    } else if (k === 'on_demand') {
+      const existing = groups.find(g => g.kind === 'promo_row' && g.onDemand);
+      if (existing && existing.kind === 'promo_row') existing.entries.push(entry);
+      else groups.push({ kind: 'promo_row', onDemand: true, entries: [entry] });
     } else {
       groups.push({ kind: 'section', entry });
     }
@@ -163,6 +232,37 @@ export default function HomeSections({ entries, categories, products, onViewAll,
             return true;
           });
           if (visible.length === 0) return null;
+          if (group.onDemand) {
+            const banners = visible.map(({ section }) => normalizeOnDemandBanner(section, products));
+            const showViewAll = group.entries.some(({ section }) => (section.config as any)?.viewAllStyle !== 'none');
+            const heading = showViewAll ? (
+              <SectionHeading
+                title="On demand"
+                className="mb-3"
+                action={
+                  <Button variant="secondary" size="xs" className="!rounded-md translate-y-[3px]" onClick={() => openBannerHref('/on-demand', onSelectCategory)}>
+                    View all
+                  </Button>
+                }
+              />
+            ) : null;
+            return (
+              <section key={`on-demand-banners-${visible.map(v => v.section.id).join('-')}`}>
+                {heading}
+                {banners.length === 1 ? (
+                  <ReferralBanner section={banners[0]} />
+                ) : (
+                  <BannerSlider count={banners.length}>
+                    {banners.map(banner => (
+                      <div key={banner.id} className="w-[88%] min-w-[88%] snap-start sm:w-[70%] sm:min-w-[70%]">
+                        <ReferralBanner section={banner} />
+                      </div>
+                    ))}
+                  </BannerSlider>
+                )}
+              </section>
+            );
+          }
           if (visible.length === 1) {
             return <ReferralBanner key={visible[0].section.id} section={visible[0].section} />;
           }
@@ -195,7 +295,9 @@ export default function HomeSections({ entries, categories, products, onViewAll,
           : undefined;
         const bannerImage = section.config?.imageUrl || promoProduct?.photoUrl || null;
         if (isBanner && (bannerImage || promoProduct)) {
-          const href = section.config?.href || (promoProduct ? `/product/${promoProduct.id}` : null);
+          const href = kind === 'on_demand'
+            ? resolveOnDemandBannerHref(section)
+            : (section.config?.href || (promoProduct ? `/product/${promoProduct.id}` : null));
           const btnText = section.config?.buttonText || section.config?.cta || (promoProduct ? 'View details' : (section.badge || (href ? 'Shop now' : null)));
           const el = (
             <div className="relative w-full rounded-2xl overflow-hidden">

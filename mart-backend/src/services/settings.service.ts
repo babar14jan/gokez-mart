@@ -18,6 +18,7 @@ const PUBLIC_KEYS = [
   // the hub's Hours tab.
   'store_closed_message', 'store_closed_greeting',
   'store_closed_from', 'store_closed_until',
+  'on_demand_enabled',
 ];
 
 // Store name and address live only on mart_stores (hub Stores page). They used
@@ -41,6 +42,11 @@ export class SettingsService {
       [storeId, PUBLIC_KEYS]
     );
     return Object.fromEntries(result.rows.map(r => [r.key, r.value]));
+  }
+
+  static async isOnDemandEnabled(storeId: string): Promise<boolean> {
+    const value = await this.get(storeId, 'on_demand_enabled');
+    return value === 'true';
   }
 
   static async get(storeId: string, key: string): Promise<string | null> {

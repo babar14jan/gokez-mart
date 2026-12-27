@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Leaf } from 'lucide-react';
 import type { Product } from '../services/api';
 import { useCartStore } from '../store/cartStore';
+import { useOnDemandCartStore } from '../store/onDemandCartStore';
 import { productLabelParts } from '../utils/productLabel';
 import { getDiscountedPrice, getLinePricing } from '../utils/productPricing';
 import ProductDetailSheet from './ProductDetailSheet';
@@ -15,12 +16,16 @@ interface ProductCardProps {
   disabled?: boolean;
   /** Called after the cart is updated from this card's ADD/+ control. */
   onAdd?: () => void;
+  cartMode?: 'regular' | 'on_demand';
 }
 
 export { getDiscountedPrice };
 
-export default function ProductCard({ product, disabled = false, onAdd }: ProductCardProps) {
-  const { items, addItem, updateQty } = useCartStore();
+export default function ProductCard({ product, disabled = false, onAdd, cartMode }: ProductCardProps) {
+  const mode = cartMode || 'regular';
+  const regular = useCartStore();
+  const onDemand = useOnDemandCartStore();
+  const { items, addItem, updateQty } = mode === 'on_demand' ? onDemand : regular;
   const [showDetail, setShowDetail] = useState(false);
   // Touch devices emulate :hover on tap and keep it until the next tap, which
   // made the card lift/zoom while pressing ADD and snap back on release — the
@@ -93,16 +98,18 @@ export default function ProductCard({ product, disabled = false, onAdd }: Produc
             }
           />
 
-          {(() => { const isProduce = /vegetable|fruit|fresh/i.test(product.categoryName || ''); return !isProduce && (product.foodType || 'veg') !== 'na'; })() && (
-            <span className="absolute left-1.5 bottom-1.5 z-10 rounded bg-white/90 px-1 py-0.5 text-xs leading-none shadow-sm dark:bg-slate-900/90" title={product.foodType || 'veg'} aria-label={product.foodType === 'veg' ? 'Veg' : product.foodType === 'egg' ? 'Egg' : 'Non-veg'}>
-              {(product.foodType || 'veg') === 'veg' ? '🟢' : product.foodType === 'egg' ? '🟤' : '🔴'}
+          {(() => { const isProduce = /vegetable|fruit|fresh/i.test(product.categoryName || ''); const ft = product.foodType || ''; return !isProduce && (ft === 'veg' || ft === 'non_veg' || ft === 'egg'); })() && (
+            <span className="absolute left-1.5 bottom-1.5 z-10 rounded bg-white/90 px-1 py-0.5 text-xs leading-none shadow-sm dark:bg-slate-900/90" title={product.foodType || ''} aria-label={product.foodType === 'veg' ? 'Veg' : product.foodType === 'egg' ? 'Egg' : 'Non-veg'}>
+              {product.foodType === 'veg' ? '🟢' : product.foodType === 'egg' ? '🟤' : '🔴'}
             </span>
           )}
-          {savings > 0 && !isOutOfStock && (
-            <span className="absolute left-1.5 top-1.5 rounded-md border border-red-700/40 bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow-[0_1px_3px_rgba(127,29,29,0.35)]">
-              {baseDiscount}% OFF
-            </span>
-          )}
+          <div className="absolute left-1.5 top-1.5 z-10 flex flex-col items-start gap-1">
+            {savings > 0 && !isOutOfStock && (
+              <span className="rounded-md border border-red-700/40 bg-red-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white shadow-[0_1px_3px_rgba(127,29,29,0.35)]">
+                {baseDiscount}% OFF
+              </span>
+            )}
+          </div>
 
           {isOutOfStock && (
             <div className="absolute inset-0 flex items-end justify-center bg-white/65 p-2 dark:bg-slate-800/65">
@@ -122,6 +129,7 @@ export default function ProductCard({ product, disabled = false, onAdd }: Produc
                 quantity={qty}
                 disabled={disabled}
                 hint={hasMultipleOptions ? `${options!.length} options` : undefined}
+                tone="green"
                 onAdd={handleAdd}
                 onDecrease={handleDecrease}
               />
@@ -140,6 +148,13 @@ export default function ProductCard({ product, disabled = false, onAdd }: Produc
               <span className="text-[11px] font-semibold leading-none text-gray-400 line-through dark:text-slate-500">₹{baseOptionPrice}</span>
             )}
           </div>
+          {product.isOnDemand && !!product.deliverInAmount && product.deliverInUnit && (
+            <div className="mt-2 -mx-2 -mb-2.5 border-t border-purple-100 bg-purple-50 px-2 py-1.5 dark:border-purple-900/40 dark:bg-purple-900/20">
+              <p className="text-center text-[10px] font-semibold text-purple-700 dark:text-purple-300">
+                Deliver in {product.deliverInAmount} {product.deliverInUnit}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -147,6 +162,7 @@ export default function ProductCard({ product, disabled = false, onAdd }: Produc
         <ProductDetailSheet
           key={product.id}
           product={product}
+          cartMode={mode}
           onClose={() => setShowDetail(false)}
         />
       )}

@@ -57,10 +57,13 @@ interface Product {
   stockQuantity: number | null;
   lowStockThreshold: number | null;
   stockUnit: string | null;
+  isOnDemand?: boolean;
+  deliverInAmount?: number | null;
+  deliverInUnit?: 'hours' | 'days' | null;
 }
 
 interface Category {
-  id: string; name: string; icon: string; sortOrder: number; productCount: number;
+  id: string; name: string; slug?: string; icon: string; sortOrder: number; productCount: number;
 }
 
 interface ZoneScope {
@@ -205,6 +208,9 @@ export default function ProductsPage() {
     weightOptions: [] as OptionRow[],
     description: '',
     availabilityStatus: 'available' as 'available' | 'out_of_stock' | 'hidden',
+    isOnDemand: false,
+    deliverInAmount: '',
+    deliverInUnit: 'hours' as 'hours' | 'days',
   });
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -595,6 +601,9 @@ export default function ProductsPage() {
       weightOptions: productOptionRows(p),
       description: p.description || '',
       availabilityStatus: p.availabilityStatus || (p.isAvailable ? 'available' : 'out_of_stock'),
+      isOnDemand: p.isOnDemand === true,
+      deliverInAmount: p.deliverInAmount ? String(p.deliverInAmount) : '',
+      deliverInUnit: p.deliverInUnit || 'hours',
     });
     setEditorMode('edit');
   };
@@ -630,6 +639,17 @@ export default function ProductsPage() {
       alert('All options must use the same type of unit, for example only weight (g/kg) or only pieces.');
       return;
     }
+    if (isOnDemandCategory) {
+      if (!form.isOnDemand) {
+        alert('On Demand category products require a delivery time.');
+        return;
+      }
+      const amount = Number(form.deliverInAmount);
+      if (!Number.isInteger(amount) || amount < 1 || amount > 365) {
+        alert('Choose a delivery time between 1 and 365 hours or days.');
+        return;
+      }
+    }
     setSaving(true);
     try {
       const defaultOption = validOptions.find(option => option.isDefault) || validOptions[0];
@@ -643,7 +663,7 @@ export default function ProductsPage() {
       // The default option becomes the store listing's primary price/unit so
       // product cards and normal ordering keep working without the options list.
       const primary = allOptions[0];
-      const data = {
+      const data: Record<string, any> = {
         price: primary.price,
         unit: primary.label,
         approxWeight: primary.approxWeight,
@@ -652,6 +672,9 @@ export default function ProductsPage() {
         availabilityStatus: form.availabilityStatus,
         isAvailable: form.availabilityStatus === 'available',
       };
+      data.isOnDemand = isOnDemandCategory;
+      data.deliverInAmount = isOnDemandCategory ? Number(form.deliverInAmount) : null;
+      data.deliverInUnit = isOnDemandCategory ? form.deliverInUnit : null;
       if (editing) await productsApi.update(editing.id, { ...data, storeId });
       setEditorMode('list'); setEditing(null); await load();
     } catch (err: any) {
@@ -871,6 +894,12 @@ export default function ProductsPage() {
       </div>
     );
   };
+
+  const onDemandCategory = categories.find(c => c.id === form.categoryId);
+  const onDemandCategorySlug = String(onDemandCategory?.slug || '').trim().toLowerCase();
+  const onDemandCategoryName = String(onDemandCategory?.name || '').trim().toLowerCase();
+  const isOnDemandCategory = onDemandCategorySlug === 'on-demand' || onDemandCategorySlug === 'on_demand'
+    || onDemandCategoryName === 'on demand' || onDemandCategoryName === 'ondemand';
 
   return (
     <div className="space-y-4">
@@ -1259,6 +1288,30 @@ export default function ProductsPage() {
                   <label className="block text-xs font-medium text-gray-700 dark:text-slate-300 mb-1">Availability</label>
                   <select value={form.availabilityStatus} onChange={e => setForm(f => ({ ...f, availabilityStatus: e.target.value as any }))} className={inp}><option value="available">✅ Available</option><option value="out_of_stock">⚠️ Out of Stock</option><option value="hidden">👁 Hide</option></select>
                 </div>
+                {isOnDemandCategory && (
+                  <div className="rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/60 dark:bg-purple-950/20 p-3 space-y-3">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-purple-900 dark:text-purple-200 cursor-pointer">
+                      <input type="checkbox" checked={form.isOnDemand} onChange={e => setForm(f => ({ ...f, isOnDemand: e.target.checked }))} className="accent-purple-600" />
+                      On demand product
+                    </label>
+                    {form.isOnDemand && (
+                      <div className="flex flex-wrap items-end gap-2 max-w-md">
+                        <div className="w-24">
+                          <label className="block text-[10px] font-medium text-purple-800 dark:text-purple-300 mb-1">Deliver in</label>
+                          <input type="number" min={1} max={365} value={form.deliverInAmount} onChange={e => setForm(f => ({ ...f, deliverInAmount: e.target.value }))} className={inp} placeholder="2" />
+                        </div>
+                        <div className="w-28">
+                          <label className="block text-[10px] font-medium text-purple-800 dark:text-purple-300 mb-1">Unit</label>
+                          <select value={form.deliverInUnit} onChange={e => setForm(f => ({ ...f, deliverInUnit: e.target.value as 'hours' | 'days' }))} className={inp}>
+                            <option value="hours">hours</option>
+                            <option value="days">days</option>
+                          </select>
+                        </div>
+                        <p className="text-[11px] text-purple-700 dark:text-purple-300 pb-2">Shown on the On demand page as &ldquo;Deliver in X {form.deliverInUnit}&rdquo;.</p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 

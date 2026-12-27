@@ -175,6 +175,12 @@ api.interceptors.response.use(
 
 export interface Category {
   id: string; name: string; slug: string; icon: string; productCount: number;
+  sortOrder?: number;
+}
+
+export interface Subcategory {
+  id: string; categoryId: string; subcategoryCode: string; name: string; slug: string;
+  isActive: boolean; isVisible: boolean; displayOrder: number; categoryName?: string;
 }
 
 export interface ProductCatalogDetails {
@@ -196,13 +202,16 @@ export interface Product {
   weightOptions: Array<{ label: string; price: number; discountPercent?: number; approxWeight?: string | null }> | null;
   discountPercent: number; isAvailable: boolean;
   availabilityStatus: 'available' | 'out_of_stock' | 'hidden';
-  categoryId: string; categoryName: string;
+  categoryId: string; subcategoryId?: string | null; categoryName: string; categorySlug?: string;
   /** Catalog photo gallery. Falls back to the primary photo when absent. */
   photos?: string[] | null;
   /** Responsive image URLs, ordered to match the photo gallery. */
   photoVariants?: Array<{ smallUrl?: string | null; thumbnailUrl: string; largeUrl: string }> | null;
   /** A fixed combo/bundle sold as one product. Drives the "Today's Combos" section. */
   isBundle: boolean;
+  isOnDemand?: boolean;
+  deliverInAmount?: number | null;
+  deliverInUnit?: 'hours' | 'days' | null;
   foodType?: 'veg' | 'non_veg' | 'egg' | 'na' | null;
   sortOrder?: number;
   catalogDetails?: ProductCatalogDetails | null;
@@ -215,7 +224,7 @@ export interface Product {
  */
 export interface HomeSection {
   id: string;
-  kind?: 'manual' | 'category' | 'combo' | 'deals' | 'bestsellers' | 'new_arrivals' | 'buy_again' | 'banner' | 'referral_banner' | 'category_tiles' | 'fresh' | string;
+  kind?: 'manual' | 'category' | 'combo' | 'deals' | 'bestsellers' | 'new_arrivals' | 'buy_again' | 'banner' | 'referral_banner' | 'category_tiles' | 'fresh' | 'on_demand' | string;
   sectionKey?: 'todays_combos' | 'fresh_vegetables' | 'deals' | 'top_picks' | string;
   title: string;
   subtitle: string | null;
@@ -247,6 +256,7 @@ export interface HomeSection {
     columns?: number | null;
     buttonText?: string | null;
     cta?: string | null;
+    showOnHome?: boolean;
   };
   items?: Product[];
 }
@@ -293,6 +303,7 @@ export interface PublicSettings {
   store_closed_until: string;
   openState?: StoreOpenState;
   openingHours?: StoreOpeningHours;
+  on_demand_enabled?: string;
 }
 
 export interface MartZone {
@@ -383,9 +394,14 @@ export interface FetchOpts { fresh?: boolean }
 export const storeApi = {
   getCategories: (opts?: FetchOpts) =>
     api.get<{ success: boolean; data: Category[] }>('/categories', { fresh: opts?.fresh }),
-  getProducts: (categoryId?: string, storeId?: string, opts?: FetchOpts, zoneId?: string) =>
+  getSubcategories: (categoryId?: string, opts?: FetchOpts) =>
+    api.get<{ success: boolean; data: Subcategory[] }>('/subcategories', {
+      params: categoryId ? { categoryId } : {},
+      fresh: opts?.fresh,
+    }),
+  getProducts: (categoryId?: string, storeId?: string, opts?: FetchOpts, zoneId?: string, onDemand?: 'exclude' | 'include' | 'only') =>
     api.get<{ success: boolean; data: Product[] }>('/products', {
-      params: { ...(categoryId ? { categoryId } : {}), ...(storeId ? { storeId } : {}), ...(zoneId ? { zoneId } : {}) },
+      params: { ...(categoryId ? { categoryId } : {}), ...(storeId ? { storeId } : {}), ...(zoneId ? { zoneId } : {}), ...(onDemand ? { onDemand } : {}) },
       fresh: opts?.fresh,
     }),
   getProduct: (id: string, storeId?: string, opts?: FetchOpts) =>
@@ -394,9 +410,9 @@ export const storeApi = {
     params: { ...(storeId ? { storeId } : {}), ...(zoneId ? { zoneId } : {}) },
     fresh: opts?.fresh,
   }),
-  getHomeSections: (storeId?: string, opts?: FetchOpts) =>
+  getHomeSections: (storeId?: string, opts?: FetchOpts, zoneId?: string) =>
     api.get<{ success: boolean; data: HomeSection[] }>('/home-sections', {
-      params: storeId ? { storeId } : {},
+      params: { ...(storeId ? { storeId } : {}), ...(zoneId ? { zoneId } : {}) },
       fresh: opts?.fresh,
     }),
   /**

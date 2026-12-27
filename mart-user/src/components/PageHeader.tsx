@@ -22,6 +22,7 @@ interface PageHeaderProps {
   backSize?: 'sm' | 'md';
   /** Dark-mode gradient tail. The login flow uses a dark green instead of flat black. */
   darkTo?: '#18191a' | '#14532d';
+  tone?: 'default' | 'on_demand';
   /** Optional leading icon badge (combo/deal sheets). */
   icon?: ReactNode;
   /** Extra inline content after the title (search input, cart button, …). */
@@ -45,6 +46,7 @@ export default function PageHeader({
   backStyle = 'round',
   backSize = 'md',
   darkTo = '#18191a',
+  tone = 'default',
   icon,
   children,
 }: PageHeaderProps) {
@@ -55,16 +57,18 @@ export default function PageHeader({
     size === 'sheet'
       ? 'min-h-[calc(64px_+_env(safe-area-inset-top))] gap-3 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]'
       : 'min-h-[calc(2.75rem+env(safe-area-inset-top))] gap-1 px-2 pt-[env(safe-area-inset-top)]';
-  const gradientClass =
-    gradient === 'r' ? 'bg-[#FFD34D]' : 'bg-[#FFD34D]';
-  const darkClass = darkTo === '#14532d' ? 'dark:bg-[#18191a]' : 'dark:bg-[#18191a]';
+  const isOnDemand = tone === 'on_demand';
+  const gradientClass = isOnDemand ? 'bg-purple-700' : (gradient === 'r' ? 'bg-[#FFD34D]' : 'bg-[#FFD34D]');
+  const darkClass = isOnDemand
+    ? 'dark:bg-[#18191a]'
+    : (darkTo === '#14532d' ? 'dark:bg-[#14532d]' : 'dark:bg-[#18191a]');
 
   const backClass =
     backStyle === 'square'
       ? backSize === 'sm'
-        ? 'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gokez-900/5 text-gokez-900 transition-colors hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50'
-        : 'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gokez-900/5 text-gokez-900 transition-colors hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50'
-      : 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gokez-900/5 text-gokez-900 transition-colors hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50';
+        ? `flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`
+        : `flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`
+      : `flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`;
 
   return (
     <div className={`${positionClass} flex shrink-0 items-center ${sizeClass} ${gradientClass} ${darkClass}`}>
@@ -75,12 +79,12 @@ export default function PageHeader({
         />
       </button>
 
-      {icon && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gokez-900/5 dark:bg-slate-800">{icon}</span>}
+      {icon && <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${isOnDemand ? 'bg-white/10 text-white' : 'bg-gokez-900/5 dark:bg-slate-800'}`}>{icon}</span>}
 
       {title && (
         <div className="min-w-0 flex-1">
-          <h1 className="min-w-0 truncate text-base font-bold text-black dark:text-white">{title}</h1>
-          {subtitle && <p className="truncate text-xs text-black/80 dark:text-slate-300">{subtitle}</p>}
+          <h1 className={`min-w-0 truncate text-base font-bold ${isOnDemand ? 'text-white' : 'text-black dark:text-white'}`}>{title}</h1>
+          {subtitle && <p className={`truncate text-xs ${isOnDemand ? 'text-purple-100 dark:text-slate-300' : 'text-black/80 dark:text-slate-300'}`}>{subtitle}</p>}
         </div>
       )}
 

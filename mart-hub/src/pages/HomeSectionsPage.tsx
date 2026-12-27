@@ -7,6 +7,7 @@ import { getActiveStoreId } from '../utils/store';
 import PageSkeleton from '../components/PageSkeleton';
 import SmartImage from '../components/SmartImage';
 import { ShelfAppearancePreview, TEMPLATE_OPTIONS, DEFAULT_APPEARANCE as PREVIEW_DEFAULT } from '../components/ShelfAppearancePreview';
+import OnDemandManager from '../components/OnDemandManager';
 
 const KINDS = [
   { key: 'manual', label: 'Hand-picked', hint: 'Curate exact products in a specific order.', icon: Sparkles, usesProducts: true, multiCategory: true },
@@ -100,6 +101,8 @@ export default function HomeSectionsPage() {
   const navigate = useNavigate();
   const storeId = getActiveStoreId();
   const [sections, setSections] = useState<any[]>([]);
+  const [onDemandSections, setOnDemandSections] = useState<any[]>([]);
+  const [tab, setTab] = useState<'shelves' | 'on_demand'>('shelves');
   const [categories, setCategories] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -120,7 +123,9 @@ export default function HomeSectionsPage() {
         categoriesApi.getAll().catch(() => ({ data: { data: [] } })),
         productsApi.getAll(storeId).catch(() => ({ data: { data: [] } })),
       ]);
-      setSections(sr.data.data || []);
+      const all = sr.data.data || [];
+      setSections(all.filter((s: any) => s.kind !== 'on_demand'));
+      setOnDemandSections(all.filter((s: any) => s.kind === 'on_demand'));
       setCategories(cr.data.data || []);
       setProducts(pr.data.data || []);
     } catch {} finally { setLoading(false); }
@@ -355,6 +360,15 @@ export default function HomeSectionsPage() {
         </p>
       </div>
 
+      <div className="flex gap-2 border-b border-gray-100 dark:border-slate-700">
+        <button onClick={() => setTab('shelves')} className={`px-4 py-2 text-xs font-semibold rounded-t-xl ${tab === 'shelves' ? 'text-emerald-600 border-b-2 border-emerald-500' : 'text-gray-500'}`}>Home shelves</button>
+        <button onClick={() => setTab('on_demand')} className={`px-4 py-2 text-xs font-semibold rounded-t-xl ${tab === 'on_demand' ? 'text-amber-600 border-b-2 border-amber-500' : 'text-gray-500'}`}>On demand</button>
+      </div>
+
+      {tab === 'on_demand' ? (
+        <OnDemandManager storeId={storeId} sections={onDemandSections} products={products} reload={load} />
+      ) : (
+      <>
       <div className="flex items-center justify-between">
         <p className="text-xs text-gray-500 dark:text-slate-400">{sections.length} shelf{sections.length !== 1 ? 's' : ''} · Drag to reorder</p>
         <button onClick={() => setShowGallery(true)}
@@ -421,6 +435,8 @@ export default function HomeSectionsPage() {
             );
           })}
         </div>
+      )}
+      </>
       )}
 
       {/* Gallery */}

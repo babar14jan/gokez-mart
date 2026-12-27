@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import type { Product } from '../services/api';
 import ProductDetailContent from './ProductDetailContent';
 
-interface Props { product: Product; onClose: () => void }
+interface Props { product: Product; onClose: () => void; cartMode?: 'regular' | 'on_demand' }
 
-export default function ProductDetailSheet({ product, onClose }: Props) {
+export default function ProductDetailSheet({ product, onClose, cartMode = 'regular' }: Props) {
   useEffect(() => { document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, []);
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [onClose]);
 
@@ -18,6 +18,7 @@ export default function ProductDetailSheet({ product, onClose }: Props) {
         <ProductDetailContent
           product={product}
           variant="sheet"
+          cartMode={cartMode}
           onClose={onClose}
         />
       </div>

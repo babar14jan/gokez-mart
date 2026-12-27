@@ -34,9 +34,9 @@ interface CatalogSearchSheetProps {
   /** Render as an in-flow page (no overlay chrome); the app shell provides header/cart/nav. */
   inline?: boolean;
   /** Active app view, so the in-search bottom nav can highlight the current tab. */
-  activeView?: 'home' | 'categories' | 'account';
+  activeView?: 'home' | 'categories' | 'account' | 'on_demand';
   /** Close the search and hand the tab change to the parent (returns to the page). */
-  onNavigate?: (view: 'home' | 'categories' | 'account') => void;
+  onNavigate?: (view: 'home' | 'categories' | 'account' | 'on_demand') => void;
 }
 
 /**

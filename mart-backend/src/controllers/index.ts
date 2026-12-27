@@ -5,7 +5,7 @@ import fetch from 'node-fetch';
 import { mkdir, writeFile, readdir, unlink } from 'fs/promises';
 import path from 'path';
 import { asyncHandler, AdminRequest, ADMIN_TOKEN_TYPE, isValidAdminRole, ADMIN_ROLE_LIST } from '../middleware';
-import { ProductService, MartProduct, ProductImageVariant, normalizeSearchAliases, normalizeProductName, normalizeLocalName, normalizeProductImageSet } from '../services/product.service';
+import { ProductService, MartProduct, ProductImageVariant, isOnDemandProduct, normalizeSearchAliases, normalizeProductName, normalizeLocalName, normalizeProductImageSet } from '../services/product.service';
 import { findCatalogProductBySource, getCatalogDetailsMap, normalizeCatalogDetails, upsertCatalogDetails, type CatalogDetails } from '../services/catalogDetails.service';
 import {
   catalogImageSource,
@@ -487,8 +487,23 @@ export const getSubcategories = asyncHandler(async (req: Request, res: Response)
   res.json({ success: true, data: subcategories });
 });
 
+const resolveOnDemandEnabled = async (zoneId?: string, storeId?: string): Promise<boolean> => {
+  if (zoneId) {
+    const zone = await ZoneService.findById(zoneId);
+    if (zone) {
+      const effectiveZoneSettings = await ZoneService.getEffectiveSettings(zone.id);
+      if (effectiveZoneSettings?.settings.on_demand_enabled !== undefined) {
+        return effectiveZoneSettings.settings.on_demand_enabled === 'true';
+      }
+      return SettingsService.isOnDemandEnabled(zone.primaryStoreId || storeId || SHAPOORJI_ID);
+    }
+  }
+  return SettingsService.isOnDemandEnabled(storeId || SHAPOORJI_ID);
+};
+
 export const getProducts = asyncHandler(async (req: Request, res: Response) => {
   const { categoryId, storeId, zoneId } = req.query;
+  const onDemandMode = req.query.onDemand === 'only' ? 'only' : req.query.onDemand === 'include' ? 'include' : 'exclude';
   res.set('Cache-Control', 'no-store');
   // A multi-store zone serves the merged catalog of every tagged store, deduped
   // per product with the zone head's listing winning ties.
@@ -500,6 +515,12 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
         excludeHidden: true,
         activeCategoryOnly: true,
       });
+      const onDemandEnabled = await resolveOnDemandEnabled(zone.id, storeId as string);
+      if (!onDemandEnabled) {
+        return res.json({ success: true, data: products.filter((product: any) => !isOnDemandProduct(product)) });
+      }
+      if (onDemandMode === 'only') return res.json({ success: true, data: products.filter((product: any) => isOnDemandProduct(product)) });
+      if (onDemandMode === 'exclude') return res.json({ success: true, data: products.filter((product: any) => !isOnDemandProduct(product)) });
       res.json({ success: true, data: products });
       return;
     }
@@ -513,13 +534,23 @@ export const getProducts = asyncHandler(async (req: Request, res: Response) => {
     activeCategoryOnly: true,
     onlyFulfillableBundles: settings.inventory_tracking === 'true' && settings.auto_out_of_stock === 'on_zero',
   });
+  if (!(await resolveOnDemandEnabled(undefined, resolvedStoreId))) {
+    return res.json({ success: true, data: products.filter((product: any) => !isOnDemandProduct(product)) });
+  }
+  if (onDemandMode === 'only') return res.json({ success: true, data: products.filter((product: any) => isOnDemandProduct(product)) });
+  if (onDemandMode === 'exclude') return res.json({ success: true, data: products.filter((product: any) => !isOnDemandProduct(product)) });
   res.json({ success: true, data: products });
 });
 
 export const getProduct = asyncHandler(async (req: Request, res: Response) => {
-  const { storeId } = req.query;
-  const product = await ProductService.findById(req.params.id, storeId as string);
+  const { storeId, zoneId } = req.query;
+  const resolvedStoreId = (storeId as string) || SHAPOORJI_ID;
+  const product = await ProductService.findById(req.params.id, resolvedStoreId);
   if (!product) { res.status(404).json({ success: false, error: 'Product not found' }); return; }
+  if (isOnDemandProduct(product) && !(await resolveOnDemandEnabled(zoneId as string, resolvedStoreId))) {
+    res.status(404).json({ success: false, error: 'Product not found' });
+    return;
+  }
   res.set('Cache-Control', 'no-store');
   res.json({ success: true, data: product });
 });
@@ -1124,6 +1155,9 @@ export const adminUpdateProduct = asyncHandler(async (req: AdminRequest, res: Re
     data.availabilityStatus = req.body.availabilityStatus;
     data.isAvailable = req.body.isAvailable;
     data.sortOrder = req.body.sortOrder;
+    data.isOnDemand = req.body.isOnDemand;
+    data.deliverInAmount = req.body.deliverInAmount;
+    data.deliverInUnit = req.body.deliverInUnit;
   }
   if (existing.isBundle && req.body.bundleComponents !== undefined) {
     await ProductService.replaceBundleComponents(req.params.id, storeId, req.body.bundleComponents);
@@ -5510,7 +5544,25 @@ export const adminReorderCarouselSlides = asyncHandler(async (req: AdminRequest,
 
 export const getPublicHomeSections = asyncHandler(async (req: Request, res: Response) => {
   const storeId = (req.query.storeId as string) || SHAPOORJI_ID;
-  const sections = await HomeSectionService.publicSections(storeId);
+  const zoneId = req.query.zoneId as string | undefined;
+  let flagStoreId = storeId;
+  let onDemandEnabled: boolean;
+  if (zoneId) {
+    const zone = await ZoneService.findById(zoneId);
+    if (zone?.primaryStoreId) flagStoreId = zone.primaryStoreId;
+    const effectiveZoneSettings = await ZoneService.getEffectiveSettings(zoneId);
+    if (effectiveZoneSettings?.settings.on_demand_enabled !== undefined) {
+      onDemandEnabled = effectiveZoneSettings.settings.on_demand_enabled === 'true';
+    } else {
+      onDemandEnabled = await SettingsService.isOnDemandEnabled(flagStoreId);
+    }
+  } else {
+    onDemandEnabled = await SettingsService.isOnDemandEnabled(flagStoreId);
+  }
+  const sections = await HomeSectionService.publicSections(flagStoreId);
+  if (!onDemandEnabled) {
+    return res.json({ success: true, data: sections.filter((section: any) => section.kind !== 'on_demand') });
+  }
   res.set('Cache-Control', 'no-store');
   res.json({ success: true, data: sections });
 });

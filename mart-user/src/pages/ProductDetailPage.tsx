@@ -21,9 +21,12 @@ export default function ProductDetailPage({ productId, onBack }: { productId: st
   if (loading) return <div className="flex min-h-[40vh] items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-gokez-600" /></div>;
   if (error || !product) return <div className="p-6 text-center"><p className="text-sm text-gray-600 dark:text-slate-300">{error || 'Product not found.'}</p><button onClick={onBack} className="mt-3 text-sm font-semibold text-gokez-700">Go back</button></div>;
 
+  const isOnDemand = Boolean(product.isOnDemand)
+    || /(^|[-_\s])on[-_\s]?demand($|[-_\s])/i.test(`${product.categorySlug || ''} ${product.categoryName || ''}`);
+
   return (
     <div className="bg-white dark:bg-slate-800 min-h-full">
-      <ProductDetailContent product={product} variant="page" onClose={onBack} />
+      <ProductDetailContent product={product} variant="page" cartMode={isOnDemand ? 'on_demand' : 'regular'} onClose={onBack} />
     </div>
   );
 }

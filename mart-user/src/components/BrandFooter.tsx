@@ -1,8 +1,11 @@
 import { BRAND_NAME } from '../constants/brand';
 import { useCartStore } from '../store/cartStore';
+import { useOnDemandCartStore } from '../store/onDemandCartStore';
 
 export default function BrandFooter() {
-  const hasCart = useCartStore((s) => s.totalItems() > 0);
+  const hasRegularCart = useCartStore((s) => s.totalItems() > 0);
+  const hasOnDemandCart = useOnDemandCartStore((s) => s.items.length > 0);
+  const hasCart = hasRegularCart || hasOnDemandCart;
 
   return (
     <footer className={`bg-[#F5F5F5] px-5 pt-8 dark:bg-slate-800/70 ${hasCart ? 'pb-[calc(10rem+env(safe-area-inset-bottom,0px))]' : 'pb-8'}`}>
