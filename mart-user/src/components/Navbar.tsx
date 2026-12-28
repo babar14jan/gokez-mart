@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Check, ChevronLeft, Home, ShoppingCart, User, Search, Loader2, LocateFixed } from 'lucide-react';
+import { ChevronDown, Check, ChevronLeft, ShoppingCart, User, Search, Loader2, LocateFixed } from 'lucide-react';
 import CategoryGridIcon from './CategoryGridIcon';
 import { useCartStore } from '../store/cartStore';
 import { useOnDemandCartStore } from '../store/onDemandCartStore';
@@ -170,7 +170,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
 
 // Nav items — all including Cart and Profile in center
 const navItems = [
-  { id: 'home',       label: 'Home',       Icon: Home },
+  { id: 'home',       label: 'Home',       homeLogo: true },
   { id: 'categories', label: 'Categories', categoryIcon: true },
   { id: 'fresh',      label: 'Fresh',      image: '/Daily.webp' },
   { id: 'on_demand',  label: 'On demand',  image: '/on_demand.webp' },
@@ -231,11 +231,16 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                         ? (isDemand ? 'bg-purple-700 text-white shadow-sm' : 'bg-gokez-700 text-white shadow-sm')
                         : (isDemand ? 'text-purple-700 hover:bg-purple-100/60 dark:text-purple-300 dark:hover:bg-slate-800' : 'text-black/75 hover:bg-white/35 hover:text-black dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white')
                     }`}>
-                    {'categoryIcon' in item
-                      ? <CategoryGridIcon className="h-3.5 w-3.5" />
-                      : 'Icon' in item
-                        ? <item.Icon className="h-3.5 w-3.5" />
-                        : <img src={item.image} alt="" className={`object-contain ${isDemand ? 'h-5 w-5' : 'h-4 w-4'} ${isActive ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />}
+                    {'homeLogo' in item ? (
+                      <span className="relative inline-flex h-[18px] w-[18px]">
+                        <img src="/gokez_mart_logo.webp" alt="" className={`h-[18px] w-[18px] object-contain ${isActive ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />
+                        {isActive && <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-yellow-400" style={{ WebkitMaskImage: 'url(/gokez_mart_logo.webp)', maskImage: 'url(/gokez_mart_logo.webp)', WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center', mixBlendMode: 'darken' }} />}
+                      </span>
+                    ) : 'categoryIcon' in item ? (
+                      <CategoryGridIcon className="h-4 w-4" />
+                    ) : 'image' in item ? (
+                      <img src={item.image} alt="" className={`object-contain ${isDemand ? 'h-5 w-5' : 'h-4 w-4'} ${isActive ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />
+                    ) : null}
                     <span>{label}</span>
                   </button>
                 );
