@@ -794,6 +794,19 @@ export default function ProductsPage() {
 
   if (loading) return <PageSkeleton />;
 
+  const saveOnDemandTiming = async (p: Product, amountRaw: string, unit: 'hours' | 'days') => {
+    if (!canManageProductSettings) return;
+    const amount = Number(amountRaw);
+    if (!Number.isInteger(amount) || amount < 1 || amount > 365) return;
+    if (p.deliverInAmount === amount && p.deliverInUnit === unit && p.isOnDemand === true) return;
+    try {
+      await productsApi.update(p.id, { isOnDemand: true, deliverInAmount: amount, deliverInUnit: unit, storeId } as any);
+      await load();
+    } catch (e: any) {
+      alert(e?.response?.data?.error || 'Failed to save delivery time');
+    }
+  };
+
   // ── Product Row ───────────────────────────────────────────────────────────
   const ProductRow = ({ p, index }: { p: Product; index: number }) => {
     const cur = p.availabilityStatus || (p.isAvailable ? 'available' : 'out_of_stock');
@@ -806,6 +819,10 @@ export default function ProductsPage() {
       : cur === 'out_of_stock'
       ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800'
       : 'bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400 border-gray-200 dark:border-slate-600';
+    const cat = p.categoryId ? categories.find(c => c.id === p.categoryId) : undefined;
+    const catSlug = String(cat?.slug || '').trim().toLowerCase();
+    const catName = String(cat?.name || p.categoryName || '').trim().toLowerCase();
+    const isOnDemandProduct = p.isOnDemand === true || catSlug === 'on-demand' || catSlug === 'on_demand' || catName === 'on demand' || catName === 'ondemand';
 
     return (
       <div
@@ -847,6 +864,39 @@ export default function ProductsPage() {
             )}
             {p.isBundle && (
               <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 px-1.5 py-0.5 rounded-full">Combo</span>
+            )}
+            {isOnDemandProduct && !reorderMode && (
+              <div className="flex items-center gap-1.5 flex-wrap mt-1" onClick={e => e.stopPropagation()}>
+                <span className="text-[10px] font-semibold text-purple-700 dark:text-purple-300">On demand · Deliver in</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={p.deliverInAmount ?? ''}
+                  placeholder="hrs/days"
+                  disabled={!canManageProductSettings}
+                  onChange={e => {
+                    const raw = e.target.value;
+                    if (raw === '') return;
+                    setProducts(list => list.map(item => item.id === p.id ? { ...item, deliverInAmount: Number(raw), isOnDemand: true } : item));
+                  }}
+                  onBlur={e => { if (e.target.value) void saveOnDemandTiming(p, e.target.value, p.deliverInUnit || 'hours'); }}
+                  className="h-6 w-16 rounded-md border border-purple-200 bg-white px-1.5 text-[10px] text-gray-900 focus:outline-none focus:border-purple-400 dark:border-purple-800 dark:bg-slate-800 dark:text-white disabled:opacity-60"
+                />
+                <select
+                  value={p.deliverInUnit || 'hours'}
+                  disabled={!canManageProductSettings}
+                  onChange={e => {
+                    const unit = e.target.value as 'hours' | 'days';
+                    setProducts(list => list.map(item => item.id === p.id ? { ...item, deliverInUnit: unit, isOnDemand: true } : item));
+                    if (p.deliverInAmount) void saveOnDemandTiming({ ...p, deliverInUnit: unit }, String(p.deliverInAmount), unit);
+                  }}
+                  className="h-6 rounded-md border border-purple-200 bg-white px-1 text-[10px] text-gray-900 focus:outline-none focus:border-purple-400 dark:border-purple-800 dark:bg-slate-800 dark:text-white disabled:opacity-60"
+                >
+                  <option value="hours">hours</option>
+                  <option value="days">days</option>
+                </select>
+              </div>
             )}
           </div>
         </div>
