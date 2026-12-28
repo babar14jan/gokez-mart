@@ -127,7 +127,7 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
             </span>
             <span className="hidden lg:inline">Account</span>
           </button>
-          <button type="button" onClick={onCheckout} aria-label="Cart" className="relative inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+          <button type="button" onClick={onCheckout} aria-label="Cart" className="relative hidden shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:inline-flex">
             <ShoppingCart className="h-4 w-4" />
             <span className="hidden lg:inline">Cart</span>
             {cartCount > 0 && (
