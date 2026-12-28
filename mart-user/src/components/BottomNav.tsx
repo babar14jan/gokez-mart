@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Clock } from 'lucide-react';
 import CategoryGridIcon from './CategoryGridIcon';
-import { GOKEZ_GREEN } from '../constants/brand';
 
 type NavView = 'home' | 'categories' | 'on_demand';
 
@@ -46,7 +45,6 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
                 : (isDemand ? 'text-purple-500 dark:text-purple-400' : 'text-gray-500 dark:text-slate-400')
             }`}
           >
-            {tab.selected && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full" style={{ backgroundColor: isDemand ? '#7c3aed' : GOKEZ_GREEN }} />}
             {tab.id === 'categories' ? (
               <CategoryGridIcon className="h-6 w-6" filled={tab.selected} />
             ) : isDemand ? (
