@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, Search, ShoppingBag, ArrowRight, User } from 'lucide-react';
+import { ChevronLeft, Search, ShoppingBag, ShoppingCart, ArrowRight, User } from 'lucide-react';
 import type { HomeSection, Product, Subcategory } from '../services/api';
 import ProductCard from '../components/ProductCard';
 import ProductDetailSheet from '../components/ProductDetailSheet';
@@ -111,9 +111,9 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
   });
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div>
       <div className="sticky top-0 z-20 bg-purple-700 pt-[env(safe-area-inset-top)] dark:bg-[#18191a]">
-        <div className="flex min-h-[calc(2.75rem+env(safe-area-inset-top))] items-center gap-1 px-2">
+        <div className="mx-auto flex min-h-[calc(2.75rem+env(safe-area-inset-top))] max-w-6xl items-center gap-1 px-2">
           <button onClick={onBack} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50" aria-label="Back">
             <ChevronLeft className="h-5 w-5" strokeWidth={2.5} />
           </button>
@@ -127,8 +127,17 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
             </span>
             <span className="hidden lg:inline">Account</span>
           </button>
+          <button type="button" onClick={onCheckout} aria-label="Cart" className="relative inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+            <ShoppingCart className="h-4 w-4" />
+            <span className="hidden lg:inline">Cart</span>
+            {cartCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-1 text-[10px] font-bold text-purple-800 shadow-sm">
+                {cartCount > 9 ? '9+' : cartCount}
+              </span>
+            )}
+          </button>
         </div>
-        <div className="page-x pb-2">
+        <div className="mx-auto max-w-6xl page-x pb-2">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-purple-700 dark:text-purple-300" />
             <input
@@ -140,7 +149,7 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
           </div>
         </div>
       </div>
-      <div className="space-y-5 page-x pt-4">
+      <div className="mx-auto max-w-6xl space-y-5 page-x pt-4">
 
       <div className="compact-tabs" role="tablist" aria-label="On demand subcategories">
         {orderedSubcategories.map(s => (
@@ -173,7 +182,7 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
       </div>
 
       {cartCount > 0 && (
-        <div className="fixed left-1/2 z-30 -translate-x-1/2" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
+        <div className="fixed left-1/2 z-30 -translate-x-1/2 sm:hidden" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}>
           <button
             type="button"
             onClick={onCheckout}

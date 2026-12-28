@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Check, ChevronLeft, Clock, Home, ShoppingCart, LayoutGrid, User, Search, Loader2, LocateFixed } from 'lucide-react';
+import { ChevronDown, Check, ChevronLeft, Home, ShoppingCart, LayoutGrid, User, Search, Loader2, LocateFixed } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
 import { useOnDemandCartStore } from '../store/onDemandCartStore';
 import { useZoneStore, type ZoneAction } from '../store/zoneStore';
@@ -171,8 +171,8 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
 const navItems = [
   { id: 'home',       label: 'Home',       Icon: Home },
   { id: 'categories', label: 'Categories', Icon: LayoutGrid },
-  { id: 'fresh',      label: 'Freshness',  image: '/Daily.webp' },
-  { id: 'on_demand',  label: 'On demand',  Icon: Clock },
+  { id: 'fresh',      label: 'Fresh',      image: '/Daily.webp' },
+  { id: 'on_demand',  label: 'On demand',  image: '/on_demand.webp' },
 ] as const;
 
 export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel, onDemandEnabled = false }: NavbarProps) {
@@ -222,14 +222,17 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
               {navItems.filter(item => item.id !== 'on_demand' || onDemandEnabled).map(item => {
                 const { id, label } = item;
                 const isActive = activeView === id;
+                const isDemand = id === 'on_demand';
                 return (
                   <button key={id} onClick={() => onNavChange(id)} aria-label={label} aria-current={isActive ? 'page' : undefined}
                     className={`flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 ${
-                      isActive ? 'bg-gokez-700 text-white shadow-sm' : 'text-black/75 hover:bg-white/35 hover:text-black dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white'
+                      isActive
+                        ? (isDemand ? 'bg-purple-700 text-white shadow-sm' : 'bg-gokez-700 text-white shadow-sm')
+                        : (isDemand ? 'text-purple-700 hover:bg-purple-100/60 dark:text-purple-300 dark:hover:bg-slate-800' : 'text-black/75 hover:bg-white/35 hover:text-black dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white')
                     }`}>
                     {'Icon' in item
                       ? <item.Icon className="h-3.5 w-3.5" />
-                      : <img src={item.image} alt="" className={`h-4 w-4 object-contain transition-[filter,opacity] duration-200 ${isActive ? 'opacity-100 grayscale-0' : 'opacity-60 grayscale'}`} />}
+                      : <img src={item.image} alt="" className={`object-contain ${isDemand ? 'h-5 w-5' : 'h-4 w-4'} ${isActive ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />}
                     <span>{label}</span>
                   </button>
                 );
