@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ChevronDown, Check, ChevronLeft, Home, ShoppingCart, LayoutGrid, User, Search, Loader2, LocateFixed } from 'lucide-react';
+import { ChevronDown, Check, ChevronLeft, Home, ShoppingCart, User, Search, Loader2, LocateFixed } from 'lucide-react';
+import CategoryGridIcon from './CategoryGridIcon';
 import { useCartStore } from '../store/cartStore';
 import { useOnDemandCartStore } from '../store/onDemandCartStore';
 import { useZoneStore, type ZoneAction } from '../store/zoneStore';
@@ -170,7 +171,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
 // Nav items — all including Cart and Profile in center
 const navItems = [
   { id: 'home',       label: 'Home',       Icon: Home },
-  { id: 'categories', label: 'Categories', Icon: LayoutGrid },
+  { id: 'categories', label: 'Categories', categoryIcon: true },
   { id: 'fresh',      label: 'Fresh',      image: '/Daily.webp' },
   { id: 'on_demand',  label: 'On demand',  image: '/on_demand.webp' },
 ] as const;
@@ -230,9 +231,11 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                         ? (isDemand ? 'bg-purple-700 text-white shadow-sm' : 'bg-gokez-700 text-white shadow-sm')
                         : (isDemand ? 'text-purple-700 hover:bg-purple-100/60 dark:text-purple-300 dark:hover:bg-slate-800' : 'text-black/75 hover:bg-white/35 hover:text-black dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white')
                     }`}>
-                    {'Icon' in item
-                      ? <item.Icon className="h-3.5 w-3.5" />
-                      : <img src={item.image} alt="" className={`object-contain ${isDemand ? 'h-5 w-5' : 'h-4 w-4'} ${isActive ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />}
+                    {'categoryIcon' in item
+                      ? <CategoryGridIcon className="h-3.5 w-3.5" />
+                      : 'Icon' in item
+                        ? <item.Icon className="h-3.5 w-3.5" />
+                        : <img src={item.image} alt="" className={`object-contain ${isDemand ? 'h-5 w-5' : 'h-4 w-4'} ${isActive ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />}
                     <span>{label}</span>
                   </button>
                 );
