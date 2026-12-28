@@ -15,10 +15,10 @@ export default function CategoryGridIcon({ className = '', filled = false }: Cat
       aria-hidden="true"
       focusable="false"
     >
-      <rect x="3" y="3" width="7" height="7" rx="1.2" fill={filled ? green : 'none'} stroke={filled ? green : 'currentColor'} strokeWidth={2} />
+      <rect x="3" y="3" width="7" height="7" rx="1.2" fill={filled ? green : 'currentColor'} stroke={filled ? green : 'currentColor'} strokeWidth={2} />
       <rect x="14" y="3" width="7" height="7" rx="1.2" fill={filled ? yellow : 'none'} stroke={filled ? yellow : 'currentColor'} strokeWidth={2} />
       <rect x="3" y="14" width="7" height="7" rx="1.2" fill={filled ? yellow : 'none'} stroke={filled ? yellow : 'currentColor'} strokeWidth={2} />
-      <rect x="14" y="14" width="7" height="7" rx="1.2" fill={filled ? green : 'none'} stroke={filled ? green : 'currentColor'} strokeWidth={2} />
+      <rect x="14" y="14" width="7" height="7" rx="1.2" fill={filled ? green : 'currentColor'} stroke={filled ? green : 'currentColor'} strokeWidth={2} />
     </svg>
   );
 }
