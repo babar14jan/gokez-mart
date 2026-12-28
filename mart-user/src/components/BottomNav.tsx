@@ -56,7 +56,10 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
                 <img src="/on_demand.webp" alt="On demand" width={44} height={44} decoding="async" onError={() => setOnDemandImgFailed(true)} className={`h-11 w-11 object-contain ${tab.selected ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />
               )
             ) : tab.id === 'home' ? (
-              <img src="/gokez_mart_logo.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+              <span className="relative inline-flex h-7 w-7">
+                <img src="/gokez_mart_logo.webp" alt="" width={28} height={28} decoding="async" className={`h-7 w-7 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+                {tab.selected && <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-yellow-400" style={{ WebkitMaskImage: 'url(/gokez_mart_logo.webp)', maskImage: 'url(/gokez_mart_logo.webp)', WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center', mixBlendMode: 'multiply' }} />}
+              </span>
             ) : (
               <img src="/Daily.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             )}
