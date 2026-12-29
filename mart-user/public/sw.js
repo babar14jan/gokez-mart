@@ -19,7 +19,7 @@ const BUILD_ASSETS = Array.isArray(self.__BUILD_ASSETS__) ? self.__BUILD_ASSETS_
 // A navigation that has not answered within this long falls back to the cached
 // shell. Bounded because iOS WebKit can hang a navigation fetch while offline
 // instead of rejecting it.
-const NAVIGATION_TIMEOUT_MS = 3000;
+const NAVIGATION_TIMEOUT_MS = 10000;
 // Precache a few files at a time so a phone on a slow connection is not asked to
 // open dozens of parallel requests at install.
 const PRECACHE_CONCURRENCY = 6;
