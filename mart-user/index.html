@@ -196,7 +196,7 @@
         || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       if (mobileUA) {
         var themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute('content', window.location.pathname.replace(/\/+$/, '') === '/on-demand' ? '#581C87' : (isAndroid ? '#FFD34D' : '#f7f8fa'));
+        if (themeMeta) themeMeta.setAttribute('content', window.location.pathname.replace(/\/+$/, '') === '/on-demand' ? '#6B21A8' : (isAndroid ? '#FFD34D' : '#f7f8fa'));
       }
       window.__splashStart = Date.now();
       // Last-resort fallback: the app normally removes the splash once loading
@@ -239,7 +239,7 @@
         if (isDark) root.classList.add('dark'); else root.classList.remove('dark');
         var themeMeta = document.querySelector('meta[name="theme-color"]');
         var isAndroid = /android/i.test(navigator.userAgent);
-        if (themeMeta) themeMeta.setAttribute('content', path === '/on-demand' ? '#581C87' : (isDark ? '#18191a' : (isAndroid ? '#FFD34D' : '#f7f8fa')));
+        if (themeMeta) themeMeta.setAttribute('content', path === '/on-demand' ? '#6B21A8' : (isDark ? '#18191a' : (isAndroid ? '#FFD34D' : '#f7f8fa')));
       })();
     </script>
     <style>
