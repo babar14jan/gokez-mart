@@ -62,6 +62,7 @@ export interface HomeSectionConfig {
   buttonBgColor?: string | null;
   buttonTextColor?: string | null;
   showOnHome?: boolean;
+  showTitleInBanner?: boolean;
   viewAllStyle?: 'button' | 'bar' | 'none';
   titleAlign?: 'left' | 'center';
   appearance?: ShelfAppearance | null;
@@ -335,6 +336,7 @@ export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   if (buttonBgColor !== null) result.buttonBgColor = buttonBgColor;
   if (buttonTextColor !== null) result.buttonTextColor = buttonTextColor;
   if (source.showOnHome === true || source.showOnHome === 'true') result.showOnHome = true;
+  if (source.showTitleInBanner === false || source.showTitleInBanner === 'false') result.showTitleInBanner = false;
   if (columns !== null) result.columns = columns;
   result.viewAllStyle = source.viewAllStyle === 'bar' || source.viewAllStyle === 'none' ? source.viewAllStyle : 'button';
   result.titleAlign = source.titleAlign === 'center' ? 'center' : 'left';

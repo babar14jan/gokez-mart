@@ -18,6 +18,7 @@ interface BannerForm {
   isEnabled: boolean;
   showOnHome: boolean;
   showViewAll: boolean;
+  showTitleInBanner: boolean;
   imageUrl: string;
   featuredProductId: string;
   buttonText: string;
@@ -30,6 +31,7 @@ const emptyForm = (): BannerForm => ({
   isEnabled: true,
   showOnHome: false,
   showViewAll: true,
+  showTitleInBanner: true,
   imageUrl: '',
   featuredProductId: '',
   buttonText: 'Shop now',
@@ -44,9 +46,10 @@ const formFromSection = (section: any): BannerForm => {
     isEnabled: section.isEnabled !== false,
     showOnHome: cfg.showOnHome === true || cfg.showOnHome === 'true',
     showViewAll: cfg.viewAllStyle !== 'none',
+    showTitleInBanner: cfg.showTitleInBanner !== false,
     imageUrl: cfg.imageUrl || '',
     featuredProductId: cfg.productId || '',
-    buttonText: cfg.buttonText || 'Shop now',
+    buttonText: cfg.buttonText || '',
     href: cfg.productId ? '' : (cfg.href || ''),
   };
 };
@@ -96,8 +99,9 @@ export default function OnDemandManager({ storeId, sections, products, reload }:
         visibilityRule: 'always',
         config: {
           imageUrl: form.imageUrl.trim() || null,
+          showTitleInBanner: form.showTitleInBanner,
           productId: form.featuredProductId || null,
-          buttonText: form.buttonText.trim() || 'Shop now',
+          buttonText: form.buttonText.trim() || null,
           href: form.featuredProductId ? `/on-demand?product=${form.featuredProductId}` : (form.href.trim() || null),
           alt: form.title.trim(),
           showOnHome: form.showOnHome,
@@ -165,6 +169,10 @@ export default function OnDemandManager({ storeId, sections, products, reload }:
             <input type="checkbox" checked={form.showViewAll} onChange={e => setField('showViewAll', e.target.checked)} className="accent-emerald-600" />
             <span>Show &ldquo;View all&rdquo; button on the banner slider</span>
           </label>
+          <label className="flex items-center gap-2 rounded-xl border border-purple-100 dark:border-purple-900/40 bg-purple-50/50 dark:bg-purple-950/20 px-3 py-2.5 text-xs text-purple-900 dark:text-purple-200 cursor-pointer">
+            <input type="checkbox" checked={form.showTitleInBanner} onChange={e => setField('showTitleInBanner', e.target.checked)} className="accent-purple-600" />
+            <span>Show the banner title as text (title stays required)</span>
+          </label>
           <div className="grid grid-cols-2 gap-2">
             <div><label htmlFor="on-demand-title" className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Title</label><input id="on-demand-title" value={form.title} onChange={e => setField('title', e.target.value)} className={inp} /></div>
             <div><label htmlFor="on-demand-subtitle" className="block text-[11px] font-semibold text-gray-600 dark:text-slate-400 mb-1">Subtitle</label><input id="on-demand-subtitle" value={form.subtitle} onChange={e => setField('subtitle', e.target.value)} className={inp} /></div>
@@ -201,7 +209,7 @@ export default function OnDemandManager({ storeId, sections, products, reload }:
             <div className="relative rounded-xl overflow-hidden border border-gray-100 dark:border-slate-700 bg-gray-100 dark:bg-slate-700 h-32">
               <SmartImage src={form.imageUrl || featuredProduct?.photoUrl} className="w-full h-full" imgClassName="object-cover" fallback={<div className="w-full h-full" />} />
               <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/60 to-transparent">
-                <p className="text-sm font-bold text-white">{form.title || 'On demand'}</p>
+                {form.showTitleInBanner && <p className="text-sm font-bold text-white">{form.title || 'On demand'}</p>}
                 {form.subtitle && <p className="text-[11px] text-white/90">{form.subtitle}</p>}
               </div>
             </div>

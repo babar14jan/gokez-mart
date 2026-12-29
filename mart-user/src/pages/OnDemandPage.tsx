@@ -51,7 +51,7 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
         subtitle: section.subtitle || null,
         bannerImage,
         href: resolveOnDemandBannerHref(section) || (featuredProduct ? `/on-demand?product=${featuredProduct.id}` : null),
-        buttonText: cfg.buttonText || cfg.cta || (featuredProduct ? 'Shop now' : null),
+        buttonText: cfg.buttonText || cfg.cta || null,
       };
     })
     .filter(Boolean) as Array<{
@@ -69,9 +69,9 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
       {banner.bannerImage
         ? <img src={banner.bannerImage} alt={banner.cfg.alt || banner.title} loading="lazy" className="w-full h-44 sm:h-56 object-cover" />
         : <div className="h-44 w-full bg-gradient-to-r from-gokez-700 to-gokez-500 sm:h-56" />}
-      {(banner.title || banner.subtitle || (banner.buttonText && banner.href)) && (
+      {(banner.buttonText) && (
         <div className="absolute inset-0 flex flex-col justify-end p-4 bg-gradient-to-t from-black/60 to-transparent">
-          {banner.title && <p className="text-base font-bold text-white">{banner.title}</p>}
+          {banner.cfg.showTitleInBanner !== false && banner.title && <p className="text-base font-bold text-white">{banner.title}</p>}
           {banner.subtitle && <p className="text-xs text-white/90 mt-0.5">{banner.subtitle}</p>}
           {banner.buttonText && banner.href && (
             <button type="button" onClick={(e: any) => { e.preventDefault(); e.stopPropagation(); openBannerHref(banner.href!, onSelectCategory); }} className="mt-2 self-start inline-flex items-center rounded-full border border-white/60 bg-white px-3.5 py-2 text-xs font-bold text-gokez-800 shadow-sm transition-colors hover:bg-cream-50">{banner.buttonText}</button>

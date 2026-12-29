@@ -136,7 +136,7 @@ describe('welcome visual', () => {
     const nativeApp = readSrc('../src/services/nativeApp.ts');
     assert.match(app, /const effectiveDark = isDark && !loginActive && !permissionsActive && !welcomeActive;/);
     assert.match(app, /const lightChrome = isAndroid \? APP_HEADER_YELLOW : APP_CHROME_LIGHT;/);
-    assert.match(app, /const themeColor = effectiveDark \? APP_CHROME_DARK : lightChrome;/);
+    assert.match(app, /const onDemand = view === 'on_demand';[\s\S]*?const themeColor = onDemand \? APP_ON_DEMAND_PURPLE : \(onDemandCheckout \? APP_CHECKOUT_ON_DEMAND_PURPLE : \(effectiveDark \? APP_CHROME_DARK : lightChrome\)\);/);
     assert.match(nav, /fixed bottom-0 left-0 right-0/);
     assert.match(nav, /bg-white dark:bg-slate-900/);
     assert.doesNotMatch(nav, /rounded-\[30px\]/);
@@ -149,7 +149,7 @@ describe('welcome visual', () => {
     const html = readSrc('../index.html');
     assert.match(html, /localStorage\.getItem\('mart-theme'\)/);
     assert.match(html, /classList\.add\('dark'\)[\s\S]*?classList\.remove\('dark'\)/);
-    assert.match(html, /setAttribute\('content', isDark \? '#18191a' : \(isAndroid \? '#FFD34D' : '#f7f8fa'\)\)/);
+    assert.match(html, /setAttribute\('content', path === '\/on-demand' \? '#581C87' : \(isDark \? '#18191a' : \(isAndroid \? '#FFD34D' : '#f7f8fa'\)\)\)/);
     assert.match(html, /!window\.location\.search/);
     const rootBranch = app.slice(app.indexOf("if (path === '/') {"), app.indexOf('// Unrecognized/private routes'));
     const signedOutRoot = rootBranch.slice(rootBranch.indexOf('if (!welcomeSeen) {'));

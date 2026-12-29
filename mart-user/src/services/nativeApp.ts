@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Geolocation } from '@capacitor/geolocation';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { APP_CHROME_DARK, APP_CHROME_LIGHT, isEffectiveAlwaysLightRoute } from '../constants/brand';
+import { APP_CHROME_DARK, APP_CHROME_LIGHT, APP_ON_DEMAND_PURPLE, isEffectiveAlwaysLightRoute } from '../constants/brand';
 
 export function isNativeAndroid(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -10,10 +10,11 @@ export function isNativeAndroid(): boolean {
 
 export async function configureNativeChrome(): Promise<void> {
   if (!isNativeAndroid()) return;
+  const onDemand = window.location.pathname.replace(/\/+$/, '') === '/on-demand';
   const dark = !isEffectiveAlwaysLightRoute() && document.documentElement.classList.contains('dark');
   try { await StatusBar.setOverlaysWebView({ overlay: false }); } catch {}
-  try { await StatusBar.setBackgroundColor({ color: dark ? APP_CHROME_DARK : APP_CHROME_LIGHT }); } catch {}
-  try { await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }); } catch {}
+  try { await StatusBar.setBackgroundColor({ color: onDemand ? APP_ON_DEMAND_PURPLE : (dark ? APP_CHROME_DARK : APP_CHROME_LIGHT) }); } catch {}
+  try { await StatusBar.setStyle({ style: (dark || onDemand) ? Style.Dark : Style.Light }); } catch {}
 }
 
 export async function setNativeStatusBar(color: string, lightIcons: boolean): Promise<void> {

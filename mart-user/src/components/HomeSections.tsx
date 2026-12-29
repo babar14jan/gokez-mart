@@ -325,15 +325,15 @@ export default function HomeSections({ entries, categories, products, onViewAll,
           const href = kind === 'on_demand'
             ? resolveOnDemandBannerHref(section)
             : (section.config?.href || (promoProduct ? `/product/${promoProduct.id}` : null));
-          const btnText = section.config?.buttonText || section.config?.cta || (promoProduct ? 'View details' : (section.badge || (href ? 'Shop now' : null)));
+          const btnText = section.config?.buttonText || section.config?.cta || null;
           const el = (
             <div className="relative w-full rounded-2xl overflow-hidden">
               {bannerImage
                 ? <img src={bannerImage} alt={section.config?.alt || promoProduct?.name || section.title} loading="lazy" className="w-full h-44 sm:h-56 object-cover" />
                 : <div className="h-44 w-full bg-gradient-to-r from-gokez-700 to-gokez-500 sm:h-56" />}
-              {(section.title || section.subtitle || btnText) && (
+              {(btnText) && (
                 <div className="absolute inset-0 flex flex-col justify-end p-4 bg-gradient-to-t from-black/60 to-transparent">
-                  {section.title && <p className="text-base font-bold text-white">{section.title}</p>}
+                  {section.config?.showTitleInBanner !== false && section.title && <p className="text-base font-bold text-white">{section.title}</p>}
                   {section.subtitle && <p className="text-xs text-white/90 mt-0.5">{section.subtitle}</p>}
                   {btnText && href && (
                     <button type="button" onClick={(e:any)=>{ e.preventDefault(); e.stopPropagation(); openBannerHref(href, onSelectCategory); }} className="mt-2 self-start inline-flex items-center rounded-full border border-white/60 bg-white px-3.5 py-2 text-xs font-bold text-gokez-800 shadow-sm transition-colors hover:bg-cream-50">{btnText}</button>

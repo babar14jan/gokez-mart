@@ -257,6 +257,7 @@ export interface HomeSection {
     buttonText?: string | null;
     cta?: string | null;
     showOnHome?: boolean;
+    showTitleInBanner?: boolean;
   };
   items?: Product[];
 }
