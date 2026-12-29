@@ -1,5 +1,6 @@
 import { api, authApi } from './api';
 import { readTrackingTokens } from '../utils/guestTracking';
+import { requestBuildReload } from '../utils/appReload';
 
 const SW_URL = '/sw.js';
 export const GUEST_MARKETING_CONSENT_KEY = 'mart_guest_marketing_consent';
@@ -96,12 +97,10 @@ export async function registerServiceWorker(): Promise<void> {
 
   // The worker asks the page to reload itself when it takes over from a build
   // that left this device stuck; navigate() alone is refused by some browsers.
-  // Guarded so it can never reload in a loop within one session.
+  // requestBuildReload shares its guard with useAppUpdate so the two paths can
+  // never double-reload or interrupt an OTP.
   navigator.serviceWorker.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'GOKEZ_FORCE_RELOAD' && !sessionStorage.getItem('gokez-sw-reloaded')) {
-      sessionStorage.setItem('gokez-sw-reloaded', '1');
-      window.location.reload();
-    }
+    if (event.data && event.data.type === 'GOKEZ_FORCE_RELOAD') requestBuildReload();
   });
 
   try { await navigator.serviceWorker.register(SW_URL, { updateViaCache: 'none' }); }

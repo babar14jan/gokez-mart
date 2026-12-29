@@ -23,11 +23,12 @@ const NAVIGATION_TIMEOUT_MS = 10000;
 // Precache a few files at a time so a phone on a slow connection is not asked to
 // open dozens of parallel requests at install.
 const PRECACHE_CONCURRENCY = 6;
-// One-time per device: after this worker first activates it reloads any open tab
-// so a device left on a broken cached shell from an older worker comes back
-// without the user having to do anything. Guarded so it never fires again.
+// Once per build: after this worker takes over from an older one it reloads any
+// open tab so a device left on a broken cached shell comes back without the user
+// doing anything. Keyed by build, not by device, so every deploy gets a recovery
+// chance while a single build can never reload in a loop.
 const STATE_CACHE = 'gokez-mart-state';
-const RECOVERY_KEY = '/recovered-v2';
+const RECOVERY_KEY = `/recovered-${CACHE_NAME}`;
 
 const SHELL_URLS = [
   '/',
@@ -58,17 +59,33 @@ function withTimeout(promise, ms) {
   });
 }
 
+// Cloudflare Pages answers a missing /assets/*.js with the SPA fallback HTML at
+// status 200. `cache.add` would happily store that HTML as the chunk, poisoning
+// the new cache and making the module throw on load. Validate every asset before
+// storing it so a half-finished deploy can never enter the cache.
+function isSafeAsset(url, response) {
+  if (!response.ok) return false;
+  if (/\.(?:js|css)(?:\?|$)/i.test(url)) {
+    const type = response.headers.get('content-type') || '';
+    return !type.includes('text/html');
+  }
+  return true;
+}
+
 // Fetch every URL into the cache a few at a time. Returns the URLs that failed so
-// the caller can retry them; one bad file never aborts the rest. `addAll` would
-// reject the whole batch on a single failure, and `cache: 'reload'` keeps the
-// shell and its chunks as the bytes of this deploy rather than a stale copy.
+// the caller can retry them; one bad file never aborts the rest. `cache: 'reload'`
+// keeps the shell and its chunks as the bytes of this deploy rather than a stale
+// copy.
 async function precache(cache, urls) {
   const queue = [...urls];
   const failed = [];
   const worker = async () => {
     for (let url = queue.shift(); url; url = queue.shift()) {
-      try { await cache.add(new Request(url, { cache: 'reload' })); }
-      catch { failed.push(url); }
+      try {
+        const response = await fetch(new Request(url, { cache: 'reload' }));
+        if (!isSafeAsset(url, response)) { failed.push(url); continue; }
+        await cache.put(url, response);
+      } catch { failed.push(url); }
     }
   };
   const size = Math.max(1, Math.min(PRECACHE_CONCURRENCY, queue.length));
@@ -111,12 +128,20 @@ self.addEventListener('install', (e) => {
     const urls = [...new Set([...SHELL_URLS, ...BUILD_ASSETS])];
     let failed = await precache(cache, urls);
     if (failed.length) failed = await precache(cache, failed); // one retry pass
+    // Only take over with a complete cache. Throwing aborts this install so the
+    // browser keeps the previous working worker and its caches untouched, and
+    // registration.update() installs cleanly on a later attempt.
+    if (failed.length) throw new Error(`Incomplete precache: ${failed.length} assets failed`);
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
+    // Never wipe the working caches unless this build's shell is actually there.
+    const own = await caches.open(CACHE_NAME);
+    if (!(await own.match('/index.html'))) return;
+
     // Remove every cache that is not part of this build. This is what clears the
     // accumulated, possibly broken shells from earlier workers — the ones that
     // make a phone show a blank page while a clean desktop (no worker) still works.
@@ -167,11 +192,11 @@ self.addEventListener('fetch', (e) => {
       let networkResponse = null;
       try {
         networkResponse = await withTimeout(fetch(e.request), NAVIGATION_TIMEOUT_MS);
-        if (networkResponse && networkResponse.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          cache.put('/index.html', networkResponse.clone()).catch(() => {});
-          return networkResponse;
-        }
+        // Deliberately do NOT write the network HTML into CACHE_NAME: during a
+        // deploy the old worker would store the new build's HTML next to its own
+        // old chunks, so an offline fallback would mix two builds. The shell
+        // precached at install always matches this worker's own chunks.
+        if (networkResponse && networkResponse.ok) return networkResponse;
       } catch {}
 
       const cache = await caches.open(CACHE_NAME);
@@ -205,7 +230,9 @@ self.addEventListener('fetch', (e) => {
   // response is refused (a 504) so the app's chunk-error recovery can take over.
   if (e.request.destination === 'style' || e.request.destination === 'script') {
     e.respondWith((async () => {
-      const cached = await caches.match(e.request);
+      // Only this build's cache: a chunk belongs to the shell that requested it.
+      const own = await caches.open(CACHE_NAME);
+      const cached = await own.match(e.request);
       if (cached) return cached;
       try {
         const response = await fetch(e.request);

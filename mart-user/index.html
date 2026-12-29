@@ -469,6 +469,10 @@
       (function () {
         window.setTimeout(function () {
           var root = document.getElementById('root');
+          var splash = document.getElementById('app-splash');
+          // A controlled build swap holds the splash on purpose; clearing caches
+          // here would abort the worker's install and cause a reload storm.
+          if (splash && splash.getAttribute('data-swapping') === '1') return;
           if ((window.__gokezBooted && root && root.childElementCount > 0) || !navigator.onLine) return;
           try {
             var last = Number(sessionStorage.getItem('gokez-recover-at') || 0);
