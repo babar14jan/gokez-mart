@@ -104,7 +104,7 @@ export async function registerServiceWorker(): Promise<void> {
     }
   });
 
-  try { await navigator.serviceWorker.register(SW_URL); }
+  try { await navigator.serviceWorker.register(SW_URL, { updateViaCache: 'none' }); }
   catch (e) { console.warn('[SW] Registration failed:', e); }
 }
 
