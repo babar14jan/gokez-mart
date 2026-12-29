@@ -180,7 +180,7 @@ describe('welcome visual', () => {
     const html = readSrc('../index.html');
     const manifest = JSON.parse(readSrc('../public/manifest.json'));
     assert.equal((nav.match(/label: '/g) || []).length, 4);
-    assert.match(nav, /label: 'Fresh'/);
+    assert.match(nav, /label: 'Daily Fresh'/);
     assert.match(nav, /flex-1 flex flex-col items-center justify-end gap-0\.5 relative pb-1/);
     assert.doesNotMatch(nav, /rounded-\[30px\]/);
     assert.match(nav, /bg-white/);
@@ -220,7 +220,7 @@ describe('welcome visual', () => {
     assert.match(nav, /whitespace-nowrap text-\[12px\]/);
     assert.doesNotMatch(nav, /truncate text-\[11px\]/);
     assert.match(nav, /h-6 w-6/);
-    assert.match(nav, /width=\{24\} height=\{24\}/);
+    assert.match(nav, /width=\{26\} height=\{26\}/);
   });
 
   test('the effective light route uses the resolved route, not the raw path', () => {

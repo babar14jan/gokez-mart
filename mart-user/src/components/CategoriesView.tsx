@@ -44,6 +44,10 @@ export default function CategoriesView({ categories, products, initialCategoryId
   const [activeCatId, setActiveCatId] = useState<string>(getInitial());
   const [search, setSearch] = useState('');
   const appliedInitialSelection = useRef<string | null>(null);
+  const categoryRailRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    categoryRailRef.current?.querySelector('[data-active-category="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [activeCatId]);
   const { ref: inputRef, dismiss, onKeyDown, onSurfaceClick } = useKeyboardDismiss();
   // Same end clearance as Home/Fresh: the floating cart overlays the bottom of
   // the scroll area, so without this the last product card sat behind it.
@@ -171,12 +175,13 @@ export default function CategoriesView({ categories, products, initialCategoryId
           pattern as Home/Fresh. app-bleed-x on the pane above makes the rail
           start flush at the screen's left edge, over .app-scroll's stable
           scrollbar gutter. */}
-      <div className="categories-scroll scrollbar-hide w-[72px] sm:w-24 flex-shrink-0 overflow-y-auto bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-700">
+      <div ref={categoryRailRef} className="categories-scroll scrollbar-hide w-[72px] sm:w-24 flex-shrink-0 overflow-y-auto bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-700">
         {visibleCategories.map(cat => {
           const isActive = activeCatId === cat.id;
           return (
             <button
               key={cat.id}
+              data-active-category={isActive ? 'true' : undefined}
               onClick={() => { setActiveCatId(cat.id); track('category_viewed', { categoryId: cat.id }); }}
               className={`w-full relative flex flex-col items-center gap-1 py-3 px-1 transition-all ${
                 isActive

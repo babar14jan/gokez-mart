@@ -18,6 +18,7 @@ interface CatalogSearchSheetProps {
   categories: Category[];
   products: Product[];
   searchPrompt: string;
+  initialQuery?: string;
   autoFocus?: boolean;
   /** `fresh` renders the admin-configured Fresh tabs; `catalog` keeps search. */
   mode?: 'catalog' | 'fresh';
@@ -45,7 +46,7 @@ interface CatalogSearchSheetProps {
  * outrank local-name and alias matches, which outrank plain "contains" matches.
  */
 export default function CatalogSearchSheet({
-  categories, products, searchPrompt, autoFocus = true,
+  categories, products, searchPrompt, initialQuery = '', autoFocus = true,
   mode = 'catalog', freshCategorySlugs, freshColumns = 3, freshLimit = null, freshLayout = 'grid',
   freshComboProducts,
   onClose, onOpenCart, onRefresh,
@@ -53,7 +54,7 @@ export default function CatalogSearchSheet({
   inline = false,
 }: CatalogSearchSheetProps) {
   const freshMode = mode === 'fresh';
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialQuery);
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
   const [recentlyViewedIds, setRecentlyViewedIds] = useState<string[]>(() => loadRecentlyViewedIds());
   const [categoryId, setCategoryId] = useState<string | null>(null);

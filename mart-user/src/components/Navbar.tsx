@@ -172,7 +172,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
 const navItems = [
   { id: 'home',       label: 'Home',       homeLogo: true },
   { id: 'categories', label: 'Categories', categoryIcon: true },
-  { id: 'fresh',      label: 'Fresh',      image: '/Daily.webp' },
+  { id: 'fresh',      label: 'Daily Fresh', image: '/Daily.webp' },
   { id: 'on_demand',  label: 'On demand',  image: '/on_demand.webp' },
 ] as const;
 
@@ -249,7 +249,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
 
             {/* Right slot — balances the left identity so the nav stays centred.
                 Holds the account button, then the cart at the far right. */}
-            <div className="flex flex-1 items-center justify-end gap-1">
+            <div className="flex shrink-0 items-center justify-end gap-1 sm:flex-1">
               {activeView !== 'account' && (
               <button onClick={() => onNavChange('account')} aria-label="Account"
                 className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 dark:text-slate-200 lg:px-3">

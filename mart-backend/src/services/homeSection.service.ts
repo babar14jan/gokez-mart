@@ -26,6 +26,8 @@ export interface HomeSectionConfig {
   productIds: string[];
   // Featured product for a promo banner image/link
   productId?: string | null;
+  // Up to 3 featured products shown on a promo banner card (rightmost = first)
+  featuredProductIds?: string[];
   // Exclusions
   excludeProductIds?: string[];
   // Hard cap
@@ -50,6 +52,15 @@ export interface HomeSectionConfig {
   columns?: number | null;
   buttonText?: string | null;
   cta?: string | null;
+  searchKeyword?: string | null;
+  // Optional per-category picked product photos for Shop by categories tiles (max 4 each)
+  categoryTileProducts?: Record<string, string[]>;
+  backgroundStyle?: string | null;
+  backgroundFrom?: string | null;
+  backgroundTo?: string | null;
+  textColor?: string | null;
+  buttonBgColor?: string | null;
+  buttonTextColor?: string | null;
   showOnHome?: boolean;
   viewAllStyle?: 'button' | 'bar' | 'none';
   titleAlign?: 'left' | 'center';
@@ -217,6 +228,38 @@ export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   const rawProductId = typeof source.productId === 'string' ? source.productId.trim() : '';
   const productId = rawProductId && rawProductId.length <= MAX_PRODUCT_ID_LEN ? rawProductId : null;
 
+  const rawTileProducts = (source as any).categoryTileProducts;
+  const categoryTileProducts: Record<string, string[]> = {};
+  if (rawTileProducts && typeof rawTileProducts === 'object' && !Array.isArray(rawTileProducts)) {
+    for (const [rawKey, rawList] of Object.entries(rawTileProducts as Record<string, unknown>)) {
+      const key = String(rawKey || '').trim().toLowerCase().slice(0, 80);
+      if (!key || !Array.isArray(rawList)) continue;
+      const ids: string[] = [];
+      const seenIds = new Set<string>();
+      for (const value of rawList) {
+        if (typeof value !== 'string') continue;
+        const id = value.trim();
+        if (!id || id.length > MAX_PRODUCT_ID_LEN || seenIds.has(id)) continue;
+        seenIds.add(id);
+        ids.push(id);
+        if (ids.length >= 4) break;
+      }
+      if (ids.length) categoryTileProducts[key] = ids;
+    }
+  }
+
+  const rawFeatured = Array.isArray(source.featuredProductIds) ? source.featuredProductIds : (productId ? [productId] : []);
+  const featuredSeen = new Set<string>();
+  const featuredProductIds: string[] = [];
+  for (const value of rawFeatured) {
+    if (typeof value !== 'string') continue;
+    const id = value.trim();
+    if (!id || id.length > MAX_PRODUCT_ID_LEN || featuredSeen.has(id)) continue;
+    featuredSeen.add(id);
+    featuredProductIds.push(id);
+    if (featuredProductIds.length >= 3) break;
+  }
+
   const rawExc = Array.isArray(source.excludeProductIds) ? source.excludeProductIds : [];
   const excludeSeen = new Set<string>();
   const excludeProductIds: string[] = [];
@@ -250,6 +293,10 @@ export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   const href = typeof source.href === 'string' && source.href.trim() ? source.href.trim() : null;
   const alt = typeof source.alt === 'string' && source.alt.trim() ? source.alt.trim() : null;
   const buttonText = typeof (source as any).buttonText === 'string' && (source as any).buttonText.trim() ? (source as any).buttonText.trim() : (typeof (source as any).cta === 'string' && (source as any).cta.trim() ? (source as any).cta.trim() : null);
+  const searchKeyword = typeof (source as any).searchKeyword === 'string' && (source as any).searchKeyword.trim()
+    ? (source as any).searchKeyword.trim().slice(0, 100) : null;
+  const hexColor = (value: unknown): string | null => (typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim() : null);
+  const backgroundStyle = typeof (source as any).backgroundStyle === 'string' && (source as any).backgroundStyle.trim() ? (source as any).backgroundStyle.trim().slice(0, 40) : null;
   const rawCols = Number(source.columns);
   const columns = Number.isInteger(rawCols) && rawCols >= 1 && rawCols <= 6 ? rawCols : null;
 
@@ -257,6 +304,10 @@ export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   const has = (key: string) => Object.prototype.hasOwnProperty.call(source, key);
   if (has('categorySlugs')) result.categorySlugs = categorySlugs;
   if (productId !== null) result.productId = productId;
+  if (featuredProductIds.length) {
+    result.featuredProductIds = featuredProductIds;
+    result.productId = featuredProductIds[0];
+  }
   if (has('excludeProductIds')) result.excludeProductIds = excludeProductIds;
   if (fallback !== 'none') result.fallback = fallback;
   if (sort !== 'catalogue') result.sort = sort;
@@ -270,6 +321,19 @@ export function normalizeSectionConfig(config: unknown): HomeSectionConfig {
   if (href !== null) result.href = href;
   if (alt !== null) result.alt = alt;
   if (buttonText !== null) { result.buttonText = buttonText; result.cta = buttonText; }
+  if (searchKeyword !== null) result.searchKeyword = searchKeyword;
+  if (Object.keys(categoryTileProducts).length) result.categoryTileProducts = categoryTileProducts;
+  const backgroundFrom = hexColor((source as any).backgroundFrom);
+  const backgroundTo = hexColor((source as any).backgroundTo);
+  const textColor = hexColor((source as any).textColor);
+  const buttonBgColor = hexColor((source as any).buttonBgColor);
+  const buttonTextColor = hexColor((source as any).buttonTextColor);
+  if (backgroundStyle !== null) result.backgroundStyle = backgroundStyle;
+  if (backgroundFrom !== null) result.backgroundFrom = backgroundFrom;
+  if (backgroundTo !== null) result.backgroundTo = backgroundTo;
+  if (textColor !== null) result.textColor = textColor;
+  if (buttonBgColor !== null) result.buttonBgColor = buttonBgColor;
+  if (buttonTextColor !== null) result.buttonTextColor = buttonTextColor;
   if (source.showOnHome === true || source.showOnHome === 'true') result.showOnHome = true;
   if (columns !== null) result.columns = columns;
   result.viewAllStyle = source.viewAllStyle === 'bar' || source.viewAllStyle === 'none' ? source.viewAllStyle : 'button';

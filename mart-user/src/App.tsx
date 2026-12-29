@@ -27,7 +27,6 @@ import ProductCard from './components/ProductCard';
 import FloatingCart from './components/FloatingCart';
 import CategoriesView from './components/CategoriesView';
 import HomeSections, { resolveSectionItems } from './components/HomeSections';
-import ReferralBanner from './components/ReferralBanner';
 import ComboSheet from './components/ComboSheet';
 import DealsSheet from './components/DealsSheet';
 import CatalogSearchSheet from './components/CatalogSearchSheet';
@@ -526,16 +525,21 @@ export default function App() {
   // just to browse: no keyboard and no cursor in the search box. The search
   // entry points (the home search box, the desktop navbar search) keep auto-focus.
   const [catalogSearchAutoFocus, setCatalogSearchAutoFocus] = useState(true);
+  const [catalogInitialQuery, setCatalogInitialQuery] = useState('');
   // The middle nav button opens the admin-configured Fresh page; every search
   // entry point opens the full-catalogue search.
   const [catalogSearchMode, setCatalogSearchMode] = useState<'catalog' | 'fresh'>('catalog');
-  const openCatalogSearch = (autoFocus = true) => {
+  const openCatalogSearch = (autoFocus = true, initialQuery = '') => {
     setCatalogSearchMode('catalog');
     setCatalogSearchAutoFocus(autoFocus);
+    setCatalogInitialQuery(initialQuery);
     setCatalogSearchOpen(true);
   };
   useEffect(() => {
-    const handler = () => openCatalogSearch(true);
+    const handler = (event: Event) => {
+      const query = (event as CustomEvent<{ query?: string }>).detail?.query || '';
+      openCatalogSearch(true, query);
+    };
     window.addEventListener('open-catalog-search', handler);
     return () => window.removeEventListener('open-catalog-search', handler);
   }, []);
@@ -1921,6 +1925,7 @@ export default function App() {
           categories={standardCategories}
           products={standardProducts}
           searchPrompt={searchPrompt}
+          initialQuery={catalogInitialQuery}
           autoFocus={catalogSearchAutoFocus}
           mode={catalogSearchMode}
           freshCategorySlugs={freshCategorySlugs}
@@ -2068,58 +2073,6 @@ export default function App() {
             document.getElementById('band-search-slot')!
           )}
           {carouselPosition === 'top' && <HomeCarousel className="pb-6" />}
-
-          {/* Referral banners (above Shop by categories) */}
-          {homeSections.filter(s => s.isEnabled && s.kind === 'referral_banner').map(s => (
-            <div key={s.id} className="mt-4 mb-4">
-              <ReferralBanner section={s} />
-            </div>
-          ))}
-
-          {/* Shop by categories */}
-          {(() => {
-            const visibleCategories = standardCategories
-              .filter(cat => standardProducts.some(product => product.categoryId === cat.id))
-              .slice(0, 8);
-            if (visibleCategories.length === 0) return null;
-            return (
-              <section className="mt-4 mb-6">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <h2 className="text-base font-bold text-gray-900 dark:text-white">Shop by categories</h2>
-                  <button type="button" onClick={() => {
-                    setPendingCategoryId(null);
-                    setPendingCategorySlug(null);
-                    handleNavChange('categories');
-                  }} className="rounded-full border border-gokez-200 bg-white px-3 py-1.5 text-xs font-bold text-gokez-800 transition-colors hover:border-gokez-300 hover:bg-gokez-50 dark:border-gokez-800 dark:bg-slate-800 dark:text-white dark:hover:bg-gokez-900/30">
-                    See all
-                  </button>
-                </div>
-                <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-6 md:grid-cols-8">
-                  {visibleCategories.map(cat => {
-                    const icon = cat.icon?.trim() || '';
-                    const imageUrl = icon.startsWith('/') || icon.startsWith('http') ? icon : null;
-                    return (
-                      <button key={cat.id} type="button" onClick={() => {
-                        setPendingCategoryId(cat.id);
-                        setPendingCategorySlug(cat.slug || null);
-                        handleNavChange('categories');
-                      }}
-                        className="group flex min-w-0 flex-col items-center gap-2 text-center">
-                        <span className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-2xl bg-gokez-50 p-2 ring-1 ring-gokez-100 transition-colors group-hover:bg-gokez-100 group-active:bg-gokez-100 dark:bg-slate-800 dark:ring-slate-700">
-                          {imageUrl
-                            ? <img src={imageUrl} alt={cat.name} loading="lazy" className="h-full w-full object-contain" />
-                            : icon
-                              ? <span className="text-3xl leading-none sm:text-4xl" aria-hidden="true">{icon}</span>
-                              : <img src="/category-fallback.svg" alt="" loading="lazy" className="h-full w-full object-contain" />}
-                        </span>
-                        <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-gray-800 dark:text-slate-200">{cat.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })()}
 
           {/* Products */}
           {loading || catalogError ? (

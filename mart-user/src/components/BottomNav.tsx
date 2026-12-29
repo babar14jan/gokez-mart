@@ -21,7 +21,7 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
   const tabs = [
     { id: 'home', label: 'Home', selected: active === 'home', onSelect: () => onChange('home') },
     { id: 'categories', label: 'Categories', selected: active === 'categories', onSelect: () => onChange('categories') },
-    { id: 'fresh', label: 'Fresh', selected: freshActive, onSelect: onFreshness },
+    { id: 'fresh', label: 'Daily Fresh', selected: freshActive, onSelect: onFreshness },
     { id: 'on_demand', label: 'On demand', selected: active === 'on_demand', onSelect: () => onChange('on_demand') },
   ] as const;
 
@@ -59,7 +59,7 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
                 {tab.selected && <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-yellow-400" style={{ WebkitMaskImage: 'url(/gokez_mart_logo.webp)', maskImage: 'url(/gokez_mart_logo.webp)', WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center', mixBlendMode: 'darken' }} />}
               </span>
             ) : (
-              <img src="/Daily.webp" alt="" width={24} height={24} decoding="async" className={`h-6 w-6 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+              <img src="/Daily.webp" alt="" width={26} height={26} decoding="async" className={`mt-0.5 h-[26px] w-[26px] object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             )}
             {!(isDemand && !onDemandImgFailed) && (
               <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? (isDemand ? 'font-bold text-purple-700 dark:text-purple-300' : 'font-bold text-[#087A43] dark:text-[#34B86A]') : ''}`}>

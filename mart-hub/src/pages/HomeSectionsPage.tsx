@@ -18,11 +18,119 @@ const KINDS = [
   { key: 'bestsellers', label: 'Bestsellers', hint: 'Top-selling products for this store in the last 30 days.', icon: Sparkles, usesProducts: false, multiCategory: true },
   { key: 'new_arrivals', label: 'New arrivals', hint: 'Curate exact products in a specific order (hand-picked).', icon: Sparkles, usesProducts: true, multiCategory: false },
   { key: 'banner', label: 'Banner', hint: 'Promo image with text, CTA and an optional featured product.', icon: Image, usesProducts: false, multiCategory: false },
-  { key: 'promo_banner', label: 'Promo banner card', hint: 'Promo image card with button/link. Add multiple; they show as a horizontal slider.', icon: Image, usesProducts: false, multiCategory: false },
+  { key: 'promo_banner', label: 'Promo banner card', hint: '16:5 card with gradient, up to 3 featured products and a Shop now button. Add multiple for an autoplay slideshow.', icon: Image, usesProducts: false, multiCategory: false },
   { key: 'referral_banner', label: 'Refer & Earn banner', hint: 'Refer & Earn banner with share/code for logged-in customers.', icon: Image, usesProducts: false, multiCategory: false },
-  { key: 'category_tiles', label: 'Category tiles', hint: 'Tap to jump to categories.', icon: LayoutGrid, usesProducts: false, multiCategory: true },
+  { key: 'category_tiles', label: 'Shop by categories', hint: '3 wide cards per line with 4 product photos each. Add multiple sections, hide any, or toggle “See all”.', icon: LayoutGrid, usesProducts: false, multiCategory: true },
   { key: 'fresh', label: 'Fresh page', hint: 'Choose the Fresh tabs (categories) and how products display.', icon: LayoutGrid, usesProducts: false, multiCategory: true },
 ] as const;
+
+const PROMO_BACKGROUNDS = [
+  { key: 'gokez', label: 'Gokez gold', gradient: 'linear-gradient(120deg, #FFD34D 0%, #FF8A3D 100%)', textColor: '#1B2B1A', buttonBgColor: '#FFFFFF', buttonTextColor: '#1B2B1A' },
+  { key: 'forest', label: 'Forest', gradient: 'linear-gradient(120deg, #1F7A4A 0%, #0E4B2E 100%)', textColor: '#FFFFFF', buttonBgColor: '#FFFFFF', buttonTextColor: '#14532D' },
+  { key: 'sunset', label: 'Sunset', gradient: 'linear-gradient(120deg, #FF6B35 0%, #C83E1D 100%)', textColor: '#FFFFFF', buttonBgColor: '#FFFFFF', buttonTextColor: '#9A3412' },
+  { key: 'berry', label: 'Berry', gradient: 'linear-gradient(120deg, #6D28D9 0%, #DB2777 100%)', textColor: '#FFFFFF', buttonBgColor: '#FFFFFF', buttonTextColor: '#6B21A8' },
+  { key: 'ocean', label: 'Ocean', gradient: 'linear-gradient(120deg, #0EA5E9 0%, #1D4ED8 100%)', textColor: '#FFFFFF', buttonBgColor: '#FFFFFF', buttonTextColor: '#1E40AF' },
+  { key: 'midnight', label: 'Midnight', gradient: 'linear-gradient(120deg, #1E293B 0%, #0F172A 100%)', textColor: '#FFFFFF', buttonBgColor: '#FFD34D', buttonTextColor: '#1B2B1A' },
+  { key: 'mint', label: 'Mint', gradient: 'linear-gradient(120deg, #D1FAE5 0%, #6EE7B7 100%)', textColor: '#123524', buttonBgColor: '#FFFFFF', buttonTextColor: '#123524' },
+  { key: 'cream', label: 'Cream', gradient: 'linear-gradient(120deg, #FFF7DD 0%, #FFE3A3 100%)', textColor: '#3B2A10', buttonBgColor: '#1F7A4A', buttonTextColor: '#FFFFFF' },
+];
+
+function PromoCardPreview({ form, featuredProducts }: { form: FormState; featuredProducts: any[] }) {
+  const preset = PROMO_BACKGROUNDS.find(b => b.key === form.backgroundStyle) || PROMO_BACKGROUNDS[0];
+  const gradient = form.backgroundStyle === 'custom'
+    ? `linear-gradient(120deg, ${form.backgroundFrom} 0%, ${form.backgroundTo} 100%)`
+    : preset.gradient;
+  const textColor = form.textColor || (form.imageUrl ? '#FFFFFF' : preset.textColor);
+  const buttonBg = form.buttonBgColor || preset.buttonBgColor;
+  const buttonText = form.buttonTextColor || preset.buttonTextColor;
+  const isReferral = form.kind === 'referral_banner';
+  const buttonLabel = form.buttonText || (isReferral ? 'Share' : 'Shop now');
+
+  return (
+    <div className="relative w-full overflow-hidden rounded-2xl" style={{ aspectRatio: form.aspectRatio || '16/5' }}>
+      {form.imageUrl ? (
+        <img src={form.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <div className="absolute inset-0" style={{ background: isReferral ? 'linear-gradient(120deg, #1F7A4A 0%, #0E4B2E 100%)' : gradient }} />
+      )}
+      <div className="absolute inset-0 flex items-center justify-between gap-2 px-3 sm:px-6">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p className="line-clamp-2 text-sm font-bold leading-tight drop-shadow-sm sm:text-base" style={{ color: isReferral ? '#FFFFFF' : textColor }}>
+              {form.title || (isReferral ? 'Refer & Earn' : 'Promo title')}
+            </p>
+            {isReferral && <span className="rounded-full bg-amber-400 px-2.5 py-0.5 font-mono text-xs font-bold text-black">Code: SHH657</span>}
+          </div>
+          {form.subtitle && <p className="mt-0.5 line-clamp-2 text-xs leading-snug drop-shadow-sm sm:text-sm" style={{ color: isReferral ? '#FFFFFF' : textColor, opacity: 0.9 }}>{form.subtitle}</p>}
+          {!isReferral && <span className="mt-1.5 inline-block whitespace-nowrap rounded-md px-2 py-1 text-[10px] font-bold shadow sm:mt-2 sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs" style={{ backgroundColor: buttonBg, color: buttonText }}>{buttonLabel}</span>}
+        </div>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {isReferral && <span className="whitespace-nowrap rounded-md px-2 py-1 text-[10px] font-bold shadow sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs" style={{ backgroundColor: '#FFFFFF', color: '#14532D' }}>{buttonLabel}</span>}
+          {!isReferral && featuredProducts.length > 0 && (
+            <div className="flex items-center">
+              {[...featuredProducts].reverse().map((p: any, index: number) => (
+                <SmartImage key={p.id} src={p.photoUrl} alt={p.name} className={`h-11 w-11 rounded-lg border-2 border-white object-cover shadow-md sm:h-16 sm:w-16 ${index > 0 ? '-ml-3 sm:-ml-4' : ''}`} imgClassName="object-cover" fallback={<div className="h-11 w-11 rounded-lg bg-gray-100 dark:bg-slate-700" />} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CategoryTilesPreview({ form, categories, products }: { form: FormState; categories: any[]; products: any[] }) {
+  const activeProducts = products.filter((p: any) => p.availabilityStatus !== 'hidden');
+  const byId = new Map(activeProducts.map((p: any) => [p.id, p]));
+  const categoryOrder = new Map(categories.map((c: any, i: number) => [String(c.slug).toLowerCase(), i]));
+  const slugs = [...(form.categorySlugs.length
+    ? form.categorySlugs
+    : categories.map((c: any) => c.slug))]
+    .sort((a: string, b: string) => (categoryOrder.get(String(a).toLowerCase()) ?? Infinity) - (categoryOrder.get(String(b).toLowerCase()) ?? Infinity));
+  const shown = slugs
+    .map((slug: string) => categories.find((c: any) => String(c.slug).toLowerCase() === String(slug).toLowerCase()))
+    .filter(Boolean)
+    .map((cat: any) => {
+      const pickedIds = form.categoryTileProducts[cat.slug] || [];
+      const picked = (pickedIds.length
+        ? pickedIds.map((id: string) => byId.get(id))
+        : activeProducts.filter((p: any) => p.categoryId === cat.id)).filter(Boolean).slice(0, 4);
+      return picked.length ? { cat, picked } : null;
+    })
+    .filter(Boolean)
+    .slice(0, form.categorySlugs.length ? undefined : (Number(form.limit) > 0 ? Number(form.limit) : 8));
+  return (
+    <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-xs font-semibold text-gray-700 dark:text-slate-300">Preview — 3 cards per row</p>
+        {form.viewAllStyle === 'button' && <span className="rounded-md border border-gray-200 px-2 py-0.5 text-[10px] font-bold text-gray-600 dark:border-slate-600 dark:text-slate-300">See all</span>}
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {shown.map((tile: any) => {
+          const cat = tile.cat;
+          const slots = Array.from({ length: 4 }, (_, i) => tile.picked[i]?.photoUrl || null);
+          return (
+            <div key={cat.id} className="relative flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-[18px] bg-gradient-to-b from-white to-slate-50 p-1.5 text-center shadow-[0_4px_0_#E2E8F0,0_8px_14px_rgba(15,23,42,0.12)] ring-1 ring-black/5">
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-1.5 top-0.5 h-0.5 rounded-full bg-white/80 blur-[1px]" />
+              <div className="grid aspect-square w-full grid-cols-2 grid-rows-2 gap-0.5">
+                {slots.map((url, i) => (
+                  <span key={i} className="relative overflow-hidden rounded-lg bg-white shadow-[0_2px_0_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-black/5">
+                    {url
+                      ? <img src={url} alt="" className="h-full w-full object-cover" />
+                      : <span className="flex h-full w-full items-center justify-center bg-slate-50 text-sm" aria-hidden="true">{i === 0 ? (cat.icon || '🛒') : ''}</span>}
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/3 bg-gradient-to-b from-white/20 to-transparent" />
+                  </span>
+                ))}
+              </div>
+              <span className="w-full break-words px-1 text-[10px] font-bold leading-tight text-slate-900">{cat.name}</span>
+            </div>
+          );
+        })}
+        {shown.length === 0 && <p className="text-[11px] text-amber-600">No categories match.</p>}
+      </div>
+    </div>
+  );
+}
 
 type KindKey = typeof KINDS[number]['key'];
 
@@ -63,6 +171,7 @@ interface FormState {
   categorySlugs: string[];
   productIds: string[];
   productId: string;
+  featuredProductIds: string[];
   excludeProductIds: string[];
   limit: string;
   maxPrice: string;
@@ -74,8 +183,16 @@ interface FormState {
   sort: 'catalogue' | 'discount' | 'price_asc' | 'price_desc' | 'newest' | 'bestselling';
   imageUrl: string;
   buttonText: string;
+  searchKeyword: string;
+  categoryTileProducts: Record<string, string[]>;
   aspectRatio: string;
   buttonColor: string;
+  backgroundStyle: string;
+  backgroundFrom: string;
+  backgroundTo: string;
+  textColor: string;
+  buttonBgColor: string;
+  buttonTextColor: string;
   href: string;
   alt: string;
   visibilityRule: string;
@@ -86,10 +203,11 @@ interface FormState {
 
 const emptyForm = (k: KindKey): FormState => ({
   kind: k, title: k === 'fresh' ? 'Fresh' : (k === 'referral_banner' ? 'Refer & Earn' : k === 'promo_banner' ? '' : k === 'below_30' ? 'Below ₹30' : (KINDS.find(x => x.key === k)?.label || k)), subtitle: '',
-  categorySlugs: k === 'fresh' ? ['vegetables'] : [], productIds: [], productId: '', excludeProductIds: [],
-  limit: k === 'below_30' ? '30' : '', maxPrice: '30', columns: '', layout: '', isEnabled: true, badge: '',
+  categorySlugs: k === 'fresh' ? ['vegetables'] : [], productIds: [], productId: '', featuredProductIds: [], excludeProductIds: [],
+  limit: k === 'below_30' ? '30' : (k === 'category_tiles' ? '8' : ''), maxPrice: '30', columns: '', layout: '', isEnabled: true, badge: '',
   fallback: 'none', sort: 'catalogue',
-  imageUrl: '', buttonText: k === 'promo_banner' ? 'Shop now' : (k === 'referral_banner' ? 'Share' : ''), href: '', alt: '', visibilityRule: 'always', aspectRatio: '16/5', buttonColor: 'white',
+  imageUrl: '', buttonText: k === 'promo_banner' ? 'Shop now' : (k === 'referral_banner' ? 'Share' : ''), searchKeyword: '', categoryTileProducts: {}, href: '', alt: '', visibilityRule: 'always', aspectRatio: '16/5', buttonColor: 'white',
+  backgroundStyle: 'gokez', backgroundFrom: '#FFD34D', backgroundTo: '#FF8A3D', textColor: '', buttonBgColor: '', buttonTextColor: '',
   viewAllStyle: 'button',
   titleAlign: 'left',
   appearance: { ...DEFAULT_APPEARANCE },
@@ -115,6 +233,9 @@ export default function HomeSectionsPage() {
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [showGallery, setShowGallery] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [tilePickerSlug, setTilePickerSlug] = useState('');
+  const [tilePickerSearch, setTilePickerSearch] = useState('');
 
   const load = async () => {
     try {
@@ -160,6 +281,9 @@ export default function HomeSectionsPage() {
     setProductSearch('');
     setForm(emptyForm(k));
     setShowGallery(false);
+    setPreviewOpen(false);
+    setTilePickerSlug('');
+    setTilePickerSearch('');
     setShowModal(true);
   };
 
@@ -175,6 +299,8 @@ export default function HomeSectionsPage() {
       categorySlugs: slugs,
       productIds: Array.isArray(cfg.productIds) ? cfg.productIds : [],
       productId: cfg.productId || '',
+      featuredProductIds: (Array.isArray(cfg.featuredProductIds) && cfg.featuredProductIds.length
+        ? cfg.featuredProductIds : (cfg.productId ? [cfg.productId] : [])).slice(0, 3),
       excludeProductIds: Array.isArray(cfg.excludeProductIds) ? cfg.excludeProductIds : [],
       limit: cfg.limit != null ? String(cfg.limit) : '',
       maxPrice: cfg.maxPrice != null ? String(cfg.maxPrice) : '30',
@@ -186,11 +312,19 @@ export default function HomeSectionsPage() {
       sort: cfg.sort || 'catalogue',
       imageUrl: cfg.imageUrl || '',
       buttonText: cfg.buttonText || (cfg as any).cta || '',
+      searchKeyword: cfg.searchKeyword || '',
+      categoryTileProducts: cfg.categoryTileProducts || {},
       href: cfg.href || '',
       alt: cfg.alt || '',
       visibilityRule: s.visibilityRule || 'always',
       aspectRatio: cfg.aspectRatio || '16/5',
       buttonColor: cfg.buttonColor || 'white',
+      backgroundStyle: cfg.backgroundStyle || 'gokez',
+      backgroundFrom: cfg.backgroundFrom || '#FFD34D',
+      backgroundTo: cfg.backgroundTo || '#FF8A3D',
+      textColor: cfg.textColor || '',
+      buttonBgColor: cfg.buttonBgColor || '',
+      buttonTextColor: cfg.buttonTextColor || '',
       viewAllStyle: cfg.viewAllStyle === 'bar' || cfg.viewAllStyle === 'none' ? cfg.viewAllStyle : 'button',
       titleAlign: cfg.titleAlign === 'center' ? 'center' : 'left',
       appearance: {
@@ -209,6 +343,9 @@ export default function HomeSectionsPage() {
       },
     });
     setShowGallery(false);
+    setPreviewOpen(false);
+    setTilePickerSlug('');
+    setTilePickerSearch('');
     setShowModal(true);
   };
 
@@ -228,6 +365,7 @@ export default function HomeSectionsPage() {
           categorySlugs: form.categorySlugs,
           productIds: form.kind === 'fresh' ? [] : form.productIds,
           productId: (form.kind === 'banner' || form.kind === 'promo_banner') ? (form.productId || null) : null,
+          featuredProductIds: form.kind === 'promo_banner' ? form.featuredProductIds.slice(0, 3) : undefined,
           excludeProductIds: form.kind === 'fresh' ? [] : form.excludeProductIds,
           limit: limitNum != null && Number.isFinite(limitNum) ? limitNum : null,
           maxPrice: form.kind === 'below_30' && Number(form.maxPrice) > 0 ? Number(form.maxPrice) : null,
@@ -235,11 +373,23 @@ export default function HomeSectionsPage() {
           fallback: form.fallback,
           sort: form.sort,
       imageUrl: (form.imageUrl||'').trim() || null,
-      href: (form.href||'').trim() || null,
+      href: form.kind === 'promo_banner' ? null : ((form.href||'').trim() || null),
       alt: (form.alt||'').trim() || null,
       buttonText: ((form as any).buttonText||'').trim() || null,
+      searchKeyword: form.kind === 'promo_banner' ? (form.searchKeyword||'').trim() || null : undefined,
+      categoryTileProducts: form.kind === 'category_tiles' ? Object.fromEntries(
+        Object.entries(form.categoryTileProducts || {})
+          .map(([slug, ids]) => [String(slug).toLowerCase(), (ids || []).slice(0, 4)])
+          .filter(([, ids]) => (ids as string[]).length > 0)
+      ) : undefined,
       aspectRatio: (form as any).aspectRatio || '16/5',
       buttonColor: (form as any).buttonColor || 'white',
+      backgroundStyle: form.kind === 'promo_banner' ? form.backgroundStyle : undefined,
+      backgroundFrom: form.kind === 'promo_banner' && form.backgroundStyle === 'custom' ? form.backgroundFrom : undefined,
+      backgroundTo: form.kind === 'promo_banner' && form.backgroundStyle === 'custom' ? form.backgroundTo : undefined,
+      textColor: form.kind === 'promo_banner' ? (form.textColor || undefined) : undefined,
+      buttonBgColor: form.kind === 'promo_banner' ? (form.buttonBgColor || undefined) : undefined,
+      buttonTextColor: form.kind === 'promo_banner' ? (form.buttonTextColor || undefined) : undefined,
       viewAllStyle: form.viewAllStyle || 'button',
       titleAlign: form.titleAlign || 'left',
       appearance: {
@@ -332,6 +482,9 @@ export default function HomeSectionsPage() {
   const activeKind = KINDS.find(k => k.key === form.kind);
   const selectedProducts = form.productIds.map((id: string) => products.find((product: any) => product.id === id)).filter(Boolean);
   const selectedBannerProduct = form.productId ? products.find((product: any) => product.id === form.productId) : null;
+  const selectedFeatureProducts = form.featuredProductIds
+    .map((id: string) => products.find((product: any) => product.id === id))
+    .filter(Boolean) as any[];
   const filteredProducts = products
     .filter((product: any) => (product.name || '').toLowerCase().includes(productSearch.trim().toLowerCase()))
     .slice(0, 80);
@@ -448,7 +601,7 @@ export default function HomeSectionsPage() {
               <button onClick={() => setShowGallery(false)} className="p-2 rounded-xl bg-red-50 dark:bg-red-900/20"><X className="w-4 h-4 text-red-500" /></button>
             </div>
             <div className="p-5 grid grid-cols-2 gap-2">
-              {KINDS.map(k => (
+              {KINDS.filter(k => k.key !== 'banner').map(k => (
                 <button key={k.key} onClick={() => openCreate(k.key)} className="text-left p-3 rounded-xl border border-gray-200 dark:border-slate-600 hover:border-emerald-400 hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10">
                   <k.icon className="w-4 h-4 text-emerald-500 mb-1" />
                   <p className="text-sm font-semibold text-gray-900 dark:text-white">{k.label}</p>
@@ -533,7 +686,78 @@ export default function HomeSectionsPage() {
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] text-gray-400 mt-1">Leave empty to use all categories.</p>
+                  <p className="text-[11px] text-gray-400 mt-1">Leave empty to use all categories (up to the Limit below).{form.kind === 'category_tiles' ? ' Card order follows the Categories page.' : ''}</p>
+                </div>
+              )}
+
+              {form.kind === 'category_tiles' && (
+                <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-600 space-y-2">
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300">Photos in each category card <span className="text-gray-400">(4 each, optional)</span></label>
+                  <p className="text-[11px] text-gray-400">Leave empty to show the first 4 products of that category. Pick exact products to control the 2×2 photo collage.</p>
+                  {[...(form.categorySlugs.length ? form.categorySlugs : categories.slice(0, 8).map((c: any) => c.slug))]
+                    .sort((a: string, b: string) => categories.findIndex((c: any) => c.slug === a) - categories.findIndex((c: any) => c.slug === b))
+                    .map((slug: string) => {
+                    const cat = categories.find((c: any) => c.slug === slug);
+                    if (!cat) return null;
+                    const ids = form.categoryTileProducts[slug] || [];
+                    const open = tilePickerSlug === slug;
+                    return (
+                      <div key={slug} className="rounded-lg border border-gray-100 dark:border-slate-700 p-2">
+                        <div className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-gray-900 dark:text-white">{cat.name}</span>
+                          <div className="flex items-center">
+                            {ids.map((id: string) => {
+                              const p = products.find((x: any) => x.id === id);
+                              if (!p) return null;
+                              return (
+                                <span key={id} className="relative">
+                                  <SmartImage src={p.photoUrl} className="h-6 w-6 rounded border-2 border-white object-cover" imgClassName="object-cover" fallback={<div className="h-6 w-6 rounded bg-gray-100" />} />
+                                  <button type="button" onClick={() => setForm(f => {
+                                    const next = (f.categoryTileProducts[slug] || []).filter(x => x !== id);
+                                    const map = { ...f.categoryTileProducts };
+                                    if (next.length) map[slug] = next; else delete map[slug];
+                                    return { ...f, categoryTileProducts: map };
+                                  })} className="absolute -right-1 -top-1 rounded-full bg-red-500 text-white"><X className="h-2.5 w-2.5" /></button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                          <button type="button" onClick={() => { setTilePickerSlug(open ? '' : slug); setTilePickerSearch(''); }} className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">{open ? 'Done' : (ids.length ? `${ids.length}/4` : 'Choose 4')}</button>
+                        </div>
+                        {open && (
+                          <div className="mt-2">
+                            <div className="relative mb-2">
+                              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                              <input value={tilePickerSearch} onChange={e => setTilePickerSearch(e.target.value)} className={`${inp} pl-9`} placeholder={`Search products in ${cat.name}...`} />
+                            </div>
+                            <div className="max-h-36 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-100 dark:divide-slate-700 dark:border-slate-700">
+                              {products.filter((p: any) => (!p.categoryId || p.categoryId === cat.id) && (p.name || '').toLowerCase().includes(tilePickerSearch.trim().toLowerCase())).slice(0, 60).map((p: any) => {
+                                const selected = ids.includes(p.id);
+                                const full = ids.length >= 4 && !selected;
+                                return (
+                                  <button key={p.id} type="button" onClick={() => setForm(f => {
+                                    const cur = f.categoryTileProducts[slug] || [];
+                                    const next = selected ? cur.filter(x => x !== p.id) : (full ? cur : [...cur, p.id]);
+                                    const map = { ...f.categoryTileProducts };
+                                    if (next.length) map[slug] = next; else delete map[slug];
+                                    return { ...f, categoryTileProducts: map };
+                                  })} className="flex w-full items-center gap-2 px-2 py-1.5 text-left">
+                                    <SmartImage src={p.photoUrl} className="h-7 w-7 flex-shrink-0 rounded-lg" imgClassName="object-cover" fallback={<div className="h-7 w-7 rounded-lg bg-gray-100 dark:bg-slate-700" />} />
+                                    <span className="min-w-0 flex-1 truncate text-xs text-gray-900 dark:text-white">{p.name}</span>
+                                    {selected && <span className="text-[10px] font-semibold text-emerald-600">Selected</span>}
+                                    {!selected && full && <span className="text-[10px] text-gray-400">Max 4</span>}
+                                  </button>
+                                );
+                              })}
+                              {products.filter((p: any) => (!p.categoryId || p.categoryId === cat.id) && (p.name || '').toLowerCase().includes(tilePickerSearch.trim().toLowerCase())).length === 0 && (
+                                <p className="px-3 py-3 text-[11px] text-gray-400">No products match your search.</p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -541,75 +765,153 @@ export default function HomeSectionsPage() {
                 <div className="space-y-2">
                   {(form.kind === 'banner' || form.kind === 'promo_banner') && (
                     <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-600">
-                      <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-slate-300">Featured product <span className="text-gray-400">(optional)</span></label>
-                      {selectedBannerProduct ? (
-                        <div className="mb-2 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-2 py-1.5 dark:border-emerald-800 dark:bg-emerald-900/20">
-                          <SmartImage src={selectedBannerProduct.photoUrl} className="h-8 w-8 flex-shrink-0 rounded-lg" imgClassName="object-cover" fallback={<div className="h-8 w-8 rounded-lg bg-gray-100 dark:bg-slate-700" />} />
-                          <span className="min-w-0 flex-1 truncate text-xs text-gray-900 dark:text-white">{selectedBannerProduct.name}</span>
-                          <button type="button" onClick={() => setForm(f => ({ ...f, productId: '' }))}><X className="h-3.5 w-3.5 text-red-400" /></button>
+                      <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-slate-300">
+                        {form.kind === 'promo_banner' ? 'Featured products' : 'Featured product'} <span className="text-gray-400">(optional{form.kind === 'promo_banner' ? ', up to 3' : ''})</span>
+                      </label>
+                      {(form.kind === 'promo_banner' ? selectedFeatureProducts : (selectedBannerProduct ? [selectedBannerProduct] : [])).map((p: any, index: number) => (
+                        <div key={p.id} className="mb-2 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-2 py-1.5 dark:border-emerald-800 dark:bg-emerald-900/20">
+                          <SmartImage src={p.photoUrl} className="h-8 w-8 flex-shrink-0 rounded-lg" imgClassName="object-cover" fallback={<div className="h-8 w-8 rounded-lg bg-gray-100 dark:bg-slate-700" />} />
+                          <span className="min-w-0 flex-1 truncate text-xs text-gray-900 dark:text-white">
+                            {form.kind === 'promo_banner' && <span className="mr-1 font-semibold text-emerald-700 dark:text-emerald-400">#{index + 1}{index === 0 ? ' (rightmost)' : ''}</span>}
+                            {p.name}
+                          </span>
+                          <button type="button" onClick={() => setForm(f => {
+                            if (f.kind === 'banner') return { ...f, productId: '' };
+                            const next = f.featuredProductIds.filter((id: string) => id !== p.id);
+                            return { ...f, featuredProductIds: next, productId: next[0] || '' };
+                          })}><X className="h-3.5 w-3.5 text-red-400" /></button>
                         </div>
-                      ) : (
-                        <p className="mb-2 text-[11px] text-gray-400">Choose a product to use its photo and open its detail page by default.</p>
+                      ))}
+                      {((form.kind === 'promo_banner' ? form.featuredProductIds.length : (selectedBannerProduct ? 1 : 0)) === 0) && (
+                        <p className="mb-2 text-[11px] text-gray-400">
+                          {form.kind === 'promo_banner'
+                            ? 'Pick up to 3 products. Their photos appear on the right side of the banner, first pick rightmost; tapping them opens the first pick.'
+                            : 'Choose a product to use its photo and open its detail page by default.'}
+                        </p>
                       )}
                       <div className="relative mb-2">
                         <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
                         <input value={productSearch} onChange={e => setProductSearch(e.target.value)} className={`${inp} pl-9`} placeholder="Search product for this banner..." />
                       </div>
                       <div className="max-h-36 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-100 dark:divide-slate-700 dark:border-slate-700">
-                        {filteredProducts.map((p: any) => (
-                          <button key={p.id} type="button" onClick={() => setForm(f => ({ ...f, productId: p.id, imageUrl: '' }))} className="flex w-full items-center gap-2 px-2 py-1.5 text-left">
-                            <SmartImage src={p.photoUrl} className="h-7 w-7 flex-shrink-0 rounded-lg" imgClassName="object-cover" fallback={<div className="h-7 w-7 rounded-lg bg-gray-100 dark:bg-slate-700" />} />
-                            <span className="min-w-0 flex-1 truncate text-xs text-gray-900 dark:text-white">{p.name}</span>
-                            {form.productId === p.id && <span className="text-[10px] font-semibold text-emerald-600">Selected</span>}
-                          </button>
-                        ))}
+                        {filteredProducts.map((p: any) => {
+                          const isSelected = form.kind === 'banner' ? form.productId === p.id : form.featuredProductIds.includes(p.id);
+                          const atMax = form.kind === 'promo_banner' && form.featuredProductIds.length >= 3;
+                          return (
+                            <button key={p.id} type="button" onClick={() => setForm(f => {
+                              if (f.kind === 'banner') return { ...f, productId: p.id, imageUrl: '' };
+                              if (f.featuredProductIds.includes(p.id)) {
+                                const next = f.featuredProductIds.filter((id: string) => id !== p.id);
+                                return { ...f, featuredProductIds: next, productId: next[0] || '' };
+                              }
+                              if (f.featuredProductIds.length >= 3) return f;
+                              const next = [...f.featuredProductIds, p.id];
+                              return { ...f, featuredProductIds: next, productId: next[0], imageUrl: '' };
+                            })} className="flex w-full items-center gap-2 px-2 py-1.5 text-left">
+                              <SmartImage src={p.photoUrl} className="h-7 w-7 flex-shrink-0 rounded-lg" imgClassName="object-cover" fallback={<div className="h-7 w-7 rounded-lg bg-gray-100 dark:bg-slate-700" />} />
+                              <span className="min-w-0 flex-1 truncate text-xs text-gray-900 dark:text-white">{p.name}</span>
+                              {isSelected && <span className="text-[10px] font-semibold text-emerald-600">Selected{form.kind === 'promo_banner' ? ` #${form.featuredProductIds.indexOf(p.id) + 1}` : ''}</span>}
+                              {!isSelected && atMax && <span className="text-[10px] text-gray-400">Max 3</span>}
+                            </button>
+                          );
+                        })}
                         {filteredProducts.length === 0 && <p className="px-3 py-3 text-[11px] text-gray-400">No products match your search.</p>}
                       </div>
                     </div>
                   )}
-                  <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Image URL</label><input value={form.imageUrl || ''} onChange={e => setForm((f:any) => ({...f, imageUrl: e.target.value}))} className={inp} placeholder="https://..." /></div>
-                  <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Or upload image</label><input type="file" accept="image/*" disabled={uploadingImage} onChange={e => handleImageUpload(e.target.files?.[0] || null)} className={inp} /></div>
+                  {form.kind === 'promo_banner' && (
+                    <div className="rounded-xl border border-gray-200 p-3 dark:border-slate-600 space-y-3">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-slate-300">Background color / gradient</label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {PROMO_BACKGROUNDS.map(bg => (
+                            <button key={bg.key} type="button" onClick={() => setForm(f => ({
+                              ...f, backgroundStyle: bg.key, textColor: '', buttonBgColor: '', buttonTextColor: '',
+                            }))} className={`rounded-lg border-2 px-2 py-2 text-[10px] font-semibold transition-all ${form.backgroundStyle === bg.key ? 'border-emerald-500 ring-2 ring-emerald-200' : 'border-transparent hover:border-gray-300'}`} style={{ background: bg.gradient, color: bg.textColor }}>
+                              {bg.label}
+                            </button>
+                          ))}
+                          <button type="button" onClick={() => setForm(f => ({ ...f, backgroundStyle: 'custom' }))} className={`rounded-lg border-2 px-2 py-2 text-[10px] font-semibold ${form.backgroundStyle === 'custom' ? 'border-emerald-500 ring-2 ring-emerald-200' : 'border-gray-200 dark:border-slate-600'}`}>
+                            Custom gradient
+                          </button>
+                        </div>
+                        {form.backgroundStyle === 'custom' && (
+                          <div className="mt-2 flex items-center gap-3">
+                            <label className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-slate-300">From <input type="color" value={form.backgroundFrom} onChange={e => setForm(f => ({ ...f, backgroundFrom: e.target.value }))} className="h-8 w-10 cursor-pointer rounded border border-gray-200 bg-transparent" /></label>
+                            <label className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-slate-300">To <input type="color" value={form.backgroundTo} onChange={e => setForm(f => ({ ...f, backgroundTo: e.target.value }))} className="h-8 w-10 cursor-pointer rounded border border-gray-200 bg-transparent" /></label>
+                          </div>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <label className="text-[11px] font-semibold text-gray-700 dark:text-slate-300">Text color
+                          <input type="color" value={form.textColor || (PROMO_BACKGROUNDS.find(b => b.key === form.backgroundStyle)?.textColor || '#FFFFFF')} onChange={e => setForm(f => ({ ...f, textColor: e.target.value }))} className="mt-1 block h-8 w-full cursor-pointer rounded border border-gray-200 bg-transparent" />
+                        </label>
+                        <label className="text-[11px] font-semibold text-gray-700 dark:text-slate-300">Button color
+                          <input type="color" value={form.buttonBgColor || (PROMO_BACKGROUNDS.find(b => b.key === form.backgroundStyle)?.buttonBgColor || '#FFFFFF')} onChange={e => setForm(f => ({ ...f, buttonBgColor: e.target.value }))} className="mt-1 block h-8 w-full cursor-pointer rounded border border-gray-200 bg-transparent" />
+                        </label>
+                        <label className="text-[11px] font-semibold text-gray-700 dark:text-slate-300">Button text
+                          <input type="color" value={form.buttonTextColor || (PROMO_BACKGROUNDS.find(b => b.key === form.backgroundStyle)?.buttonTextColor || '#1B2B1A')} onChange={e => setForm(f => ({ ...f, buttonTextColor: e.target.value }))} className="mt-1 block h-8 w-full cursor-pointer rounded border border-gray-200 bg-transparent" />
+                        </label>
+                      </div>
+                      <details className="text-xs text-gray-500 dark:text-slate-400">
+                        <summary className="cursor-pointer font-semibold text-gray-700 dark:text-slate-300">Optional background image (overrides gradient)</summary>
+                        <div className="mt-2 space-y-2">
+                          <input value={form.imageUrl || ''} onChange={e => setForm((f:any) => ({...f, imageUrl: e.target.value}))} className={inp} placeholder="https://..." />
+                          <input type="file" accept="image/*" disabled={uploadingImage} onChange={e => handleImageUpload(e.target.files?.[0] || null)} className={inp} />
+                        </div>
+                      </details>
+                    </div>
+                  )}
+                  {form.kind !== 'promo_banner' && (
+                    <>
+                      <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Image URL</label><input value={form.imageUrl || ''} onChange={e => setForm((f:any) => ({...f, imageUrl: e.target.value}))} className={inp} placeholder="https://..." /></div>
+                      <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Or upload image</label><input type="file" accept="image/*" disabled={uploadingImage} onChange={e => handleImageUpload(e.target.files?.[0] || null)} className={inp} /></div>
+                    </>
+                  )}
                   <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Button text</label><input value={(form as any).buttonText || ''} onChange={e => setForm((f:any) => ({...f, buttonText: e.target.value} as any))} className={inp} placeholder={form.kind === 'referral_banner' ? 'Share' : 'Shop now'} /></div>
+                  {form.kind === 'promo_banner' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Catalog search keyword <span className="text-gray-400">(hidden on app banner)</span></label>
+                      <input value={form.searchKeyword} onChange={e => setForm(f => ({ ...f, searchKeyword: e.target.value }))} className={inp} placeholder="e.g. Ashirwad" maxLength={100} />
+                      <p className="mt-1 text-[11px] text-gray-400">“Shop now” opens catalog search with this keyword (e.g. all Ashirwad products). Leave empty to open the first featured product instead.</p>
+                    </div>
+                  )}
                   <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Aspect ratio</label><select value={(form as any).aspectRatio || '16/5'} onChange={e => setForm((f:any) => ({...f, aspectRatio: e.target.value} as any))} className={inp}><option value="16/5">16:5 (wide)</option><option value="16/4">16:4</option><option value="16/3">16:3</option><option value="4/1">4:1 (narrow)</option></select></div>
-                  <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Button color</label><select value={(form as any).buttonColor || 'white'} onChange={e => setForm((f:any) => ({...f, buttonColor: e.target.value} as any))} className={inp}><option value="white">White</option><option value="banner">Banner color</option></select></div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Link {form.kind === 'promo_banner' ? '(for button)' : '(optional)'}</label>
-                    <select value={(form.href && (form.href.startsWith('#') || form.href.startsWith('/category/'))) ? form.href : (form.href ? 'custom' : '')} onChange={e => {
-                      const v = e.target.value;
-                      if (v === 'custom') setForm((f:any) => ({...f, href: f.href?.startsWith('#') || f.href?.startsWith('/category/') ? '' : f.href}));
-                      else setForm((f:any) => ({...f, href: v}));
-                    }} className={inp}>
-                      <option value="">None</option>
-                      <option value="#categories">All Categories</option>
-                      <option value="#catalog">Catalog</option>
-                      <option value="#cart">Cart</option>
-                      {categories?.map((c:any)=> (<option key={c.id} value={`/category/${c.slug}`}>Category: {c.name}</option>))}
-                      <option value="custom">Custom URL</option>
-                    </select>
-                    {form.href && !String(form.href).startsWith('#') && !String(form.href).startsWith('/category/') && <input value={form.href} onChange={e => setForm((f:any) => ({...f, href: e.target.value}))} className={`${inp} mt-2`} placeholder="https://..." />}
-                    {(form.kind === 'banner' || form.kind === 'promo_banner') && form.productId && !form.href && <p className="mt-1 text-[11px] text-gray-400">Leave empty to open the featured product automatically.</p>}
-                    {form.kind === 'promo_banner' && <p className="mt-1 text-[11px] text-gray-400">Button shows when Button text and Link are set (e.g. “Shop now”).</p>}
-                  </div>
+                  {form.kind !== 'promo_banner' && <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Button color</label><select value={(form as any).buttonColor || 'white'} onChange={e => setForm((f:any) => ({...f, buttonColor: e.target.value} as any))} className={inp}><option value="white">White</option><option value="banner">Banner color</option></select></div>}
+                  {form.kind !== 'promo_banner' && (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Link (optional)</label>
+                      <select value={(form.href && (form.href.startsWith('#') || form.href.startsWith('/category/'))) ? form.href : (form.href ? 'custom' : '')} onChange={e => {
+                        const v = e.target.value;
+                        if (v === 'custom') setForm((f:any) => ({...f, href: f.href?.startsWith('#') || f.href?.startsWith('/category/') ? '' : f.href}));
+                        else setForm((f:any) => ({...f, href: v}));
+                      }} className={inp}>
+                        <option value="">None</option>
+                        <option value="#categories">All Categories</option>
+                        <option value="#catalog">Catalog</option>
+                        <option value="#cart">Cart</option>
+                        {categories?.map((c:any)=> (<option key={c.id} value={`/category/${c.slug}`}>Category: {c.name}</option>))}
+                        <option value="custom">Custom URL</option>
+                      </select>
+                      {form.href && !String(form.href).startsWith('#') && !String(form.href).startsWith('/category/') && <input value={form.href} onChange={e => setForm((f:any) => ({...f, href: e.target.value}))} className={`${inp} mt-2`} placeholder="https://..." />}
+                      {form.kind === 'banner' && form.productId && !form.href && <p className="mt-1 text-[11px] text-gray-400">Leave empty to open the featured product automatically.</p>}
+                    </div>
+                  )}
+                  {form.kind === 'promo_banner' && <p className="text-[11px] text-gray-400">“Shop now” opens the catalog search keyword above, or the first featured product when no keyword is set. Add multiple Promo banner cards to show them in an autoplay slideshow.</p>}
                 </div>
               )}
 
               {(form.kind === 'referral_banner' || form.kind === 'promo_banner') && (
                 <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-3">
-                  <p className="mb-2 text-xs font-semibold text-gray-700 dark:text-slate-300">Preview</p>
-                  <div className="relative w-full overflow-hidden rounded-lg bg-gradient-to-r from-gokez-700 to-gokez-500" style={{ aspectRatio: (form as any).aspectRatio || '16/5' }}>
-                    <div className="absolute inset-0 flex items-center justify-between px-4">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-bold text-white">{form.title || (form.kind === 'referral_banner' ? 'Refer & Earn' : 'Promo title')}</p>
-                          {form.kind === 'referral_banner' && <span className="rounded-full bg-white/25 px-2.5 py-0.5 font-mono text-xs font-bold text-white">Code: SHH657</span>}
-                        </div>
-                        {form.subtitle && <p className="mt-0.5 text-xs text-white/90">{form.subtitle}</p>}
-                      </div>
-                      <button className={`rounded-lg px-3 py-1.5 text-xs font-bold ${(form as any).buttonColor === 'banner' ? 'bg-gokez-700 text-white' : 'bg-white text-gokez-800'}`}>{(form as any).buttonText || (form.kind === 'referral_banner' ? 'Share' : 'Shop now')}</button>
-                    </div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-xs font-semibold text-gray-700 dark:text-slate-300">Preview</p>
+                    <button type="button" onClick={() => setPreviewOpen(true)} className="text-[11px] font-semibold text-emerald-600 hover:underline dark:text-emerald-400">Open full preview</button>
                   </div>
+                  <PromoCardPreview form={form} featuredProducts={selectedFeatureProducts} />
                 </div>
               )}
+
+              {form.kind === 'category_tiles' && <CategoryTilesPreview form={form} categories={categories} products={products} />}
 
               {form.kind === 'below_30' && (
                 <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-3">
@@ -809,6 +1111,14 @@ export default function HomeSectionsPage() {
                 <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Limit</label><input value={form.limit} onChange={e => setForm(f => ({...f, limit: e.target.value}))} className={inp} placeholder="e.g. 10" /></div>
               </div>
 
+              {form.kind === 'category_tiles' && (
+                <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">“See all” button</label>
+                  <select value={form.viewAllStyle} onChange={e => setForm(f => ({ ...f, viewAllStyle: e.target.value as 'button' | 'none' }))} className={inp}>
+                    <option value="button">Show “See all”</option>
+                    <option value="none">Hide “See all”</option>
+                  </select>
+                </div>
+              )}
               {!['banner','promo_banner','referral_banner','fresh','category_tiles'].includes(form.kind) && (
                 <div><label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">“View all” button style</label>
                   <select value={form.viewAllStyle} onChange={e => setForm(f => ({ ...f, viewAllStyle: e.target.value as 'button' | 'bar' | 'none' }))} className={inp}>
@@ -832,8 +1142,29 @@ export default function HomeSectionsPage() {
             </div>
             <div className="px-5 py-4 border-t border-gray-100 dark:border-slate-700 flex items-center gap-2 flex-shrink-0">
               <button onClick={() => setShowModal(false)} className="flex-1 py-2.5 text-sm font-semibold text-gray-700 dark:text-slate-200 bg-gray-100 dark:bg-slate-700 rounded-xl">Cancel</button>
+              {(form.kind === 'promo_banner' || form.kind === 'referral_banner') && (
+                <button type="button" onClick={() => setPreviewOpen(true)} className="flex-1 py-2.5 text-sm font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 rounded-xl">Preview</button>
+              )}
               <button onClick={handleSave} disabled={saving} className="flex-1 py-2.5 text-sm font-semibold text-white bg-emerald-500 rounded-xl disabled:opacity-50">{saving ? 'Saving...' : editing ? 'Save' : 'Add shelf'}</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showModal && previewOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4" onClick={() => setPreviewOpen(false)}>
+          <div className="w-full max-w-3xl rounded-2xl bg-white p-5 shadow-2xl dark:bg-slate-800" onClick={e => e.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <p className="text-sm font-bold text-gray-900 dark:text-white">Banner preview</p>
+                <p className="text-[11px] text-gray-400">Exact 16:5 card as shown on the home slideshow.</p>
+              </div>
+              <button type="button" onClick={() => setPreviewOpen(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-700"><X className="h-4 w-4" /></button>
+            </div>
+            <PromoCardPreview form={form} featuredProducts={selectedFeatureProducts} />
+            {form.kind === 'promo_banner' && (
+              <p className="mt-3 text-[11px] text-gray-400">Tap “{form.buttonText || 'Shop now'}” to {form.searchKeyword ? `search the catalog for “${form.searchKeyword}”` : `open ${selectedFeatureProducts[0]?.name || 'the first featured product'}`}; tap the featured product images to open {selectedFeatureProducts[0]?.name || 'the first featured product'}.</p>
+            )}
           </div>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { Category, HomeSection, Product } from '../services/api';
 import ProductCard, { getDiscountedPrice } from './ProductCard';
@@ -22,7 +22,8 @@ export function resolveSectionItems(
   products: Product[],
   categories: Category[],
 ): Product[] {
-  if (section.kind === 'referral_banner' || section.kind === 'on_demand') return [];
+  if (section.kind === 'referral_banner' || section.kind === 'promo_banner' || section.kind === 'category_tiles') return [{ id: section.id } as Product];
+  if (section.kind === 'on_demand') return [];
 
   if (Array.isArray((section as any).items) && (section as any).items.length) {
     const byId = new Map(products.map(p => [p.id, p]));
@@ -145,15 +146,39 @@ function normalizeOnDemandBanner(section: HomeSection, products: Product[]): Hom
   };
 }
 
-export function BannerSlider({ count, children }: { count: number; children: React.ReactNode }) {
+export function BannerSlider({ count, children, autoPlayMs = 0 }: { count: number; children: React.ReactNode; autoPlayMs?: number }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
   const step = () => {
     const first = trackRef.current?.firstElementChild as HTMLElement | undefined;
     return first ? first.offsetWidth + 12 : 0;
   };
+  const goTo = (index: number) => {
+    const el = trackRef.current;
+    const s = step();
+    if (!el || s <= 0 || count < 1) return;
+    const next = ((index % count) + count) % count;
+    el.scrollTo({ left: next * s, behavior: 'smooth' });
+    setActive(next);
+  };
+  useEffect(() => {
+    if (!autoPlayMs || count < 2 || paused) return;
+    const s = step();
+    if (s <= 0) return;
+    const next = (active + 1) % count;
+    const timer = window.setTimeout(() => goTo(next), autoPlayMs);
+    return () => window.clearTimeout(timer);
+  }, [active, autoPlayMs, count, paused]);
   return (
-    <div>
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onTouchStart={() => setPaused(true)}
+      onTouchEnd={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
       <div
         ref={trackRef}
         onScroll={() => {
@@ -172,7 +197,8 @@ export function BannerSlider({ count, children }: { count: number; children: Rea
               key={i}
               type="button"
               aria-label={`Go to banner ${i + 1}`}
-              onClick={() => trackRef.current?.scrollTo({ left: i * step(), behavior: 'smooth' })}
+              aria-current={active === i ? 'true' : undefined}
+              onClick={() => goTo(i)}
               className={`h-1.5 rounded-full transition-all ${active === i ? 'w-4 bg-gokez-700 dark:bg-gokez-400' : 'w-1.5 bg-gokez-200 dark:bg-slate-600'}`}
             />
           ))}
@@ -202,7 +228,7 @@ export function openBannerHref(href: string, onSelectCategory: (slug: string) =>
 }
 
 export default function HomeSections({ entries, categories, products, onViewAll, onSelectCategory }: HomeSectionsProps) {
-  // Group consecutive promo/referral banner cards into one horizontal slider (separate from top carousel).
+  // Group consecutive promo/referral banner cards into one slideshow (separate from top carousel).
   // All on-demand banners are gathered into a single slider at the first one's position.
   const groups: Array<{ kind: 'section'; entry: ResolvedSection } | { kind: 'promo_row'; entries: ResolvedSection[]; onDemand?: boolean }> = [];
   for (const entry of entries) {
@@ -250,12 +276,12 @@ export default function HomeSections({ entries, categories, products, onViewAll,
               <section key={`on-demand-banners-${visible.map(v => v.section.id).join('-')}`}>
                 {heading}
                 {banners.length === 1 ? (
-                  <ReferralBanner section={banners[0]} />
+                  <ReferralBanner section={banners[0]} products={products} />
                 ) : (
-                  <BannerSlider count={banners.length}>
+                  <BannerSlider count={banners.length} autoPlayMs={4500}>
                     {banners.map(banner => (
                       <div key={banner.id} className="w-[88%] min-w-[88%] snap-start sm:w-[70%] sm:min-w-[70%]">
-                        <ReferralBanner section={banner} />
+                        <ReferralBanner section={banner} products={products} />
                       </div>
                     ))}
                   </BannerSlider>
@@ -264,15 +290,17 @@ export default function HomeSections({ entries, categories, products, onViewAll,
             );
           }
           if (visible.length === 1) {
-            return <ReferralBanner key={visible[0].section.id} section={visible[0].section} />;
+            return <ReferralBanner key={visible[0].section.id} section={visible[0].section} products={products} />;
           }
           return (
-            <section key={`promo-row-${visible.map(v => v.section.id).join('-')}`} className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-hide snap-x snap-mandatory">
-              {visible.map(({ section }) => (
-                <div key={section.id} className="w-[88%] min-w-[88%] snap-start sm:w-[70%] sm:min-w-[70%]">
-                  <ReferralBanner section={section} />
-                </div>
-              ))}
+            <section key={`promo-row-${visible.map(v => v.section.id).join('-')}`}>
+              <BannerSlider count={visible.length} autoPlayMs={4500}>
+                {visible.map(({ section }) => (
+                  <div key={section.id} className="w-[88%] min-w-[88%] snap-start sm:w-[70%] sm:min-w-[70%]">
+                    <ReferralBanner section={section} products={products} />
+                  </div>
+                ))}
+              </BannerSlider>
             </section>
           );
         }
@@ -282,10 +310,9 @@ export default function HomeSections({ entries, categories, products, onViewAll,
         const isBanner = kind === 'banner' || layout === 'hero';
         const isTiles = kind === 'category_tiles' || layout === 'tiles';
         const visibleItems = items;
-        const canViewAll = !isTiles;
 
         if (kind === 'referral_banner') {
-          return <ReferralBanner key={section.id} section={section} />;
+          return <ReferralBanner key={section.id} section={section} products={products} />;
         }
 
         const viewAllLabel = section.badge || 'View all';
@@ -337,10 +364,10 @@ export default function HomeSections({ entries, categories, products, onViewAll,
         }
 
         const rawViewAllStyle = (section.config as any)?.viewAllStyle;
-        const viewAllStyle = rawViewAllStyle === 'bar' || rawViewAllStyle === 'none' ? rawViewAllStyle : 'button';
+        const viewAllStyle = rawViewAllStyle === 'bar' || rawViewAllStyle === 'none' ? rawViewAllStyle : (isTiles ? 'none' : 'button');
         const titleAlign = (section.config as any)?.titleAlign === 'center' ? 'center' : 'left';
-        const showTopViewAll = canViewAll && viewAllStyle === 'button' && titleAlign !== 'center';
-        const showBottomViewAll = canViewAll && (viewAllStyle === 'bar' || (viewAllStyle === 'button' && titleAlign === 'center')) && visibleItems.length > 0;
+        const showTopViewAll = viewAllStyle === 'button' && titleAlign !== 'center';
+        const showBottomViewAll = (viewAllStyle === 'bar' || (viewAllStyle === 'button' && titleAlign === 'center')) && visibleItems.length > 0;
         const content = (
           <>
             <SectionHeading
@@ -357,28 +384,56 @@ export default function HomeSections({ entries, categories, products, onViewAll,
 
             <div className="mt-6">
             {isTiles ? (
-              <div className={`grid ${gridCols(section)} gap-2.5`}>
-                {(section.config?.categorySlugs && section.config.categorySlugs.length ? section.config.categorySlugs : categories.slice(0, 6).map(c => c.slug)).map((slug: string) => {
-                  const cat = categories.find(c => String(c.slug).toLowerCase() === String(slug).toLowerCase());
-                  if (!cat) return null;
-                  const imageUrl = cat.icon?.startsWith('/') || cat.icon?.startsWith('http') ? cat.icon : null;
-                  return (
-                    <button
-                      key={slug}
-                      type="button"
-                      onClick={() => onSelectCategory(cat.slug)}
-                      className="group flex flex-col items-center gap-2 text-center focus-visible:outline-none"
-                    >
-                      <span className="mx-auto flex aspect-square w-full max-w-[120px] items-center justify-center overflow-hidden rounded-2xl bg-cream-100 ring-1 ring-black/5 transition-colors group-hover:ring-gokez-300 dark:bg-slate-700 dark:ring-white/10 dark:group-hover:ring-gokez-700">
-                        {imageUrl
-                          ? <img src={imageUrl} alt={cat.name} loading="lazy" className="h-full w-full object-contain" />
-                          : <span className="text-4xl leading-none" aria-hidden="true">{cat.icon || '🛒'}</span>}
-                      </span>
-                      <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-ink dark:text-white">{cat.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              (() => {
+                const activeProducts = products.filter(p => p.availabilityStatus !== 'hidden');
+                const byId = new Map(activeProducts.map(p => [p.id, p]));
+                const tileMap: any = (section.config as any)?.categoryTileProducts || {};
+                const configuredSlugs: string[] = section.config?.categorySlugs || [];
+                const categoryOrder = new Map(categories.map((c: any, i: number) => [String(c.slug).toLowerCase(), i]));
+                const tiles = [...(configuredSlugs.length ? configuredSlugs : categories.map(c => c.slug))]
+                  .sort((a: string, b: string) => (categoryOrder.get(String(a).toLowerCase()) ?? Infinity) - (categoryOrder.get(String(b).toLowerCase()) ?? Infinity))
+                  .map((slug: string) => {
+                    const cat = categories.find(c => String(c.slug).toLowerCase() === String(slug).toLowerCase());
+                    if (!cat) return null;
+                    const pickedIds: string[] = tileMap[String(cat.slug).toLowerCase()] || tileMap[cat.id] || [];
+                    const picked = (pickedIds.length
+                      ? pickedIds.map(id => byId.get(id))
+                      : activeProducts.filter(p => p.categoryId === cat.id)).filter(Boolean).slice(0, 4);
+                    return picked.length ? { cat, picked } : null;
+                  })
+                  .filter(Boolean)
+                  .slice(0, configuredSlugs.length ? undefined : (typeof section.config?.limit === 'number' && section.config.limit > 0 ? section.config.limit : 8));
+                return (
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+                    {tiles.map((tile: any) => {
+                      const slots = Array.from({ length: 4 }, (_, i) => tile.picked[i]?.photoUrl || null);
+                      return (
+                        <button
+                          key={tile.cat.slug}
+                          type="button"
+                          onClick={() => onSelectCategory(tile.cat.slug)}
+                          className="group relative flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-[22px] bg-gradient-to-b from-white to-slate-50 p-2 text-center shadow-[0_6px_0_#E2E8F0,0_12px_20px_rgba(15,23,42,0.12)] ring-1 ring-black/5 transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_0_#E2E8F0,0_16px_24px_rgba(15,23,42,0.16)] active:translate-y-1 active:shadow-[0_2px_0_#E2E8F0,0_4px_8px_rgba(15,23,42,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-400"
+                        >
+                          <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 top-1 h-1 rounded-full bg-white/80 blur-[1px]" />
+                          <span className="grid aspect-square w-full grid-cols-2 grid-rows-2 gap-1">
+                            {slots.map((url, i) => (
+                              <span key={i} className="relative overflow-hidden rounded-xl bg-white shadow-[0_2px_0_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-black/5">
+                                {url ? (
+                                  <img key={i} src={url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                                ) : (
+                                  <span className="flex h-full w-full items-center justify-center bg-slate-50 text-xl" aria-hidden="true">{i === 0 ? (tile.cat.icon || '🛒') : ''}</span>
+                                )}
+                                <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/3 bg-gradient-to-b from-white/20 to-transparent" />
+                              </span>
+                            ))}
+                          </span>
+                          <span className="w-full break-words px-1 text-[11px] font-bold leading-tight text-slate-900">{tile.cat.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()
             ) : layout === 'row' ? (
               <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1 scrollbar-hide md:mx-0 md:grid md:grid-cols-6 md:gap-2.5 md:overflow-visible md:px-0 md:pb-0">
                 {visibleItems.map((p: any) => (

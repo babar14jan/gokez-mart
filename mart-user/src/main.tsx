@@ -8,6 +8,7 @@ import PushOptInPrompt from './components/PushOptInPrompt';
 import NetworkStatus from './components/NetworkStatus';
 import { registerServiceWorker } from './services/push';
 import { isNativeAndroid } from './services/nativeApp';
+import { installScrollTapGuard } from './utils/scrollTapGuard';
 
 
 // The static block in index.html exists only for crawlers that do not run
@@ -15,6 +16,7 @@ import { isNativeAndroid } from './services/nativeApp';
 // removing it here guarantees the rendered DOM never contains that text or a
 // second <h1>. Done before render() so it is never in the DOM alongside the app.
 document.getElementById('seo-static')?.remove();
+installScrollTapGuard();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
