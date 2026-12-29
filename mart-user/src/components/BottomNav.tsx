@@ -42,11 +42,13 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
             className={`flex-1 flex flex-col items-center relative ${isDemand && !onDemandImgFailed ? 'justify-center' : 'justify-end gap-0.5 pb-1'} ${
               tab.selected
                 ? (isDemand ? 'text-purple-700 dark:text-purple-300' : 'text-[#087A43] dark:text-[#34B86A]')
-                : (isDemand ? 'text-purple-500 dark:text-purple-400' : 'text-gray-500 dark:text-slate-400')
+                : (isDemand ? 'text-purple-500 dark:text-purple-400' : 'text-[#9ca3af] dark:text-[#9ca3af]')
             }`}
           >
             {tab.id === 'categories' ? (
-              <CategoryGridIcon className="h-6 w-6" filled={tab.selected} />
+              <span className="mt-1 flex h-[26px] w-[26px] items-center justify-center">
+                <CategoryGridIcon className="h-6 w-6" filled={tab.selected} />
+              </span>
             ) : isDemand ? (
               onDemandImgFailed ? (
                 <Clock className="h-7 w-7" strokeWidth={tab.selected ? 2.4 : 2} />
@@ -54,15 +56,14 @@ export default function BottomNav({ active, onChange, onFreshness, freshActive =
                 <img src="/on_demand.webp" alt="On demand" width={44} height={44} decoding="async" onError={() => setOnDemandImgFailed(true)} className={`h-11 w-11 object-contain ${tab.selected ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />
               )
             ) : tab.id === 'home' ? (
-              <span className="relative inline-flex h-7 w-7 isolate">
-                <img src="/gokez_mart_logo.webp" alt="" width={28} height={28} decoding="async" className={`h-7 w-7 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
-                {tab.selected && <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-yellow-400" style={{ WebkitMaskImage: 'url(/gokez_mart_logo.webp)', maskImage: 'url(/gokez_mart_logo.webp)', WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center', mixBlendMode: 'darken' }} />}
-              </span>
+              <img src={tab.selected ? '/gokez_mart_logo.webp' : '/gokez_mart_logo_inactive.webp'} alt="" width={28} height={28} decoding="async" className={`h-7 w-7 object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
             ) : (
-              <img src="/Daily.webp" alt="" width={26} height={26} decoding="async" className={`mt-0.5 h-[26px] w-[26px] object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+              <span className={`mt-1 flex h-[26px] w-[26px] items-center justify-center rounded-lg border-2 ${tab.selected ? 'border-[#087A43] dark:border-[#34B86A]' : 'border-[#9ca3af] dark:border-[#9ca3af]'}`}>
+                <img src="/Daily.webp" alt="" width={22} height={22} decoding="async" className={`h-[22px] w-[22px] object-contain ${tab.selected ? 'opacity-100' : inactiveImageClass}`} />
+              </span>
             )}
             {!(isDemand && !onDemandImgFailed) && (
-              <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? (isDemand ? 'font-bold text-purple-700 dark:text-purple-300' : 'font-bold text-[#087A43] dark:text-[#34B86A]') : ''}`}>
+              <span className={`whitespace-nowrap text-[12px] font-semibold ${tab.selected ? (isDemand ? 'font-bold text-purple-700 dark:text-purple-300' : 'font-bold text-[#087A43] dark:text-[#34B86A]') : 'text-black dark:text-white'}`}>
                 {tab.label}
               </span>
             )}

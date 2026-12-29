@@ -220,7 +220,7 @@ describe('welcome visual', () => {
     assert.match(nav, /whitespace-nowrap text-\[12px\]/);
     assert.doesNotMatch(nav, /truncate text-\[11px\]/);
     assert.match(nav, /h-6 w-6/);
-    assert.match(nav, /width=\{26\} height=\{26\}/);
+    assert.match(nav, /width=\{22\} height=\{22\}/);
   });
 
   test('the effective light route uses the resolved route, not the raw path', () => {

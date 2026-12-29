@@ -5,7 +5,7 @@ interface CategoryGridIconProps {
 
 export default function CategoryGridIcon({ className = '', filled = false }: CategoryGridIconProps) {
   const green = '#16a34a';
-  const yellow = '#facc15';
+  const yellow = '#FFD34D';
   return (
     <svg
       className={className}
@@ -16,8 +16,8 @@ export default function CategoryGridIcon({ className = '', filled = false }: Cat
       focusable="false"
     >
       <rect x="3" y="3" width="7" height="7" rx="1.2" fill={filled ? green : '#9ca3af'} stroke={filled ? green : '#9ca3af'} strokeWidth={2} />
-      <rect x="14" y="3" width="7" height="7" rx="1.2" fill={filled ? yellow : 'none'} stroke={filled ? yellow : '#6b7280'} strokeWidth={2} />
-      <rect x="3" y="14" width="7" height="7" rx="1.2" fill={filled ? yellow : 'none'} stroke={filled ? yellow : '#6b7280'} strokeWidth={2} />
+      <rect x="14" y="3" width="7" height="7" rx="1.2" fill={yellow} stroke={filled ? yellow : '#9ca3af'} strokeWidth={2} />
+      <rect x="3" y="14" width="7" height="7" rx="1.2" fill={yellow} stroke={filled ? yellow : '#9ca3af'} strokeWidth={2} />
       <rect x="14" y="14" width="7" height="7" rx="1.2" fill={filled ? green : '#9ca3af'} stroke={filled ? green : '#9ca3af'} strokeWidth={2} />
     </svg>
   );

@@ -267,11 +267,11 @@ describe('referral integration points', () => {
     );
     assertIncludes('src/pages/AccountPage.tsx', ['aria-label="Refer and Earn - log in"']);
     assertIncludes('src/components/BottomNav.tsx', [
-      'src="/gokez_mart_logo.webp"',
+      "'/gokez_mart_logo.webp'",
       'inactiveImageClass',
     ]);
     assertIncludes('src/components/Navbar.tsx', [
-      'src="/gokez_mart_logo.webp"',
+      "'/gokez_mart_logo.webp'",
       'h-[26px] w-[26px]',
     ]);
     assert.doesNotMatch(source('src/components/Navbar.tsx'), /gokez_mart_nav/);
