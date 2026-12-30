@@ -60,7 +60,7 @@ import { useLoginFlowStore } from './store/loginFlowStore';
 import { BOOT_LOGIN_DONE_KEY, useAccountLoginStore } from './store/accountLoginStore';
 import { track, getFunnelChannel } from './utils/track';
 import { saveTrackingToken } from './utils/guestTracking';
-import { APP_CHROME_DARK, APP_CHROME_LIGHT, APP_CHECKOUT_ON_DEMAND_PURPLE, APP_HEADER_YELLOW, APP_ON_DEMAND_PURPLE, BRAND_NAME, WELCOME_SEEN_KEY } from './constants/brand';
+import { APP_CHROME_DARK, APP_CHECKOUT_ON_DEMAND_PURPLE, APP_HEADER_YELLOW, APP_ON_DEMAND_PURPLE, BRAND_NAME, WELCOME_SEEN_KEY } from './constants/brand';
 import { ORDER_PROGRESS_LABELS, STATUS_LABELS } from './utils/orderStatus';
 import { REFERRAL_LINK_CODE_KEY, referralCodeFromSearch } from './utils/referral';
 import { configureNativeChrome, hasNativeLocationPermission, isNativeAndroid, setNativeStatusBar, watchNativeBackButton } from './services/nativeApp';
@@ -833,8 +833,7 @@ export default function App() {
   useEffect(() => {
     const effectiveDark = isDark && !loginActive && !permissionsActive && !welcomeActive;
     document.documentElement.classList.toggle('dark', effectiveDark);
-    const isAndroid = /android/i.test(navigator.userAgent);
-    const lightChrome = isAndroid ? APP_HEADER_YELLOW : APP_CHROME_LIGHT;
+    const lightChrome = APP_HEADER_YELLOW;
     const onDemand = view === 'on_demand';
     const onDemandCheckout = checkoutActive && checkoutMode === 'on_demand';
     const themeColor = onDemand ? APP_ON_DEMAND_PURPLE : (onDemandCheckout ? APP_CHECKOUT_ON_DEMAND_PURPLE : (effectiveDark ? APP_CHROME_DARK : lightChrome));
@@ -852,8 +851,6 @@ export default function App() {
       created.setAttribute('content', themeColor);
       document.head.appendChild(created);
     }
-    const appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-    if (appleStatus) appleStatus.setAttribute('content', 'black-translucent');
     setNativeStatusBar(themeColor, effectiveDark || onDemand || onDemandCheckout).catch(() => {});
   }, [isDark, loginActive, loginPageActive, permissionsActive, welcomeActive, view, checkoutMode, checkoutActive]);
 

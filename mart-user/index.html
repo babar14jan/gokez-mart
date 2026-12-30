@@ -49,7 +49,7 @@
     <meta name="msapplication-navbutton-color" content="#f7f8fa" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Gokez Mart" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
     <!-- Google Search Console Verification -->
     <meta name="google-site-verification" content="dLZncxjl6u3SsqYnWF8tX9bqGkso5LTe1B9G0FHSJC4" />
@@ -196,7 +196,7 @@
         || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       if (mobileUA) {
         var themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute('content', window.location.pathname.replace(/\/+$/, '') === '/on-demand' ? '#6B21A8' : (isAndroid ? '#FFD34D' : '#f7f8fa'));
+        if (themeMeta) themeMeta.setAttribute('content', window.location.pathname.replace(/\/+$/, '') === '/on-demand' ? '#6B21A8' : '#FFD34D');
       }
       window.__splashStart = Date.now();
       // Last-resort fallback: the app normally removes the splash once loading
@@ -239,7 +239,7 @@
         if (isDark) root.classList.add('dark'); else root.classList.remove('dark');
         var themeMeta = document.querySelector('meta[name="theme-color"]');
         var isAndroid = /android/i.test(navigator.userAgent);
-        if (themeMeta) themeMeta.setAttribute('content', path === '/on-demand' ? '#6B21A8' : (isDark ? '#18191a' : (isAndroid ? '#FFD34D' : '#f7f8fa')));
+        if (themeMeta) themeMeta.setAttribute('content', path === '/on-demand' ? '#6B21A8' : (isDark ? '#18191a' : '#FFD34D'));
       })();
     </script>
     <style>
