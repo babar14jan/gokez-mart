@@ -1782,7 +1782,7 @@ export default function App() {
          never scrolls away and page content pins beneath it at top-0. */
       header={
         <>
-      {!isEmbed && (!accountSubPage || view === 'account') && !onboardingActive && !loginPageActive && view !== 'product' && view !== 'on_demand' && (
+      {!isEmbed && !accountSubPage && !onboardingActive && !loginPageActive && view !== 'product' && view !== 'on_demand' && (
         <Navbar
           onUseMyLocation={useMyLocation}
           activeView={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'orders' | 'account' | 'fresh' | 'on_demand'}
@@ -1816,7 +1816,7 @@ export default function App() {
         if (onDemandItems > 0 && regularItems === 0) void handleCheckout('on_demand');
         else void handleCheckout('regular');
       }} hidden={checkoutActive || !productPage || onboardingActive || (view as string) === 'product'} />}
-      bottomNav={!checkoutActive && !loginPageActive && !onboardingActive && (view as string) !== 'product' && view !== 'orders' && (view as string) !== 'on_demand' ? (
+      bottomNav={!checkoutActive && !loginPageActive && !onboardingActive && !accountSubPage && (view as string) !== 'product' && (view as string) !== 'on_demand' ? (
         <BottomNav
           active={(view === 'fresh' ? 'fresh' : view) as 'home' | 'categories' | 'account' | 'fresh' | 'on_demand'}
           onChange={handleNavChange}
@@ -2038,7 +2038,7 @@ export default function App() {
         <DeferredPage><TermsPage embed={isEmbed} /></DeferredPage>
       ) : view === 'orders' ? (
         <div className={productPageBottom}>
-          <DeferredPage><OrderHistoryPage onBack={() => { window.history.pushState({}, '', '/account'); window.dispatchEvent(new PopStateEvent('popstate')); }} whatsappNumber={settings.whatsapp_number} nextOpenLabel={openState?.nextOpenLabel ?? null} estimatedDelivery={settings.estimated_delivery} /></DeferredPage>
+          <DeferredPage><OrderHistoryPage onBack={() => { if (window.history.length > 1) window.history.back(); else { window.history.replaceState({}, '', '/account'); window.dispatchEvent(new PopStateEvent('popstate')); } }} whatsappNumber={settings.whatsapp_number} nextOpenLabel={openState?.nextOpenLabel ?? null} estimatedDelivery={settings.estimated_delivery} /></DeferredPage>
         </div>
       ) : view === 'referral' ? (
         <DeferredPage><ReferralPage /></DeferredPage>

@@ -251,7 +251,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
               <button onClick={() => onNavChange('account')} aria-label="Account"
                 className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 dark:text-slate-200 lg:px-3">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black shadow-sm ring-1 ring-black/5">
-                  <User className="h-5 w-5" fill="currentColor" />
+                  <User className="h-[22px] w-[22px]" fill="currentColor" />
                 </span>
                 <span className="hidden lg:inline">Account</span>
               </button>

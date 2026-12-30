@@ -412,18 +412,12 @@ export default function HomeSections({ entries, categories, products, onViewAll,
                           key={tile.cat.slug}
                           type="button"
                           onClick={() => onSelectCategory(tile.cat.slug)}
-                          className="group relative flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-[22px] bg-gradient-to-b from-white to-slate-50 p-2 text-center shadow-[0_6px_0_#E2E8F0,0_12px_20px_rgba(15,23,42,0.12)] ring-1 ring-black/5 transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_0_#E2E8F0,0_16px_24px_rgba(15,23,42,0.16)] active:translate-y-1 active:shadow-[0_2px_0_#E2E8F0,0_4px_8px_rgba(15,23,42,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-400"
+                          className="group flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-2xl bg-white p-1.5 text-center ring-1 ring-black/5 shadow-sm transition-colors duration-150 hover:bg-gray-50 active:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-400"
                         >
-                          <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 top-1 h-1 rounded-full bg-white/80 blur-[1px]" />
-                          <span className="grid aspect-square w-full grid-cols-2 grid-rows-2 gap-1">
+                          <span className="grid aspect-square w-full grid-cols-2 grid-rows-2 gap-0.5">
                             {slots.map((url, i) => (
-                              <span key={i} className="relative overflow-hidden rounded-xl bg-white shadow-[0_2px_0_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-black/5">
-                                {url ? (
-                                  <img key={i} src={url} alt="" loading="lazy" className="h-full w-full object-cover" />
-                                ) : (
-                                  <span className="flex h-full w-full items-center justify-center bg-slate-50 text-xl" aria-hidden="true">{i === 0 ? (tile.cat.icon || '🛒') : ''}</span>
-                                )}
-                                <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1/3 bg-gradient-to-b from-white/20 to-transparent" />
+                              <span key={i} className="relative overflow-hidden rounded-lg bg-white ring-1 ring-black/5">
+                                {url && <img src={url} alt="" loading="lazy" className="h-full w-full object-contain p-0.5 transition-transform duration-200 group-hover:scale-105" />}
                               </span>
                             ))}
                           </span>

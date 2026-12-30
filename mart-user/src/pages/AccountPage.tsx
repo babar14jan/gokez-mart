@@ -629,6 +629,7 @@ export default function AccountPage({ storeName, supportPhone, whatsappNumber }:
 
   return (
     <div className="page-shell bg-[#f7f8fa] dark:bg-slate-900 font-sans">
+      <PageHeader title="Account" onBack={() => { if (window.history.length > 1) window.history.back(); else navigate('/'); }} />
       <div className="mx-auto max-w-2xl space-y-7 px-4 pb-0 pt-0 sm:px-6">
         {/* Sticky under the fixed header band: the prompt stays pinned at
             top-0 of the scroller while the account options scroll beneath
