@@ -161,7 +161,7 @@ export function useAppUpdate() {
     }
   };
 
-  const check = async () => {
+  const check = async (openTime = false) => {
     // Ask the browser for a fresh worker on EVERY poll, before any early
     // return below: it only re-checks sw.js on its own roughly once a day, and
     // a skipped update() means an installed PWA can miss a deploy entirely.
@@ -215,18 +215,18 @@ export function useAppUpdate() {
 
       // Record the new id so a later poll cannot trigger the same swap twice.
       currentVersion.current = v;
-      // force and stale cold launches land the new build now; silent active
-      // sessions still wait for the app to be hidden.
-      if (coldStale || updateMode === 'force') forceSwap();
+      // Every open / foreground and force mode land the new build now; silent
+      // in-session polls still wait for the app to be hidden.
+      if (openTime || coldStale || updateMode === 'force') forceSwap();
       else stageUpdate();
     } catch {}
   };
 
   useEffect(() => {
-    check();
-    const interval = setInterval(check, POLL_INTERVAL);
+    check(true);
+    const interval = setInterval(() => check(), POLL_INTERVAL);
     // Re-check when user brings app to foreground -- critical for iOS PWA
-    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') check(true); };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearInterval(interval);

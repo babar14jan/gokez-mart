@@ -166,10 +166,10 @@ describe('welcome visual', () => {
     assert.match(html, /window\.__gokezBooted && root && root\.childElementCount > 0/);
   });
 
-  test('a stale installed PWA swaps on cold launch even in silent mode', () => {
+  test('a stale installed PWA swaps on open and foreground even in silent mode', () => {
     const hook = readSrc('../src/hooks/useAppUpdate.ts');
     assert.match(hook, /const coldStale = first && stale;/);
-    assert.match(hook, /if \(coldStale \|\| updateMode === 'force'\) forceSwap\(\);/);
+    assert.match(hook, /if \(openTime \|\| coldStale \|\| updateMode === 'force'\) forceSwap\(\);/);
     assert.match(hook, /else stageUpdate\(\);/);
   });
 
