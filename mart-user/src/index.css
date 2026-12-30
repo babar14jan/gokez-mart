@@ -22,6 +22,19 @@ button, a, [role="button"] {
 body { background-color: #f7f8fa; color: #14201a; }
 .dark body { background-color: #18191a; color: #e4e6eb; }
 
+.ios-status-swatch { display: none; }
+html.ios-chrome .ios-status-swatch {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+  background: #FFD34D;
+  z-index: 60;
+  pointer-events: none;
+}
+
 ::selection { background: #b8ebce; color: #085131; }
 
 /* Kill the native browser pull-to-refresh (Chrome/Android) and the iOS

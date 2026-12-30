@@ -192,6 +192,7 @@
       var isAndroid = /android/i.test(navigator.userAgent);
       var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
         || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      if (isIOS) document.documentElement.classList.add('ios-chrome');
       if (isAndroid || isIOS) {
         var themeMeta = document.querySelector('meta[name="theme-color"]');
         if (themeMeta) themeMeta.setAttribute('content', !isIOS && window.location.pathname.replace(/\/+$/, '') === '/on-demand' ? '#6B21A8' : '#FFD34D');
@@ -412,6 +413,7 @@
     </style>
 </head>
   <body>
+    <div class="ios-status-swatch" aria-hidden="true"></div>
     <!-- Static crawlable content for crawlers that do not execute JavaScript.
          It carries the site identity (h1), the one-line explanation of what
          Gokez Mart is, and the parent-company link. The React app takes over
