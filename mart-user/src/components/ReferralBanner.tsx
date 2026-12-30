@@ -101,6 +101,11 @@ export default function ReferralBanner({ section, products = [] }: Props) {
   if (rule === 'logged_in' && !isLoggedIn) return null;
 
   const showButton = isReferral ? (Boolean(code) || !isLoggedIn) : Boolean(buttonLabel && (searchKeyword || firstFeaturedId));
+  const featuredSize = featuredProducts.length === 1
+    ? 'h-20 w-20 sm:h-28 sm:w-28'
+    : featuredProducts.length === 2
+      ? 'h-14 w-14 sm:h-20 sm:w-20'
+      : 'h-11 w-11 sm:h-16 sm:w-16';
 
   return (
     <section className="w-full">
@@ -160,7 +165,7 @@ export default function ReferralBanner({ section, products = [] }: Props) {
                     key={product.id}
                     src={product.photoUrl || ''}
                     alt={product.name}
-                    className={`h-11 w-11 rounded-lg border-2 border-white object-cover shadow-md sm:h-16 sm:w-16 ${index > 0 ? '-ml-3 sm:-ml-4' : ''}`}
+                    className={`${featuredSize} rounded-lg border-2 border-white object-cover shadow-md ${index > 0 ? '-ml-3 sm:-ml-4' : ''}`}
                     style={{ zIndex: index + 1 }}
                   />
                 ))}
