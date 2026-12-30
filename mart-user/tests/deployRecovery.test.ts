@@ -32,9 +32,16 @@ describe('deploy recovery without customer action', () => {
     assert.doesNotMatch(hook, /alreadySwapped|markSwapped/);
   });
 
+  test('the root shell is served from the current build cache while the network refreshes', () => {
+    const sw = readSrc('../public/sw.js');
+    assert.match(sw, /new URL\(e\.request\.url\)\.pathname === '\/' && cachedShell/);
+    assert.match(sw, /e\.waitUntil\(fetch\(e\.request, \{ cache: 'no-store' \}\)\.catch\(\(\) => \{\}\)\);/);
+    assert.match(sw, /return cachedShell;/);
+  });
+
   test('a swap reloads only once the new worker is activated', () => {
     const hook = readSrc('../src/hooks/useAppUpdate.ts');
-    assert.match(hook, /const SWAP_INSTALL_TIMEOUT_MS = 20 \* 1000;/);
+    assert.match(hook, /const SWAP_INSTALL_TIMEOUT_MS = 8 \* 1000;/);
     assert.match(hook, /if \(worker\.state === 'activated'\) \{ swap\(\); return; \}/);
     assert.match(hook, /if \(worker\.state === 'activated'\) swap\(\);/);
     assert.doesNotMatch(hook, /window\.setTimeout\(swap, 4000\)/);

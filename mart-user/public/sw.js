@@ -178,33 +178,24 @@ self.addEventListener('fetch', (e) => {
   // Never intercept API calls.
   if (e.request.url.includes('/api/')) return;
 
-  // Navigations: network first, cache as the safety net.
-  //
-  // The network is preferred because it is the only way to guarantee the HTML
-  // matches the chunks the server is currently serving. Serving a cached shell
-  // first (the previous attempt) could pin a device to a shell whose chunks were
-  // gone, which the host answers with its SPA fallback — HTML for a .js — and the
-  // app never boots. Offline (or a slow/hanging request) falls back to the cached
-  // shell, which always matches its own cached chunks because a single build
-  // writes the cache and activate() throws away every other build's cache.
+  // Navigations: at "/" the cached shell answers immediately (its precached
+  // chunks belong to this build only), with the network refreshed in the
+  // background; other routes stay network first so prerendered pages are served.
   if (e.request.mode === 'navigate') {
     e.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cachedShell = (await cache.match('/index.html')) || (await cache.match('/'));
+      if (new URL(e.request.url).pathname === '/' && cachedShell) {
+        e.waitUntil(fetch(e.request, { cache: 'no-store' }).catch(() => {}));
+        return cachedShell;
+      }
       let networkResponse = null;
       try {
         networkResponse = await withTimeout(fetch(e.request), NAVIGATION_TIMEOUT_MS);
-        // Deliberately do NOT write the network HTML into CACHE_NAME: during a
-        // deploy the old worker would store the new build's HTML next to its own
-        // old chunks, so an offline fallback would mix two builds. The shell
-        // precached at install always matches this worker's own chunks.
         if (networkResponse && networkResponse.ok) return networkResponse;
       } catch {}
 
-      const cache = await caches.open(CACHE_NAME);
-      const cached =
-        (await cache.match('/index.html')) ||
-        (await cache.match('/')) ||
-        (await caches.match(e.request, { ignoreSearch: true }));
-      if (cached) return cached;
+      if (cachedShell) return cachedShell;
       return networkResponse && networkResponse.ok ? networkResponse : offlineDocument();
     })());
     return;

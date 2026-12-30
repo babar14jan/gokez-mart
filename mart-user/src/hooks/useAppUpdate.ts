@@ -8,11 +8,11 @@ const POLL_INTERVAL = 2 * 60 * 1000; // 2 minutes
 // How long a swap may hold the splash. A worker that cannot install (offline,
 // flaky deploy) must not leave the customer staring at a splash; bounded above
 // the install timeout so the swap always settles first.
-const SWAP_HOLD_MS = 25 * 1000;
-// A new worker precaches the whole app before skipWaiting, which takes longer
-// than a few seconds on a slow phone. Waiting for activation is what guarantees
-// the reload lands on the new build instead of the one it just left.
-const SWAP_INSTALL_TIMEOUT_MS = 20 * 1000;
+const SWAP_HOLD_MS = 9 * 1000;
+// A new worker precaches the whole app before skipWaiting. Waiting briefly for
+// activation lands the reload on the new build without holding the splash on a
+// slow connection.
+const SWAP_INSTALL_TIMEOUT_MS = 8 * 1000;
 
 // Deploy mode, refreshed from /update-policy.json on every poll. This is the
 // single runtime switch for how a new build reaches running clients:
