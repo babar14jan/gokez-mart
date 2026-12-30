@@ -191,12 +191,13 @@
       // header from first paint. iOS keeps neutral chrome; App.tsx takes over
       // on the first render and switches to dark when the saved theme is dark.
       var isAndroid = /android/i.test(navigator.userAgent);
-      var mobileUA = isAndroid
-        || /iphone|ipad|ipod/i.test(navigator.userAgent)
+      var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
         || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      var mobileUA = isAndroid || isIOS;
+      var iosPwa = isIOS && standaloneLaunch;
       if (mobileUA) {
         var themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) themeMeta.setAttribute('content', window.location.pathname.replace(/\/+$/, '') === '/on-demand' ? '#6B21A8' : '#FFD34D');
+        if (themeMeta) themeMeta.setAttribute('content', !iosPwa && window.location.pathname.replace(/\/+$/, '') === '/on-demand' ? '#6B21A8' : '#FFD34D');
       }
       window.__splashStart = Date.now();
       // Last-resort fallback: the app normally removes the splash once loading
@@ -239,7 +240,10 @@
         if (isDark) root.classList.add('dark'); else root.classList.remove('dark');
         var themeMeta = document.querySelector('meta[name="theme-color"]');
         var isAndroid = /android/i.test(navigator.userAgent);
-        if (themeMeta) themeMeta.setAttribute('content', path === '/on-demand' ? '#6B21A8' : (isDark ? '#18191a' : '#FFD34D'));
+        var isIOS = !isAndroid && (/iphone|ipad|ipod/i.test(navigator.userAgent)
+          || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+        var iosPwa = isIOS && root.classList.contains('installed-pwa');
+        if (themeMeta) themeMeta.setAttribute('content', !iosPwa && path === '/on-demand' ? '#6B21A8' : (isDark && !iosPwa ? '#18191a' : '#FFD34D'));
       })();
     </script>
     <style>
