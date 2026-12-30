@@ -833,7 +833,6 @@ export default function App() {
   useEffect(() => {
     const effectiveDark = isDark && !loginActive && !permissionsActive && !welcomeActive;
     document.documentElement.classList.toggle('dark', effectiveDark);
-    const meta = document.querySelector('meta[name="theme-color"]');
     const isAndroid = /android/i.test(navigator.userAgent);
     const lightChrome = isAndroid ? APP_HEADER_YELLOW : APP_CHROME_LIGHT;
     const onDemand = view === 'on_demand';
@@ -841,7 +840,20 @@ export default function App() {
     const themeColor = onDemand ? APP_ON_DEMAND_PURPLE : (onDemandCheckout ? APP_CHECKOUT_ON_DEMAND_PURPLE : (effectiveDark ? APP_CHROME_DARK : lightChrome));
     // Set this on every run: the splash is removed outside React, so waiting for
     // it here left Android Chrome stuck on the darker launch colour after boot.
-    if (meta) meta.setAttribute('content', themeColor);
+    // Reinsert the meta tag so iOS PWA applies theme-color changes on navigation.
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', themeColor);
+      const next = meta.cloneNode(true) as HTMLMetaElement;
+      meta.parentNode?.replaceChild(next, meta);
+    } else {
+      const created = document.createElement('meta');
+      created.setAttribute('name', 'theme-color');
+      created.setAttribute('content', themeColor);
+      document.head.appendChild(created);
+    }
+    const appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (appleStatus) appleStatus.setAttribute('content', onDemand || onDemandCheckout || effectiveDark ? 'black-translucent' : 'default');
     setNativeStatusBar(themeColor, effectiveDark || onDemand || onDemandCheckout).catch(() => {});
   }, [isDark, loginActive, loginPageActive, permissionsActive, welcomeActive, view, checkoutMode, checkoutActive]);
 

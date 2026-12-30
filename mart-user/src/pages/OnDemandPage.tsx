@@ -113,7 +113,7 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
   return (
     <div>
       <div className="sticky top-0 z-20 bg-gradient-to-b from-purple-800 to-purple-400 pt-[env(safe-area-inset-top)] dark:bg-[#18191a] dark:bg-none">
-        <div className="mx-auto flex min-h-[calc(2.75rem+env(safe-area-inset-top))] max-w-6xl items-center gap-1 px-2">
+        <div className="mx-auto flex min-h-[calc(2.75rem+env(safe-area-inset-top))] max-w-6xl items-center gap-2 page-x">
           <button onClick={onBack} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50" aria-label="Back">
             <ChevronLeft className="h-5 w-5" strokeWidth={2.5} />
           </button>
@@ -121,9 +121,9 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
             <p className="truncate text-sm font-extrabold leading-tight text-white sm:text-[15px]">On Demand delivery</p>
             {zoneName && <p className="truncate text-[12px] font-normal leading-tight text-purple-100 dark:text-slate-300">{zoneName}</p>}
           </div>
-          <button type="button" onClick={onAccount} aria-label="Account" className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-1 py-1 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+          <button type="button" onClick={onAccount} aria-label="Account" className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 lg:px-3">
             <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black shadow-sm ring-1 ring-black/5">
-              <User className="h-5 w-5" fill="currentColor" />
+              <User className="h-6 w-6" fill="currentColor" />
             </span>
             <span className="hidden lg:inline">Account</span>
           </button>
@@ -139,12 +139,12 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
         </div>
         <div className="mx-auto max-w-6xl page-x pb-2">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-purple-700 dark:text-purple-300" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
             <input
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search on demand delivery items"
-              className="block w-full overflow-hidden whitespace-nowrap rounded-xl border border-purple-300 bg-white py-2 pl-9 pr-3 text-[15px] leading-5 text-gray-700 shadow-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-300 dark:border-purple-800 dark:bg-slate-800 dark:text-slate-200 dark:placeholder:text-slate-400 dark:focus:ring-purple-700"
+              className="block w-full overflow-hidden whitespace-nowrap rounded-xl border border-gokez-400 bg-white py-2 pl-9 pr-3 text-[15px] leading-5 text-gray-700 shadow-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-gokez-400 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:placeholder:text-slate-400 dark:focus:ring-gokez-700"
             />
           </div>
         </div>
