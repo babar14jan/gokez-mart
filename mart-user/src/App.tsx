@@ -68,6 +68,34 @@ import { clearNativePushAssociation, consumePendingPushRoute, isNativePush, requ
 
 const FIRST_ORDER_KEY = 'mart_first_order_completed_at';
 
+function isIOSDevice(): boolean {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
+
+function setThemeMetaColor(color: string): void {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', color);
+    const next = meta.cloneNode(true) as HTMLMetaElement;
+    meta.parentNode?.replaceChild(next, meta);
+  } else {
+    const created = document.createElement('meta');
+    created.setAttribute('name', 'theme-color');
+    created.setAttribute('content', color);
+    document.head.appendChild(created);
+  }
+}
+
+function applyIosChrome(): void {
+  if (/android/i.test(navigator.userAgent) || !isIOSDevice()) return;
+  setThemeMetaColor(APP_HEADER_YELLOW);
+  const appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (appleStatus && appleStatus.getAttribute('content') !== 'default') {
+    appleStatus.setAttribute('content', 'default');
+  }
+}
+
 type View = 'home' | 'about' | 'what-is-gokez-mart' | 'categories' | 'deals' | 'orders' | 'account' | 'login' | 'privacy' | 'terms' | 'grievance' | 'delete-account' | 'feedback' | 'referral' | 'addresses' | 'fresh' | 'on_demand' | 'explore' | 'welcome' | 'permissions' | 'product';
 
 // Canonical URL for each view. Used to give every tab its own history entry so a
@@ -834,30 +862,25 @@ export default function App() {
     const effectiveDark = isDark && !loginActive && !permissionsActive && !welcomeActive;
     document.documentElement.classList.toggle('dark', effectiveDark);
     const isAndroid = /android/i.test(navigator.userAgent);
-    const isIOSPwa = !isAndroid
-      && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1))
-      && document.documentElement.classList.contains('installed-pwa');
+    const isIOS = !isAndroid && isIOSDevice();
     const lightChrome = APP_HEADER_YELLOW;
     const onDemand = view === 'on_demand';
     const onDemandCheckout = checkoutActive && checkoutMode === 'on_demand';
     const themeColor = onDemand ? APP_ON_DEMAND_PURPLE : (onDemandCheckout ? APP_CHECKOUT_ON_DEMAND_PURPLE : (effectiveDark ? APP_CHROME_DARK : lightChrome));
-    const metaColor = isIOSPwa ? APP_HEADER_YELLOW : themeColor;
     // Set this on every run: the splash is removed outside React, so waiting for
     // it here left Android Chrome stuck on the darker launch colour after boot.
     // Reinsert the meta tag so iOS PWA applies theme-color changes on navigation.
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', metaColor);
-      const next = meta.cloneNode(true) as HTMLMetaElement;
-      meta.parentNode?.replaceChild(next, meta);
-    } else {
-      const created = document.createElement('meta');
-      created.setAttribute('name', 'theme-color');
-      created.setAttribute('content', metaColor);
-      document.head.appendChild(created);
-    }
+    if (isIOS) applyIosChrome(); else setThemeMetaColor(themeColor);
     setNativeStatusBar(themeColor, effectiveDark || onDemand || onDemandCheckout).catch(() => {});
   }, [isDark, loginActive, loginPageActive, permissionsActive, welcomeActive, view, checkoutMode, checkoutActive]);
+
+  useEffect(() => {
+    const syncIosChrome = () => {
+      if (document.visibilityState === 'visible') applyIosChrome();
+    };
+    document.addEventListener('visibilitychange', syncIosChrome);
+    return () => document.removeEventListener('visibilitychange', syncIosChrome);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;

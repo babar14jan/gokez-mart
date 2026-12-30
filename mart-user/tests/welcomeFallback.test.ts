@@ -149,7 +149,7 @@ describe('welcome visual', () => {
     const html = readSrc('../index.html');
     assert.match(html, /localStorage\.getItem\('mart-theme'\)/);
     assert.match(html, /classList\.add\('dark'\)[\s\S]*?classList\.remove\('dark'\)/);
-    assert.match(html, /setAttribute\('content', !iosPwa && path === '\/on-demand' \? '#6B21A8' : \(isDark && !iosPwa \? '#18191a' : '#FFD34D'\)\)/);
+    assert.match(html, /setAttribute\('content', isIOS \? '#FFD34D' : \(path === '\/on-demand' \? '#6B21A8' : \(isDark \? '#18191a' : '#FFD34D'\)\)\)/);
     assert.match(html, /!window\.location\.search/);
     const rootBranch = app.slice(app.indexOf("if (path === '/') {"), app.indexOf('// Unrecognized/private routes'));
     const signedOutRoot = rootBranch.slice(rootBranch.indexOf('if (!welcomeSeen) {'));
