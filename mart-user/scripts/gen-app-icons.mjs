@@ -21,7 +21,8 @@ const MANIFEST = join(PUBLIC, 'manifest.json');
 
 const SOURCE = join(PUBLIC, 'gokez_mart_logo_new.webp');
 const ICON_BG = '#FDC503';
-const MANIFEST_CHROME = '#FFD34D';
+const MANIFEST_BACKGROUND = '#FFD34D';
+const MANIFEST_THEME = '#FFFFFF';
 
 const PWA_SIZES = [72, 96, 128, 144, 152, 180, 192, 384, 512];
 const DENSITIES = [
@@ -51,8 +52,8 @@ const backgroundPattern = /"background_color":\s*"#[0-9A-Fa-f]{6}"/;
 const themePattern = /"theme_color":\s*"#[0-9A-Fa-f]{6}"/;
 if (!backgroundPattern.test(manifest) || !themePattern.test(manifest)) throw new Error(`could not update PWA chrome colours in ${MANIFEST}`);
 writeFileSync(MANIFEST, manifest
-  .replace(backgroundPattern, `"background_color": "${MANIFEST_CHROME}"`)
-  .replace(themePattern, `"theme_color": "${MANIFEST_CHROME}"`));
+  .replace(backgroundPattern, `"background_color": "${MANIFEST_BACKGROUND}"`)
+  .replace(themePattern, `"theme_color": "${MANIFEST_THEME}"`));
 
 writeFileSync(
   join(RES, 'values', 'ic_launcher_background.xml'),

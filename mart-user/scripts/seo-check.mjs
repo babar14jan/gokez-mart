@@ -273,11 +273,12 @@ if (manifest.start_url !== '/') fail(`manifest start_url must be "/" (is "${mani
 if (manifest.scope !== '/') fail(`manifest scope must be "/" (is "${manifest.scope}")`);
 if (manifest.display !== 'standalone') fail(`manifest display must be "standalone" (is "${manifest.display}")`);
 const splashYellow = '#FFD34D';
-if (manifest.theme_color !== splashYellow) fail(`manifest theme_color must be "${splashYellow}" (is "${manifest.theme_color}")`);
+const navBarWhite = '#FFFFFF';
+if (manifest.theme_color !== navBarWhite) fail(`manifest theme_color must be "${navBarWhite}" (is "${manifest.theme_color}")`);
 if (manifest.background_color !== splashYellow) fail(`manifest background_color must be "${splashYellow}" (is "${manifest.background_color}")`);
 const themeMeta = (html.match(/<meta name="theme-color" content="([^"]+)"/) || [])[1];
 if (themeMeta !== splashYellow) fail(`index.html theme-color must be "${splashYellow}" (is "${themeMeta}")`);
-ok(`manifest and theme-color match the yellow header ${splashYellow}`);
+ok(`manifest theme_color matches the white bottom nav ${navBarWhite}, splash/header stay ${splashYellow}`);
 ok('manifest start_url="/", scope="/", display="standalone"');
 
 const pngSize = (file) => {

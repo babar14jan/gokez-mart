@@ -197,7 +197,7 @@ describe('welcome visual', () => {
     assert.match(css, /\.compact-tab\[aria-selected="true"\]/);
     assert.doesNotMatch(css, /\.nav-veg-icon/);
     assert.doesNotMatch(html, /fresh_icon\.webp/);
-    assert.equal(manifest.theme_color, '#FFD34D');
+    assert.equal(manifest.theme_color, '#FFFFFF');
     assert.equal(manifest.background_color, '#FFD34D');
   });
 
