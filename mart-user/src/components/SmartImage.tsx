@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 interface SmartImageProps {
   src?: string | null;
@@ -92,6 +92,52 @@ export default function SmartImage({
           onError={() => setFailed(true)}
         />
       </span>
+    </span>
+  );
+}
+
+export function IconWithFallback({
+  src,
+  alt = '',
+  width,
+  height,
+  fallback,
+  className = '',
+  onStatusChange,
+}: {
+  src: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+  fallback: ReactNode;
+  className?: string;
+  onStatusChange?: (status: 'loaded' | 'fallback') => void;
+}) {
+  const [state, setState] = useState<'loading' | 'loaded' | 'error'>(() => loadedSrcs.has(src) ? 'loaded' : 'loading');
+  useEffect(() => { setState(loadedSrcs.has(src) ? 'loaded' : 'loading'); }, [src]);
+  useEffect(() => { onStatusChange?.(state === 'loaded' ? 'loaded' : 'fallback'); }, [state, onStatusChange]);
+  const checkImg = useCallback((node: HTMLImageElement | null) => {
+    if (!node || !node.complete) return;
+    if (node.naturalWidth > 0) { loadedSrcs.add(src); setState('loaded'); }
+    else setState('error');
+  }, [src]);
+
+  return (
+    <span className={`relative inline-flex shrink-0 items-center justify-center ${className}`}>
+      {state !== 'loaded' && <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">{fallback}</span>}
+      {state !== 'error' && (
+        <img
+          ref={checkImg}
+          src={src}
+          alt={alt}
+          width={width}
+          height={height}
+          decoding="async"
+          onLoad={() => { loadedSrcs.add(src); setState('loaded'); }}
+          onError={() => setState('error')}
+          className={`h-full w-full object-contain ${state === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
+        />
+      )}
     </span>
   );
 }

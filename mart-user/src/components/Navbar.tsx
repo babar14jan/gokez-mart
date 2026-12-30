@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ChevronDown, Check, ChevronLeft, ShoppingCart, User, Search, Loader2, LocateFixed } from 'lucide-react';
+import { ChevronDown, Check, ChevronLeft, ShoppingCart, User, Search, Loader2, LocateFixed, Sprout, Zap } from 'lucide-react';
 import CategoryGridIcon from './CategoryGridIcon';
+import { IconWithFallback } from './SmartImage';
 import { useCartStore } from '../store/cartStore';
 import { useOnDemandCartStore } from '../store/onDemandCartStore';
 import { useZoneStore, type ZoneAction } from '../store/zoneStore';
@@ -172,8 +173,8 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
 const navItems = [
   { id: 'home',       label: 'Home',       homeLogo: true },
   { id: 'categories', label: 'Categories', categoryIcon: true },
-  { id: 'fresh',      label: 'Daily Fresh', image: '/Daily.webp' },
-  { id: 'on_demand',  label: 'On demand',  image: '/on_demand.webp' },
+  { id: 'fresh',      label: 'Daily Fresh', image: '/Daily.webp', fallback: <Sprout className="h-full w-full" /> },
+  { id: 'on_demand',  label: 'On demand',  image: '/on_demand.webp', fallback: <Zap className="h-full w-full" /> },
 ] as const;
 
 export default function Navbar({ onUseMyLocation, activeView, onNavChange, onCheckout, onSearchOpen, searchPrompt, deliveryHidden = false, cartActive = false, estimatedDelivery, storeClosedResumeLabel, onDemandEnabled = false }: NavbarProps) {
@@ -236,7 +237,11 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                     ) : 'categoryIcon' in item ? (
                       <CategoryGridIcon className="h-4 w-4" />
                     ) : 'image' in item ? (
-                      <img src={item.image} alt="" className={`object-contain ${isDemand ? 'h-5 w-5' : 'h-4 w-4'} ${isActive ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`} />
+                      <IconWithFallback
+                        src={item.image}
+                        fallback={item.fallback}
+                        className={`${isDemand ? 'h-5 w-5' : 'h-4 w-4'} ${isActive ? 'opacity-100' : 'opacity-90 dark:opacity-95'}`}
+                      />
                     ) : null}
                     <span>{label}</span>
                   </button>
