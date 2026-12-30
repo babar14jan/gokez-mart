@@ -99,7 +99,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
         selectedZone && (
           <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
             {zoneLogo}
-            <div className="min-w-0 text-left">
+            <div className="ios-status-text min-w-0 text-left">
               <p className="truncate text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
               <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone.name}
@@ -112,7 +112,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
           <button onClick={() => setZoneOpen(o => !o)}
             className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
             {zoneLogo}
-            <div className="min-w-0 text-left">
+            <div className="ios-status-text min-w-0 text-left">
               <p className="truncate text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
               <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone ? selectedZone.name : 'Select area'}
