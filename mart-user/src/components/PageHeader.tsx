@@ -71,7 +71,7 @@ export default function PageHeader({
       : `flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`;
 
   return (
-    <div className={`${positionClass} flex shrink-0 items-center ${sizeClass} ${gradientClass} ${darkClass}`}>
+    <div className={`ios-top-clearance ${positionClass} flex shrink-0 items-center ${sizeClass} ${gradientClass} ${darkClass}`}>
       <button type="button" onClick={goBack} aria-label={backLabel} className={backClass}>
         <ChevronLeft
           className={backStyle === 'square' ? 'h-5 w-5' : 'h-5 w-5'}

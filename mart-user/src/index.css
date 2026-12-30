@@ -29,10 +29,13 @@ html.ios-chrome .ios-status-swatch {
   top: 0;
   left: 0;
   right: 0;
-  height: 14px;
+  height: 12px;
   background: #FFD34D;
   z-index: 60;
   pointer-events: none;
+}
+html.ios-chrome .ios-top-clearance {
+  padding-top: max(env(safe-area-inset-top, 0px), 12px);
 }
 
 ::selection { background: #b8ebce; color: #085131; }
