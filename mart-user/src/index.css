@@ -135,20 +135,6 @@ html, body { overscroll-behavior-y: none; }
 .mobile-bottom-nav {
   padding-bottom: env(safe-area-inset-bottom, 0px);
   transform: translateZ(0);
-  background-color: #fff;
-}
-.dark .mobile-bottom-nav {
-  background-color: #0f172a;
-}
-.mobile-bottom-nav::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: env(safe-area-inset-bottom, 0px);
-  background: inherit;
-  pointer-events: none;
 }
 
 .mobile-bottom-nav.nav-hidden {

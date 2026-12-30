@@ -853,7 +853,7 @@ export default function App() {
       document.head.appendChild(created);
     }
     const appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-    if (appleStatus) appleStatus.setAttribute('content', onDemand || onDemandCheckout || effectiveDark ? 'black-translucent' : 'default');
+    if (appleStatus) appleStatus.setAttribute('content', 'black-translucent');
     setNativeStatusBar(themeColor, effectiveDark || onDemand || onDemandCheckout).catch(() => {});
   }, [isDark, loginActive, loginPageActive, permissionsActive, welcomeActive, view, checkoutMode, checkoutActive]);
 
