@@ -32,7 +32,6 @@ const RECOVERY_KEY = `/recovered-${CACHE_NAME}`;
 
 const SHELL_URLS = [
   '/',
-  '/index.html',
   '/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -60,11 +59,15 @@ function withTimeout(promise, ms) {
 }
 
 // Cloudflare Pages answers a missing /assets/*.js with the SPA fallback HTML at
-// status 200. `cache.add` would happily store that HTML as the chunk, poisoning
-// the new cache and making the module throw on load. Validate every asset before
-// storing it so a half-finished deploy can never enter the cache.
+// status 200, and /index.html with a 308 redirect to /. Neither may enter the
+// cache: HTML as a chunk fails module load, and a redirected shell makes Safari
+// refuse navigation with "Response served by service worker has redirections".
+function isRedirect(response) {
+  return Boolean(response.redirected) || response.type === 'opaqueredirect';
+}
+
 function isSafeAsset(url, response) {
-  if (!response.ok) return false;
+  if (!response.ok || isRedirect(response)) return false;
   if (/\.(?:js|css)(?:\?|$)/i.test(url)) {
     const type = response.headers.get('content-type') || '';
     return !type.includes('text/html');
@@ -115,7 +118,7 @@ function offlineDocument() {
 }
 
 async function cacheImage(request, response) {
-  if (!response.ok && response.type !== 'opaque') return;
+  if ((!response.ok && response.type !== 'opaque') || isRedirect(response)) return;
   const cache = await caches.open(IMAGE_CACHE_NAME);
   await cache.put(request, response.clone());
   const keys = await cache.keys();
@@ -140,7 +143,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     // Never wipe the working caches unless this build's shell is actually there.
     const own = await caches.open(CACHE_NAME);
-    if (!(await own.match('/index.html'))) return;
+    if (!(await own.match('/')) && !(await own.match('/index.html'))) return;
 
     // Remove every cache that is not part of this build. This is what clears the
     // accumulated, possibly broken shells from earlier workers — the ones that
@@ -184,7 +187,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate') {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      const cachedShell = (await cache.match('/index.html')) || (await cache.match('/'));
+      let cachedShell = (await cache.match('/')) || (await cache.match('/index.html'));
+      if (cachedShell && isRedirect(cachedShell)) cachedShell = null;
       if (new URL(e.request.url).pathname === '/' && cachedShell) {
         e.waitUntil(fetch(e.request, { cache: 'no-store' }).catch(() => {}));
         return cachedShell;
@@ -192,11 +196,11 @@ self.addEventListener('fetch', (e) => {
       let networkResponse = null;
       try {
         networkResponse = await withTimeout(fetch(e.request), NAVIGATION_TIMEOUT_MS);
-        if (networkResponse && networkResponse.ok) return networkResponse;
+        if (networkResponse && networkResponse.ok && !isRedirect(networkResponse)) return networkResponse;
       } catch {}
 
       if (cachedShell) return cachedShell;
-      return networkResponse && networkResponse.ok ? networkResponse : offlineDocument();
+      return networkResponse && networkResponse.ok && !isRedirect(networkResponse) ? networkResponse : offlineDocument();
     })());
     return;
   }
@@ -228,7 +232,7 @@ self.addEventListener('fetch', (e) => {
       try {
         const response = await fetch(e.request);
         const type = response.headers.get('content-type') || '';
-        if (response.ok && !type.includes('text/html')) {
+        if (response.ok && !type.includes('text/html') && !isRedirect(response)) {
           const clone = response.clone();
           caches.open(CACHE_NAME).then(c => c.put(e.request, clone)).catch(() => {});
           return response;

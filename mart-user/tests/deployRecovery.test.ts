@@ -11,7 +11,7 @@ describe('deploy recovery without customer action', () => {
     assert.match(sw, /return !type\.includes\('text\/html'\)/);
     assert.match(sw, /if \(!isSafeAsset\(url, response\)\) \{ failed\.push\(url\); continue; \}/);
     assert.match(sw, /if \(failed\.length\) throw new Error\(`Incomplete precache: \$\{failed\.length\} assets failed`\)/);
-    assert.match(sw, /if \(!\(await own\.match\('\/index\.html'\)\)\) return;/);
+    assert.match(sw, /if \(!\(await own\.match\('\/'\)\) && !\(await own\.match\('\/index\.html'\)\)\) return;/);
   });
 
   test('the service worker never mixes builds in its caches', () => {
@@ -19,6 +19,15 @@ describe('deploy recovery without customer action', () => {
     assert.doesNotMatch(sw, /cache\.put\('\/index\.html', networkResponse\.clone\(\)\)/);
     assert.match(sw, /const own = await caches\.open\(CACHE_NAME\);\s+const cached = await own\.match\(e\.request\);/);
     assert.match(sw, /const RECOVERY_KEY = `\/recovered-\$\{CACHE_NAME\}`/);
+  });
+
+  test('the service worker never serves or caches a redirected navigation', () => {
+    const sw = readSrc('../public/sw.js');
+    assert.doesNotMatch(sw, /^\s+'\/index\.html',$/m);
+    assert.match(sw, /function isRedirect\(response\) \{\s+return Boolean\(response\.redirected\) \|\| response\.type === 'opaqueredirect';/);
+    assert.match(sw, /if \(!response\.ok \|\| isRedirect\(response\)\) return false;/);
+    assert.match(sw, /if \(cachedShell && isRedirect\(cachedShell\)\) cachedShell = null;/);
+    assert.match(sw, /if \(networkResponse && networkResponse\.ok && !isRedirect\(networkResponse\)\) return networkResponse;/);
   });
 
   test('a stale build can retry a swap instead of being trapped for the session', () => {
@@ -42,6 +51,9 @@ describe('deploy recovery without customer action', () => {
   test('a swap reloads only once the new worker is activated', () => {
     const hook = readSrc('../src/hooks/useAppUpdate.ts');
     assert.match(hook, /const SWAP_INSTALL_TIMEOUT_MS = 8 \* 1000;/);
+    assert.match(hook, /const check = async \(openTime = false\) => \{/);
+    assert.match(hook, /if \(openTime \|\| coldStale \|\| updateMode === 'force'\) forceSwap\(\);/);
+    assert.match(hook, /check\(true\);/);
     assert.match(hook, /if \(worker\.state === 'activated'\) \{ swap\(\); return; \}/);
     assert.match(hook, /if \(worker\.state === 'activated'\) swap\(\);/);
     assert.doesNotMatch(hook, /window\.setTimeout\(swap, 4000\)/);
