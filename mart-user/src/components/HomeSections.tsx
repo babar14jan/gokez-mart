@@ -412,7 +412,7 @@ export default function HomeSections({ entries, categories, products, onViewAll,
                           key={tile.cat.slug}
                           type="button"
                           onClick={() => onSelectCategory(tile.cat.slug)}
-                          className="group flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-2xl bg-white p-1.5 text-center ring-1 ring-black/5 shadow-sm transition-colors duration-150 hover:bg-gray-50 active:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-400"
+                          className="group flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-2xl bg-gray-50 p-1.5 text-center ring-1 ring-black/5 shadow-sm transition-colors duration-150 hover:bg-gray-100 active:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-400"
                         >
                           <span className="grid aspect-square w-full grid-cols-2 grid-rows-2 gap-0.5">
                             {slots.map((url, i) => (
