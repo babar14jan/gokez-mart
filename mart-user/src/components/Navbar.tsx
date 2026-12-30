@@ -185,7 +185,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
         never scrolls with the page. `relative z-40` (not sticky) — it is a
         flex child of the frame now, and the z-index keeps it above in-page
         sticky content (search rows, cards) that pin at top-0 of the scroller. */}
-    <header className={`ios-top-clearance relative z-40 bg-[#FFD34D] pt-[env(safe-area-inset-top)] shadow-sm dark:bg-[#18191a] ${deliveryHidden ? 'band-collapsed' : ''}`}>
+    <header className={`ios-status-surface relative z-40 bg-[#FFD34D] pt-[env(safe-area-inset-top)] shadow-sm dark:bg-[#18191a] ${deliveryHidden ? 'band-collapsed' : ''}`}>
 
       {/* Row 1 — 44px (2.75rem), the same app-bar height as PageHeader and the
           Profile header so every header matches.

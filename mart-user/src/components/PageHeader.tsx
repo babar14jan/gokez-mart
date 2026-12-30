@@ -52,7 +52,7 @@ export default function PageHeader({
 }: PageHeaderProps) {
   const goBack = () => (onBack ? onBack() : window.history.back());
 
-  const positionClass = position === 'sticky' ? 'sticky top-0 z-20' : '';
+  const positionClass = position === 'sticky' ? 'sticky top-0 z-20' : 'relative z-0';
   const sizeClass =
     size === 'sheet'
       ? 'min-h-[calc(64px_+_env(safe-area-inset-top))] gap-3 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]'
@@ -71,7 +71,7 @@ export default function PageHeader({
       : `flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`;
 
   return (
-    <div className={`ios-top-clearance ${positionClass} flex shrink-0 items-center ${sizeClass} ${gradientClass} ${darkClass}`}>
+    <div className={`ios-status-surface ${positionClass} flex shrink-0 items-center ${sizeClass} ${gradientClass} ${darkClass}`}>
       <button type="button" onClick={goBack} aria-label={backLabel} className={backClass}>
         <ChevronLeft
           className={backStyle === 'square' ? 'h-5 w-5' : 'h-5 w-5'}

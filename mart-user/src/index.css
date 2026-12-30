@@ -22,6 +22,7 @@ button, a, [role="button"] {
 body { background-color: #f7f8fa; color: #14201a; }
 .dark body { background-color: #18191a; color: #e4e6eb; }
 
+html.ios-chrome { background-color: #FFD34D; }
 .ios-status-swatch { display: none; }
 html.ios-chrome .ios-status-swatch {
   display: block;
@@ -31,11 +32,22 @@ html.ios-chrome .ios-status-swatch {
   right: 0;
   height: 12px;
   background: #FFD34D;
-  z-index: 60;
+  z-index: 0;
   pointer-events: none;
 }
-html.ios-chrome .ios-top-clearance {
-  padding-top: max(env(safe-area-inset-top, 0px), 12px);
+html.ios-chrome .ios-status-surface {
+  isolation: isolate;
+}
+html.ios-chrome .ios-status-surface::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  background: #FFD34D;
+  pointer-events: none;
 }
 
 ::selection { background: #b8ebce; color: #085131; }
