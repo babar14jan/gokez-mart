@@ -60,7 +60,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
       width={26}
       height={26}
       decoding="async"
-      className={`h-[26px] w-[26px] flex-shrink-0 object-contain ${locationBusy ? 'animate-pulse' : ''}`}
+      className={`ios-status-shift h-[26px] w-[26px] flex-shrink-0 object-contain ${locationBusy ? 'animate-pulse' : ''}`}
     />
   );
 
@@ -99,7 +99,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
         selectedZone && (
           <button type="button" onClick={triggerMyLocation} className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
             {zoneLogo}
-            <div className="ios-status-text min-w-0 text-left">
+            <div className="ios-status-shift min-w-0 text-left">
               <p className="truncate text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
               <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone.name}
@@ -112,7 +112,7 @@ function ZoneDropdown({ onUseMyLocation, estimatedDelivery, storeClosedResumeLab
           <button onClick={() => setZoneOpen(o => !o)}
             className="flex min-w-0 items-center gap-1.5 hover:opacity-80 transition-opacity">
             {zoneLogo}
-            <div className="ios-status-text min-w-0 text-left">
+            <div className="ios-status-shift min-w-0 text-left">
               <p className="truncate text-sm font-extrabold leading-tight text-black dark:text-white sm:text-[15px]">{deliveryLine}</p>
               <p className="truncate text-[12px] font-normal leading-tight text-black/80 dark:text-slate-300">
                 {selectedZone ? selectedZone.name : 'Select area'}
@@ -204,7 +204,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
                 changes width (zone picker vs. account greeting). */}
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               {activeView === 'account' ? (
-                <button type="button" onClick={() => { if (window.history.length > 1) window.history.back(); else onNavChange('home'); }} className="flex min-w-0 items-center gap-1 text-black dark:text-white">
+                <button type="button" onClick={() => { if (window.history.length > 1) window.history.back(); else onNavChange('home'); }} className="ios-status-shift flex min-w-0 items-center gap-1 text-black dark:text-white">
                   <ChevronLeft className="h-6 w-6 shrink-0" strokeWidth={2.5} />
                   <span className="truncate text-sm font-extrabold leading-tight sm:text-[15px]">Account</span>
                 </button>
@@ -249,7 +249,7 @@ export default function Navbar({ onUseMyLocation, activeView, onNavChange, onChe
             <div className="flex shrink-0 items-center justify-end gap-1 sm:flex-1">
               {activeView !== 'account' && (
               <button onClick={() => onNavChange('account')} aria-label="Account"
-                className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 dark:text-slate-200 lg:px-3">
+                className="ios-status-shift inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gokez-700/50 dark:text-slate-200 lg:px-3">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black shadow-sm ring-1 ring-black/5">
                   <User className="h-6 w-6" fill="currentColor" />
                 </span>
