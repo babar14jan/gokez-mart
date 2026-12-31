@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { DEFAULT_SHELF_APPEARANCE, ShelfDecoration, shelfContainerStyle, type ShelfAppearance } from './shelfBackgrounds';
 
 interface Props {
@@ -22,28 +22,14 @@ export default function ThemedShelfContainer({ appearance, children, className =
 
   const hasImage = Boolean(merged.backgroundImageUrl);
   const contain = hasImage && merged.backgroundFit !== 'cover';
-  const [imageAspect, setImageAspect] = useState<number | null>(null);
-  useEffect(() => {
-    if (!merged.backgroundImageUrl) { setImageAspect(null); return; }
-    let cancelled = false;
-    const img = new Image();
-    img.onload = () => {
-      if (!cancelled && img.naturalWidth > 0 && img.naturalHeight > 0) {
-        setImageAspect(img.naturalWidth / img.naturalHeight);
-      }
-    };
-    img.src = merged.backgroundImageUrl;
-    return () => { cancelled = true; };
-  }, [merged.backgroundImageUrl]);
   const style = {
     ...shelfContainerStyle(merged),
     ...titleStyle,
-    ...(imageAspect ? { ['--shelf-img-aspect' as any]: String(imageAspect) } : {}),
     borderRadius: 0,
   };
 
   return (
-    <div className={`relative -mx-4 overflow-hidden px-4 pb-2 pt-4 sm:px-5 ${contain ? 'shelf-picture-contain' : ''} ${className}`} style={style}>
+    <div className={`relative -mx-4 overflow-hidden px-4 pb-2 pt-4 sm:px-5 ${className}`} style={style}>
       <div className={`pointer-events-none absolute inset-0 ${hasImage ? 'hidden sm:block' : ''}`} aria-hidden="true">
         <ShelfDecoration appearance={merged} />
       </div>

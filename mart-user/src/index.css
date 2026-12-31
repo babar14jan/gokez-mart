@@ -69,10 +69,6 @@ html.ios-chrome .ios-status-search {
     height: 1.5rem;
     stroke-width: 2.5;
   }
-  html.ios-chrome .shelf-picture-contain .shelf-heading {
-    min-height: max(0px, calc(100vw / var(--shelf-img-aspect, 100) - 32px));
-    align-items: flex-start;
-  }
 }
 
 ::selection { background: #b8ebce; color: #085131; }
