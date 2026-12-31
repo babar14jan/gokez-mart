@@ -53,18 +53,23 @@ html.ios-chrome .ios-status-shift {
   transform: translateY(6px);
 }
 html.ios-chrome .ios-status-back {
-  width: 2.5rem;
-  height: 2rem;
   transform: translateY(6px);
-}
-html.ios-chrome .ios-status-back svg {
-  width: 1.5rem;
-  height: 1.5rem;
 }
 html.ios-chrome .ios-status-search {
   margin-top: 4px;
 }
 @media (max-width: 639.98px) {
+  .subpage-back {
+    width: 2.5rem;
+    height: 2rem;
+    border-radius: 0.75rem;
+    color: #fff;
+  }
+  .subpage-back svg {
+    width: 1.5rem;
+    height: 1.5rem;
+    stroke-width: 2.5;
+  }
   html.ios-chrome .shelf-picture-contain .shelf-heading {
     min-height: max(0px, calc(100vw / var(--shelf-img-aspect, 100) - 32px));
     align-items: flex-start;

@@ -114,7 +114,7 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
     <div>
       <div className="ios-status-surface sticky top-0 z-20 bg-gradient-to-b from-purple-800 to-purple-400 pt-[env(safe-area-inset-top)] dark:bg-[#18191a] dark:bg-none">
         <div className="mx-auto flex min-h-[calc(2.75rem+env(safe-area-inset-top))] max-w-6xl items-center gap-2 page-x">
-          <button onClick={onBack} className="ios-status-back flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50" aria-label="Back">
+          <button onClick={onBack} className="ios-status-back subpage-back flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50" aria-label="Back">
             <ChevronLeft className="h-5 w-5" strokeWidth={2.5} />
           </button>
           <div className="ios-status-shift min-w-0 flex-1">

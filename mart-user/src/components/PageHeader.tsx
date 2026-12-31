@@ -44,7 +44,6 @@ export default function PageHeader({
   position = 'sticky',
   gradient = 'b',
   backStyle = 'round',
-  backSize = 'md',
   darkTo = '#18191a',
   tone = 'default',
   icon,
@@ -65,10 +64,8 @@ export default function PageHeader({
 
   const backClass =
     backStyle === 'square'
-      ? backSize === 'sm'
-        ? `flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`
-        : `flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`
-      : `flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`;
+      ? `subpage-back flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`
+      : `subpage-back flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 ${isOnDemand ? 'bg-white/10 text-white hover:bg-white/20 focus-visible:ring-white/50' : 'bg-gokez-900/5 text-gokez-900 hover:bg-gokez-900/10 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 focus-visible:ring-gokez-700/50'}`;
 
   return (
     <div className={`ios-status-surface ${positionClass} flex shrink-0 items-center ${sizeClass} ${gradientClass} ${darkClass}`}>
