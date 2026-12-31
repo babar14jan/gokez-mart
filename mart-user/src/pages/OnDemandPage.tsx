@@ -137,7 +137,7 @@ export default function OnDemandPage({ sections, products, subcategories = [], z
             )}
           </button>
         </div>
-        <div className="ios-status-search mx-auto max-w-6xl page-x pb-2">
+        <div className="ios-status-search mx-auto max-w-6xl page-x pb-1">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2.5] text-gray-900 dark:text-white" />
             <input

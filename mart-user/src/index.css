@@ -54,11 +54,15 @@ html.ios-chrome .ios-status-shift {
 }
 html.ios-chrome .ios-status-back {
   width: 2.5rem;
-  height: 2.5rem;
-  transform: translateY(10px);
+  height: 2rem;
+  transform: translateY(6px);
+}
+html.ios-chrome .ios-status-back svg {
+  width: 1.5rem;
+  height: 1.5rem;
 }
 html.ios-chrome .ios-status-search {
-  margin-top: 12px;
+  margin-top: 4px;
 }
 @media (max-width: 639.98px) {
   html.ios-chrome .shelf-picture-contain .shelf-heading {
