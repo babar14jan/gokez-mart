@@ -374,7 +374,7 @@ export default function HomeSections({ entries, categories, products, onViewAll,
               title={String(section.title || '')}
               subtitle={section.subtitle ? String(section.subtitle) : undefined}
               align={titleAlign}
-              className="mb-4"
+              className="mb-4 shelf-heading"
               action={showTopViewAll ? (
                 <Button variant="secondary" size="xs" className="!rounded-md translate-y-[3px]" onClick={() => onViewAll(section, items)}>
                   {viewAllLabel}
