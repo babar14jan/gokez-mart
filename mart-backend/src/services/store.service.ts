@@ -14,6 +14,7 @@ export interface MartStore {
   revenueModel: 'subscription';
   commissionPercent: number;
   monthlyFee: number;
+  posEnabled: boolean;
   createdAt: string;
 }
 
@@ -46,6 +47,7 @@ const STORE_SELECT = `
          revenue_model as "revenueModel",
          commission_percent::float as "commissionPercent",
          monthly_fee::float as "monthlyFee",
+         pos_enabled as "posEnabled",
          created_at as "createdAt"
   FROM mart_stores
 `;
@@ -69,6 +71,7 @@ export class StoreService {
               s.revenue_model as "revenueModel",
               s.commission_percent::float as "commissionPercent",
               s.monthly_fee::float as "monthlyFee",
+              s.pos_enabled as "posEnabled",
               s.created_at as "createdAt"
        FROM mart_stores s
        JOIN mart_zones z ON z.store_id = s.id
@@ -86,21 +89,22 @@ export class StoreService {
 
   static async create(data: {
     name: string; address?: string; ownerName?: string;
-    revenueModel?: string; commissionPercent?: number; monthlyFee?: number;
+    revenueModel?: string; commissionPercent?: number; monthlyFee?: number; posEnabled?: boolean;
   }): Promise<MartStore> {
     const id = uuidv4();
     const result = await query<MartStore>(
-      `INSERT INTO mart_stores (id, name, address, owner_name, revenue_model, commission_percent, monthly_fee)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
+      `INSERT INTO mart_stores (id, name, address, owner_name, revenue_model, commission_percent, monthly_fee, pos_enabled)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        RETURNING id, name, address, is_active as "isActive", is_live as "isLive",
                  logo_url as "logoUrl", support_phone as "supportPhone",
                  opening_hours as "openingHours", owner_name as "ownerName",
                  revenue_model as "revenueModel",
                  commission_percent::float as "commissionPercent",
                  monthly_fee::float as "monthlyFee",
+                 pos_enabled as "posEnabled",
                  created_at as "createdAt"`,
       [id, data.name, data.address || null, data.ownerName || null,
-      'subscription', 0, data.monthlyFee || 0]
+      'subscription', 0, data.monthlyFee || 0, data.posEnabled === true]
     );
     return result.rows[0];
   }
@@ -109,7 +113,7 @@ export class StoreService {
     name?: string; address?: string; isActive?: boolean; isLive?: boolean;
     logoUrl?: string; supportPhone?: string; openingHours?: any;
     ownerName?: string; revenueModel?: string;
-    commissionPercent?: number; monthlyFee?: number;
+    commissionPercent?: number; monthlyFee?: number; posEnabled?: boolean;
   }): Promise<MartStore | null> {
     const fields: string[] = [];
     const params: unknown[] = [];
@@ -125,6 +129,7 @@ export class StoreService {
     if (data.revenueModel !== undefined)     { fields.push(`revenue_model = $${i++}`);     params.push(data.revenueModel); }
     if (data.commissionPercent !== undefined){ fields.push(`commission_percent = $${i++}`);params.push(data.commissionPercent); }
     if (data.monthlyFee !== undefined)       { fields.push(`monthly_fee = $${i++}`);       params.push(data.monthlyFee); }
+    if (data.posEnabled !== undefined)       { fields.push(`pos_enabled = $${i++}`);       params.push(data.posEnabled); }
     if (!fields.length) return this.findById(id);
     fields.push(`updated_at = NOW()`);
     params.push(id);
@@ -136,6 +141,7 @@ export class StoreService {
                  revenue_model as "revenueModel",
                  commission_percent::float as "commissionPercent",
                  monthly_fee::float as "monthlyFee",
+                 pos_enabled as "posEnabled",
                  created_at as "createdAt"`,
       params
     );

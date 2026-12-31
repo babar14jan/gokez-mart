@@ -143,6 +143,13 @@ const ORDER_LIST_PROJECTION = `SELECT o.id, o.store_id as "storeId", o.order_num
               o.delivery_note as "deliveryNote",
               o.delivery_sequence as "deliverySequence",
               o.batch_id as "batchId",
+              o.order_source as "orderSource",
+              o.fulfilment_type as "fulfilmentType",
+              o.invoice_number as "invoiceNumber",
+              o.invoice_generated_at as "invoiceGeneratedAt",
+              o.created_by_admin_id as "createdByAdminId",
+              o.customer_name_snapshot as "customerNameSnapshot",
+              o.customer_phone_snapshot as "customerPhoneSnapshot",
               COALESCE((SELECT s.name FROM mart_stores s WHERE s.id = o.store_id), o.fulfilled_by) as "fulfilledBy",
               (SELECT s.name FROM mart_stores s WHERE s.id = o.store_id) as "storeName",
               (SELECT s.address FROM mart_stores s WHERE s.id = o.store_id) as "storeAddress",
@@ -301,6 +308,7 @@ export interface OrderListFilters {
   dateBasis?: 'created' | 'browse';
   activeScheduled?: boolean;
   includeFulfilmentStores?: boolean;
+  orderSource?: 'ONLINE' | 'HUB_POS';
 }
 
 export interface OrderListCounts {
@@ -353,11 +361,16 @@ export class OrderService {
       conditions.push(`o.status = $${i++}`);
       params.push(filters.status);
     }
+    if (filters?.orderSource) {
+      conditions.push(`o.order_source = $${i++}`);
+      params.push(filters.orderSource);
+    }
 
     if (options.includeSearch !== false && filters?.search?.trim()) {
       // Staff correcting a delivery know either the order number or the mobile
       // number, so one box covers both. The phone match strips punctuation and
       // a leading 91 so "+91 98765 43210" still finds the stored 10-digit value.
+      // POS bills may also be looked up by invoice number.
       const term = filters.search.trim();
       let digits = term.replace(/\D/g, '');
       if (digits.length > 10 && digits.startsWith('91')) digits = digits.slice(-10);
@@ -366,6 +379,7 @@ export class OrderService {
       const clauses = [
         `o.order_number ILIKE $${i}`,
         `o.id::text ILIKE $${i + 1}`,
+        `o.invoice_number ILIKE $${i}`,
         `o.guest_name ILIKE $${i}`,
         `o.guest_address ILIKE $${i}`,
       ];

@@ -5,10 +5,10 @@ import { InventoryService } from './inventory.service';
 import { ORDER_BROWSE_DATE_SQL } from '../utils/orderDate';
 
 // Daily sales ledger. App-side figures are recomputed live from mart_orders
-// (never stored), so they stay in sync with the dashboard KPIs. Offline
-// counter sales are stored one row per item in mart_offline_sales; the day's
-// cash/UPI split is a SUM over those rows so the ledger and the individual
-// entries can never disagree.
+// (never stored), so they stay in sync with the dashboard KPIs.
+// POS/counter sales are also stored as mart_orders (order_source='HUB_POS')
+// so all sales share one order engine. Legacy mart_offline_sales rows are
+// migrated into POS orders by migration 179.
 //
 // Statuses excluded from every figure are the terminal "did not result in a
 // sale" states — the same set the dashboard KPIs use.
@@ -102,7 +102,7 @@ export class DailySalesService {
          COALESCE(SUM(o.total) FILTER (WHERE o.status = 'delivered' AND o.payment_method = 'cod'), 0)::float AS cod_value,
          COALESCE(SUM(o.total) FILTER (WHERE o.status = 'delivered' AND o.payment_method IN ('upi','phonepay')), 0)::float AS upi_value
        FROM mart_orders o
-       WHERE ${clause} AND o.store_id = $3`,
+       WHERE ${clause} AND o.store_id = $3 AND COALESCE(o.order_source, 'APP') <> 'HUB_POS'`,
       appParams
     );
 
@@ -159,6 +159,7 @@ export class DailySalesService {
          COALESCE(SUM(o.total) FILTER (WHERE o.status = 'delivered' AND o.payment_method IN ('upi','phonepay')), 0)::float AS upi_value
        FROM mart_orders o
        WHERE o.store_id = $1
+         AND COALESCE(o.order_source, 'APP') <> 'HUB_POS'
          AND ${ORDER_BROWSE_DATE_SQL} >= (($2::date)::timestamp AT TIME ZONE 'Asia/Kolkata')
          AND ${ORDER_BROWSE_DATE_SQL} <  (((($3::date + 1))::date)::timestamp AT TIME ZONE 'Asia/Kolkata')
        GROUP BY 1 ORDER BY 1`,
@@ -168,12 +169,16 @@ export class DailySalesService {
     const offline = await query<{
       day: string; cash: string | number; upi: string | number; entry_count: number;
     }>(
-      `SELECT sale_date::text AS day,
-              COALESCE(SUM(total) FILTER (WHERE payment_method = 'cash'), 0)::float AS cash,
-              COALESCE(SUM(total) FILTER (WHERE payment_method = 'upi'), 0)::float AS upi,
+      `SELECT (${ORDER_BROWSE_DATE_SQL} AT TIME ZONE 'Asia/Kolkata')::date::text AS day,
+              COALESCE(SUM(o.total) FILTER (WHERE o.payment_method = 'cod'), 0)::float AS cash,
+              COALESCE(SUM(o.total) FILTER (WHERE o.payment_method = 'upi'), 0)::float AS upi,
               COUNT(*)::int AS entry_count
-         FROM mart_offline_sales
-        WHERE store_id = $1 AND sale_date >= $2::date AND sale_date <= $3::date
+         FROM mart_orders o
+        WHERE o.store_id = $1
+          AND o.order_source = 'HUB_POS'
+          AND o.status = 'delivered'
+          AND ${ORDER_BROWSE_DATE_SQL} >= (($2::date)::timestamp AT TIME ZONE 'Asia/Kolkata')
+          AND ${ORDER_BROWSE_DATE_SQL} <  (((($3::date + 1))::date)::timestamp AT TIME ZONE 'Asia/Kolkata')
         GROUP BY 1 ORDER BY 1`,
       [storeId, from, to]
     );
@@ -223,18 +228,21 @@ export class DailySalesService {
 
   private static async offlineTotals(storeId: string, date: string) {
     const { rows } = await query<{ cash: string | number; upi: string | number; entry_count: number }>(
-      `SELECT COALESCE(SUM(total) FILTER (WHERE payment_method = 'cash'), 0)::float AS cash,
-              COALESCE(SUM(total) FILTER (WHERE payment_method = 'upi'), 0)::float AS upi,
+      `SELECT COALESCE(SUM(o.total) FILTER (WHERE o.payment_method = 'cod'), 0)::float AS cash,
+              COALESCE(SUM(o.total) FILTER (WHERE o.payment_method = 'upi'), 0)::float AS upi,
               COUNT(*)::int AS entry_count
-         FROM mart_offline_sales
-        WHERE store_id = $1 AND sale_date = $2::date`,
+         FROM mart_orders o
+        WHERE o.store_id = $1
+          AND o.order_source = 'HUB_POS'
+          AND o.status = 'delivered'
+          AND (${ORDER_BROWSE_DATE_SQL} AT TIME ZONE 'Asia/Kolkata')::date = $2::date`,
       [storeId, date]
     );
     const r = rows[0];
     return { cash: num(r?.cash), upi: num(r?.upi), count: num(r?.entry_count) };
   }
 
-  // All offline counter rows for a day, oldest first.
+  // POS/counter rows for a day, oldest first (from mart_orders HUB_POS).
   static async listEntries(date: string, storeId: string): Promise<OfflineSale[]> {
     if (!isDate(date)) throw badRequest('date must be YYYY-MM-DD');
     const { rows } = await query<{
@@ -245,25 +253,30 @@ export class DailySalesService {
       recorded_by_username: string | null; recorded_by_name: string | null;
       created_at: string;
     }>(
-      `SELECT e.id,
-              e.sale_date::text AS date,
-              e.store_id,
-              e.product_id,
-              e.product_name,
-              e.unit,
-              e.unit_price::float AS unit_price,
-              e.quantity::float AS quantity,
-              e.total::float AS total,
-              e.payment_method,
-              e.notes,
-              e.recorded_by,
+      `SELECT o.id,
+              (${ORDER_BROWSE_DATE_SQL} AT TIME ZONE 'Asia/Kolkata')::date::text AS date,
+              o.store_id,
+              NULL::uuid AS product_id,
+              COALESCE(string_agg(i.product_name, ', ' ORDER BY i.created_at), 'POS sale') AS product_name,
+              'order' AS unit,
+              o.total::float AS unit_price,
+              1::float AS quantity,
+              o.total::float AS total,
+              CASE WHEN o.payment_method = 'upi' THEN 'upi' ELSE 'cash' END AS payment_method,
+              o.notes,
+              o.created_by_admin_id AS recorded_by,
               a.username AS recorded_by_username,
               NULLIF(a.name, '') AS recorded_by_name,
-              e.created_at
-         FROM mart_offline_sales e
-         LEFT JOIN mart_admins a ON a.id = e.recorded_by
-        WHERE e.store_id = $1 AND e.sale_date = $2::date
-        ORDER BY e.created_at ASC, e.id ASC`,
+              o.created_at
+         FROM mart_orders o
+         LEFT JOIN mart_order_items i ON i.order_id = o.id
+         LEFT JOIN mart_admins a ON a.id = o.created_by_admin_id
+        WHERE o.store_id = $1
+          AND o.order_source = 'HUB_POS'
+          AND o.status = 'delivered'
+          AND (${ORDER_BROWSE_DATE_SQL} AT TIME ZONE 'Asia/Kolkata')::date = $2::date
+        GROUP BY o.id, a.username, a.name
+        ORDER BY o.created_at ASC, o.id ASC`,
       [storeId, date]
     );
     return rows.map(r => ({
@@ -279,204 +292,21 @@ export class DailySalesService {
       paymentMethod: r.payment_method,
       notes: r.notes,
       recordedBy: r.recorded_by
-        ? {
-            id: r.recorded_by,
-            username: r.recorded_by_username || r.recorded_by,
-            name: r.recorded_by_name,
-          }
+        ? { id: r.recorded_by, username: r.recorded_by_username || r.recorded_by, name: r.recorded_by_name }
         : null,
       createdAt: r.created_at,
     }));
   }
 
-  // Add one offline counter row. Store-product prices are resolved server-side
-  // from the listing; manual Other entries carry the staff-entered total.
-  static async addEntry(
-    storeId: string,
-    date: string,
-    productId: string | null,
-    quantity: number,
-    paymentMethod: 'cash' | 'upi',
-    notes: string | null,
-    adminId: string | null,
-    otherAmount?: number,
-    customUnitPrice?: number,
-  ): Promise<{ id: string }> {
-    if (!isDate(date)) throw badRequest('date must be YYYY-MM-DD');
-    assertNotFuture(date);
-    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 99_999) {
-      throw badRequest('Quantity must be greater than 0');
-    }
-    if (paymentMethod !== 'cash' && paymentMethod !== 'upi') {
-      throw badRequest('paymentMethod must be cash or upi');
-    }
-
-    if (!productId) {
-      if (!Number.isFinite(otherAmount) || otherAmount! <= 0 || otherAmount! > 9_999_999.99) {
-        throw badRequest('amount must be greater than 0 for Other sales');
-      }
-      const amount = round2(otherAmount!);
-      const inserted = await query<{ id: string }>(
-        `INSERT INTO mart_offline_sales
-           (store_id, sale_date, product_id, product_name, unit, unit_price, quantity, total,
-            payment_method, notes, recorded_by)
-         VALUES ($1, $2::date, NULL, 'Other', '—', $3, 1, $3, $4, $5, $6)
-         RETURNING id`,
-        [storeId, date, amount, paymentMethod, notes ?? null, adminId]
-      );
-      return { id: inserted.rows[0].id };
-    }
-
-    const { rows } = await query<{
-      id: string; name: string; unit: string; price: string | number; discount_percent: string | number;
-    }>(
-      `SELECT p.id, p.name, sp.unit, sp.price::float AS price,
-              COALESCE(sp.discount_percent, 0)::float AS discount_percent
-         FROM mart_store_products sp
-         JOIN mart_products p ON p.id = sp.product_id
-        WHERE sp.store_id = $1 AND sp.product_id = $2`,
-      [storeId, productId]
-    );
-    const product = rows[0];
-    if (!product) throw badRequest('That product is not listed for this store');
-
-    const discount = num(product.discount_percent);
-    const defaultUnitPrice = discount > 0
-      ? Math.round(num(product.price) * (1 - discount / 100))
-      : num(product.price);
-    const unitPrice = Number.isFinite(customUnitPrice) && customUnitPrice! > 0 ? round2(customUnitPrice!) : defaultUnitPrice;
-    const total = round2(unitPrice * quantity);
-
-    const inserted = await query<{ id: string }>(
-      `INSERT INTO mart_offline_sales
-         (store_id, sale_date, product_id, product_name, unit, unit_price, quantity, total,
-          payment_method, notes, recorded_by)
-       VALUES ($1, $2::date, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       RETURNING id`,
-      [
-        storeId, date, product.id, product.name, product.unit,
-        unitPrice, quantity, total, paymentMethod, notes ?? null, adminId,
-      ]
-    );
-    const saleId = inserted.rows[0].id;
-
-    try {
-      const settings = await SettingsService.getPublic(storeId);
-      if (settings.inventory_tracking === 'true') {
-        const result = await InventoryService.deductForOrder(
-          saleId,
-          storeId,
-          [{ productId: product.id, quantity, sellingUnit: product.unit, storeId }],
-          (settings.auto_out_of_stock ?? 'on_zero') === 'on_zero',
-          parseFloat(settings.low_stock_threshold ?? '5'),
-          undefined,
-          saleId,
-        );
-        const cogs = result.reduce((sum: number, row: any) => sum + (row.totalCost || 0), 0);
-        await query(
-          `UPDATE mart_offline_sales SET cost_of_goods = $1, gross_profit = $2 WHERE id = $3`,
-          [round2(cogs), round2(total - cogs), saleId]
-        );
-      }
-    } catch (err) {
-      console.error(`[inventory] offline sale deduction skipped for ${saleId}:`, err);
-    }
-
-    return { id: saleId };
+  static async addEntry(..._args: unknown[]): Promise<{ id: string }> {
+    throw badRequest('Offline sale entry is retired. Use POS Billing to record counter sales.');
   }
 
-  static async updateEntry(
-    id: string,
-    storeId: string,
-    date: string,
-    productId: string | null,
-    quantity: number,
-    paymentMethod: 'cash' | 'upi',
-    notes: string | null,
-    otherAmount?: number,
-    customUnitPrice?: number,
-  ): Promise<{ id: string }> {
-    if (!isDate(date)) throw badRequest('date must be YYYY-MM-DD');
-    assertNotFuture(date);
-    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 99_999) {
-      throw badRequest('Quantity must be greater than 0');
-    }
-    if (paymentMethod !== 'cash' && paymentMethod !== 'upi') {
-      throw badRequest('paymentMethod must be cash or upi');
-    }
-
-    if (!productId) {
-      if (!Number.isFinite(otherAmount) || otherAmount! <= 0 || otherAmount! > 9_999_999.99) {
-        throw badRequest('amount must be greater than 0 for Other sales');
-      }
-      const amount = round2(otherAmount!);
-      const updated = await query<{ id: string }>(
-        `UPDATE mart_offline_sales
-           SET sale_date = $2::date, product_id = NULL, product_name = 'Other', unit = '—',
-               unit_price = $3, quantity = 1, total = $3, payment_method = $4, notes = $5
-         WHERE id = $1 AND store_id = $6
-         RETURNING id`,
-        [id, date, amount, paymentMethod, notes, storeId]
-      );
-      if (updated.rows.length === 0) throw notFound('Offline sale not found');
-      return { id: updated.rows[0].id };
-    }
-
-    const { rows } = await query<{
-      id: string; name: string; unit: string; price: string | number; discount_percent: string | number;
-    }>(
-      `SELECT p.id, p.name, sp.unit, sp.price::float AS price,
-              COALESCE(sp.discount_percent, 0)::float AS discount_percent
-         FROM mart_store_products sp
-         JOIN mart_products p ON p.id = sp.product_id
-        WHERE sp.store_id = $1 AND sp.product_id = $2`,
-      [storeId, productId]
-    );
-    const product = rows[0];
-    if (!product) throw badRequest('That product is not listed for this store');
-
-    const discount = num(product.discount_percent);
-    const defaultUnitPrice = discount > 0
-      ? Math.round(num(product.price) * (1 - discount / 100))
-      : num(product.price);
-    const unitPrice = Number.isFinite(customUnitPrice) && customUnitPrice! > 0 ? round2(customUnitPrice!) : defaultUnitPrice;
-    const total = round2(unitPrice * quantity);
-
-    const updated = await query<{ id: string }>(
-      `UPDATE mart_offline_sales
-         SET sale_date = $2::date, product_id = $3, product_name = $4, unit = $5,
-             unit_price = $6, quantity = $7, total = $8, payment_method = $9, notes = $10
-       WHERE id = $1 AND store_id = $11
-       RETURNING id`,
-      [id, date, product.id, product.name, product.unit, unitPrice, quantity, total, paymentMethod, notes, storeId]
-    );
-    if (updated.rows.length === 0) throw notFound('Offline sale not found');
-    return { id: updated.rows[0].id };
+  static async updateEntry(..._args: unknown[]): Promise<void> {
+    throw badRequest('Offline sale entry is retired. Use POS Billing to record counter sales.');
   }
 
-  static async removeEntry(id: string, storeId: string): Promise<boolean> {
-    const entry = (await query<{ productId: string | null; quantity: string; unit: string }>(
-      `SELECT product_id as "productId", quantity, unit FROM mart_offline_sales WHERE id = $1 AND store_id = $2`,
-      [id, storeId]
-    )).rows[0];
-    if (!entry) throw notFound('Offline sale not found');
-
-    if (entry.productId) {
-      try {
-        const settings = await SettingsService.getPublic(storeId);
-        if (settings.inventory_tracking === 'true') {
-          await InventoryService.restock(entry.productId, storeId, -Number(entry.quantity), entry.unit, 'Offline sale deleted', null, undefined, null);
-        }
-      } catch (err) {
-        console.error(`[inventory] offline sale restore skipped for ${id}:`, err);
-      }
-    }
-
-    const { rows } = await query(
-      `DELETE FROM mart_offline_sales WHERE id = $1 AND store_id = $2 RETURNING 1`,
-      [id, storeId]
-    );
-    if (rows.length === 0) throw notFound('Offline sale not found');
-    return true;
+  static async removeEntry(_id: string, _storeId: string): Promise<void> {
+    throw badRequest('Offline sale entry is retired. Use POS Billing to record counter sales.');
   }
 }

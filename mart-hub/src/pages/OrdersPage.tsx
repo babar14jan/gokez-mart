@@ -742,6 +742,9 @@ export default function OrdersPage() {
                   <div className="flex items-center justify-between gap-2 -mx-4 -mt-4 mb-3 px-4 py-2.5 border-b border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-900/20">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-emerald-900 dark:text-emerald-100">#{order.orderNumber}</span>
+                      {order.orderSource === 'HUB_POS' && (
+                        <span className="text-[11px] font-bold bg-slate-900 text-white px-2 py-0.5 rounded-full">POS{order.invoiceNumber ? ` · ${order.invoiceNumber}` : ''}</span>
+                      )}
                       <span className="text-[11px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 flex items-center gap-1 whitespace-nowrap">
                         <Clock className="w-3 h-3" />{timeStr}
                       </span>

@@ -159,10 +159,7 @@ router.get('/admin/analytics/order-insights', authenticate, requireRole('super_a
 router.get('/admin/analytics/product-leaders', authenticate, requireRole('super_admin', 'store_owner', 'store_manager'), ctrl.adminGetProductLeaders); // ?range=&from=&to=&category=&limit=
 router.get('/admin/daily-sales',          authenticate, ctrl.adminGetDailySales);         // ?mode=today|yesterday|month|all|custom&from=&to=&storeId=
 router.get('/admin/daily-sales/day',      authenticate, ctrl.adminGetDailySalesDay);     // ?date=&storeId=
-router.get('/admin/daily-sales/entries',  authenticate, ctrl.adminListOfflineSales);     // ?date=&storeId=
-router.post('/admin/daily-sales/entries', authenticate, ctrl.adminAddOfflineSale);      // {date, productId, quantity, paymentMethod, notes, storeId}
-router.put('/admin/daily-sales/entries/:id', authenticate, ctrl.adminUpdateOfflineSale); // {date, productId, quantity, paymentMethod, notes}
-router.delete('/admin/daily-sales/entries/:id', authenticate, ctrl.adminDeleteOfflineSale); // ?storeId=
+router.get('/admin/daily-sales/entries',  authenticate, ctrl.adminListOfflineSales);     // ?date=&storeId= (POS HUB_POS rows)
 router.get('/admin/events',              authenticate, ctrl.adminOrderStream);       // SSE live order stream
 router.put('/admin/orders/:id/status', authenticate, ctrl.adminUpdateOrderStatus);
 router.put('/admin/orders/:id/cancellation-request/decline', authenticate, ctrl.adminDeclineCancellationRequest);
@@ -170,7 +167,15 @@ router.put('/admin/orders/:id/items', authenticate, requireRole('super_admin', '
 router.put('/admin/orders/:id/fulfilments/:storeId', authenticate, ctrl.adminUpdateOrderFulfilment);
 router.put('/admin/orders/:id/reschedule', authenticate, requireRole('super_admin', 'store_owner'), ctrl.adminRescheduleOrder);
 router.put('/admin/orders/:id/confirm-next-open', authenticate, requireRole('super_admin', 'store_owner', 'store_manager'), ctrl.adminConfirmNextOpen);
-router.put("/admin/orders/:id/terminate", authenticate, ctrl.adminTerminateOrder);// ── Admin customers ───────────────────────────────────────────────────────────
+router.put("/admin/orders/:id/terminate", authenticate, ctrl.adminTerminateOrder);
+
+// ── POS / Billing (staff) ─────────────────────────────────────────────────────
+router.get('/admin/pos/transactions', authenticate, requireRole('super_admin', 'store_owner', 'store_manager', 'staff'), ctrl.posListTransactions);
+router.get('/admin/pos/customers/lookup', authenticate, requireRole('super_admin', 'store_owner', 'store_manager', 'staff'), ctrl.posLookupCustomer);
+router.post('/admin/pos/orders',     authenticate, requireRole('super_admin', 'store_owner', 'store_manager', 'staff'), ctrl.posCreateOrder);
+router.post('/admin/pos/orders/:id/mark-paid', authenticate, requireRole('super_admin', 'store_owner', 'store_manager', 'staff'), ctrl.posMarkPaid);
+
+// ── Admin customers ───────────────────────────────────────────────────────────
 // Platform-wide customers (Gokez's own customer base, not a single store's),
 // so super admins only.
 router.get('/admin/customers',         authenticate, requireSuperAdmin, ctrl.adminGetCustomers);

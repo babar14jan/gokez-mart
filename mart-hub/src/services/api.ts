@@ -263,6 +263,42 @@ export interface ProductLeader {
   revenue: number;
 }
 
+
+// ── POS / Billing ────────────────────────────────────────────────────────────
+export interface PosTransaction {
+  id: string;
+  orderNumber: string;
+  invoiceNumber: string | null;
+  createdAt: string;
+  status: string;
+  fulfilmentType: 'PICKUP' | 'DELIVERY';
+  guestName: string | null;
+  guestPhone: string | null;
+  guestAddress: string | null;
+  subtotal: number;
+  deliveryCharge: number;
+  discountAmount: number;
+  total: number;
+  paymentMethod: string | null;
+  paymentCollectedAt: string | null;
+  notes: string | null;
+  createdByAdminId?: string | null;
+  billedByUsername?: string | null;
+  billedByName?: string | null;
+  items: Array<{ id: string; productName: string; unit: string; price: number; quantity: number; total: number }>;
+}
+
+export const posApi = {
+  list: (params?: { storeId?: string; from?: string; to?: string; fulfilmentType?: string; paymentStatus?: string; q?: string; limit?: number }) =>
+    api.get<{ success: boolean; data: PosTransaction[] }>('/admin/pos/transactions', { params }),
+  lookupCustomer: (params: { storeId: string; phone: string }) =>
+    api.get<{ success: boolean; data: { id: string; name: string | null; phone: string; address: string | null } | null }>('/admin/pos/customers/lookup', { params }),
+  create: (data: any, idempotencyKey?: string) =>
+    api.post<{ success: boolean; data: any }>('/admin/pos/orders', data, { headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined }),
+  markPaid: (id: string, data: { storeId: string; method?: 'cash' | 'upi' | 'card' | 'other'; reference?: string }) =>
+    api.post<{ success: boolean; data: any }>(`/admin/pos/orders/${id}/mark-paid`, data),
+};
+
 export const ordersApi = {
   getAll: (params?: {
     storeId?: string; status?: string; deliveryPreference?: string; phone?: string; q?: string;
@@ -1009,16 +1045,6 @@ export const dailySalesApi = {
     api.get("/admin/daily-sales", { params, fresh: opts?.fresh }),
   getEntries: (date: string, storeId?: string, opts?: FetchOpts) =>
     api.get("/admin/daily-sales/entries", { params: { date, storeId }, fresh: opts?.fresh }),
-  addEntry: (data: {
-    date: string; productId?: string; quantity: number; amount?: number; unitPrice?: number;
-    paymentMethod: 'cash' | 'upi'; notes?: string | null; storeId?: string;
-  }) => api.post("/admin/daily-sales/entries", data),
-  updateEntry: (data: {
-    id: string; date: string; productId?: string; quantity: number; amount?: number; unitPrice?: number;
-    paymentMethod: 'cash' | 'upi'; notes?: string | null; storeId?: string;
-  }) => api.put(`/admin/daily-sales/entries/${data.id}`, data),
-  removeEntry: (id: string, storeId?: string) =>
-    api.delete(`/admin/daily-sales/entries/${id}`, { params: { storeId } }),
 };
 
 export const topSellingApi = {

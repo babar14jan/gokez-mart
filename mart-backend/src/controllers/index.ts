@@ -70,6 +70,7 @@ import { REFERRAL_DISCOUNT_EXCLUSIVITY_ERROR, hasDiscountStack } from '../utils/
 import { ReferralService } from '../services/referral.service';
 import { ImageManagerService, ImageReferenceConflictError, ImageStorageDeleteError } from '../services/imageManager.service';
 import { v4 as uuidv4 } from 'uuid';
+import { PosService } from '../services/pos.service';
 
 const SHAPOORJI_ID = '00000000-0000-0000-0000-000000000001';
 
@@ -2806,76 +2807,16 @@ export const adminListOfflineSales = asyncHandler(async (req: AdminRequest, res:
 
 // Record one offline item sold: a store product plus quantity, or a manual
 // "Other" amount when staff cannot identify the item.
-export const adminAddOfflineSale = asyncHandler(async (req: AdminRequest, res: Response) => {
-  await assertDailySalesAccess(req);
-  const storeId = await resolveManagedStoreId(req);
-  const date = typeof req.body?.date === 'string' ? req.body.date : '';
-  const productId = typeof req.body?.productId === 'string' ? req.body.productId : '';
-  const quantity = Number(req.body?.quantity);
-  const amount = Number(req.body?.amount);
-  const paymentMethod = req.body?.paymentMethod;
-  const notes = typeof req.body?.notes === 'string' && req.body.notes.trim() ? req.body.notes.trim() : null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    res.status(400).json({ success: false, error: 'date must be YYYY-MM-DD' });
-    return;
-  }
-  if (!Number.isFinite(quantity) || quantity <= 0) {
-    res.status(400).json({ success: false, error: 'quantity must be greater than 0' });
-    return;
-  }
-  if (paymentMethod !== 'cash' && paymentMethod !== 'upi') {
-    res.status(400).json({ success: false, error: 'paymentMethod must be cash or upi' });
-    return;
-  }
-  if (!productId && (!Number.isFinite(amount) || amount <= 0)) {
-    res.status(400).json({ success: false, error: 'amount must be greater than 0 for Other sales' });
-    return;
-  }
-  const result = await DailySalesService.addEntry(
-    storeId, date, productId || null, quantity, paymentMethod, notes, req.admin?.id ?? null,
-    productId ? undefined : amount,
-    typeof req.body?.unitPrice === 'number' ? req.body.unitPrice : undefined,
-  );
-  res.status(201).json({ success: true, data: result });
+export const adminAddOfflineSale = asyncHandler(async (_req: AdminRequest, _res: Response) => {
+  throw badRequest('Offline sale entry is retired. Use POS Billing to record counter sales.');
 });
 
-export const adminUpdateOfflineSale = asyncHandler(async (req: AdminRequest, res: Response) => {
-  await assertDailySalesAccess(req);
-  const storeId = await resolveManagedStoreId(req);
-  const date = typeof req.body?.date === 'string' ? req.body.date : '';
-  const productId = typeof req.body?.productId === 'string' ? req.body.productId : '';
-  const quantity = Number(req.body?.quantity);
-  const amount = Number(req.body?.amount);
-  const paymentMethod = req.body?.paymentMethod;
-  const notes = typeof req.body?.notes === 'string' && req.body.notes.trim() ? req.body.notes.trim() : null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    res.status(400).json({ success: false, error: 'date must be YYYY-MM-DD' });
-    return;
-  }
-  if (!Number.isFinite(quantity) || quantity <= 0) {
-    res.status(400).json({ success: false, error: 'quantity must be greater than 0' });
-    return;
-  }
-  if (paymentMethod !== 'cash' && paymentMethod !== 'upi') {
-    res.status(400).json({ success: false, error: 'paymentMethod must be cash or upi' });
-    return;
-  }
-  if (!productId && (!Number.isFinite(amount) || amount <= 0)) {
-    res.status(400).json({ success: false, error: 'amount must be greater than 0 for Other sales' });
-    return;
-  }
-  const result = await DailySalesService.updateEntry(
-    req.params.id, storeId, date, productId || null, quantity, paymentMethod, notes,
-    productId ? undefined : amount,
-  );
-  res.json({ success: true, data: result });
+export const adminUpdateOfflineSale = asyncHandler(async (_req: AdminRequest, _res: Response) => {
+  throw badRequest('Offline sale entry is retired. Use POS Billing to record counter sales.');
 });
 
-export const adminDeleteOfflineSale = asyncHandler(async (req: AdminRequest, res: Response) => {
-  await assertDailySalesAccess(req);
-  const storeId = await resolveManagedStoreId(req);
-  await DailySalesService.removeEntry(req.params.id, storeId);
-  res.json({ success: true, data: { removed: true } });
+export const adminDeleteOfflineSale = asyncHandler(async (_req: AdminRequest, _res: Response) => {
+  throw badRequest('Offline sale entry is retired. Use POS Billing to record counter sales.');
 });
 
 // Live order stream (SSE) for the hub. Open hub tabs keep this connection and
@@ -6171,8 +6112,8 @@ export const adminGetInventoryProfitability = asyncHandler(async (req: AdminRequ
   const from = typeof req.query.from === 'string' ? req.query.from : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const to = typeof req.query.to === 'string' ? req.query.to : new Date().toISOString().slice(0, 10);
   const [online, offline, cogs, wastage] = await Promise.all([
-    query<{ revenue: number }>(`SELECT COALESCE(SUM(total), 0)::float AS revenue FROM mart_orders WHERE store_id = $1 AND status = 'delivered' AND created_at::date BETWEEN $2::date AND $3::date`, [storeId, from, to]),
-    query<{ revenue: number }>(`SELECT COALESCE(SUM(total), 0)::float AS revenue FROM mart_offline_sales WHERE store_id = $1 AND sale_date BETWEEN $2::date AND $3::date`, [storeId, from, to]),
+    query<{ revenue: number }>(`SELECT COALESCE(SUM(total), 0)::float AS revenue FROM mart_orders WHERE store_id = $1 AND status = 'delivered' AND COALESCE(order_source,'APP') <> 'HUB_POS' AND created_at::date BETWEEN $2::date AND $3::date`, [storeId, from, to]),
+    query<{ revenue: number }>(`SELECT COALESCE(SUM(total), 0)::float AS revenue FROM mart_orders WHERE store_id = $1 AND status = 'delivered' AND order_source = 'HUB_POS' AND created_at::date BETWEEN $2::date AND $3::date`, [storeId, from, to]),
     query<{ cogs: number }>(`SELECT COALESCE(SUM(total_cost), 0)::float AS cogs FROM mart_inventory_movements WHERE store_id = $1 AND movement_type = 'sale' AND created_at::date BETWEEN $2::date AND $3::date`, [storeId, from, to]),
     query<{ wastage: number }>(`SELECT COALESCE(SUM(total_cost), 0)::float AS wastage FROM mart_inventory_movements WHERE store_id = $1 AND movement_type = 'damage' AND created_at::date BETWEEN $2::date AND $3::date`, [storeId, from, to]),
   ]);
@@ -6389,4 +6330,58 @@ export const adminExportReferralCsv = asyncHandler(async (req: AdminRequest, res
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="referral-${type}.csv"`);
   res.send(csv);
+});
+
+// ── POS / Billing (Hub staff) ───────────────────────────────────────────────
+
+export const posListTransactions = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const storeId = String(req.query.storeId || req.admin?.storeId || '');
+  if (!storeId) { res.status(400).json({ success: false, error: 'storeId is required' }); return; }
+  if (req.admin?.role !== 'super_admin' && req.admin?.storeId !== storeId) { res.status(403).json({ success: false, error: 'Access denied' }); return; }
+  const data = await PosService.listTransactions(storeId, {
+    from: typeof req.query.from === 'string' ? req.query.from : undefined,
+    to: typeof req.query.to === 'string' ? req.query.to : undefined,
+    fulfilmentType: typeof req.query.fulfilmentType === 'string' ? req.query.fulfilmentType : undefined,
+    paymentStatus: typeof req.query.paymentStatus === 'string' ? req.query.paymentStatus : undefined,
+    q: typeof req.query.q === 'string' ? req.query.q : undefined,
+    limit: req.query.limit ? Number(req.query.limit) : undefined,
+  }, { role: req.admin!.role, storeId: req.admin!.storeId });
+  res.json({ success: true, data });
+});
+
+export const posCreateOrder = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const storeId = String(req.body?.storeId || req.admin?.storeId || '');
+  const actor = req.admin!;
+  const data = await PosService.create({
+    storeId,
+    items: req.body?.items || [],
+    customerName: req.body?.customerName,
+    customerPhone: req.body?.customerPhone,
+    customerAddress: req.body?.customerAddress,
+    fulfilmentType: req.body?.fulfilmentType,
+    paymentMethod: req.body?.paymentMethod,
+    paymentStatus: req.body?.paymentStatus,
+    paymentReference: req.body?.paymentReference,
+    discountAmount: req.body?.discountAmount,
+    deliveryCharge: req.body?.deliveryCharge,
+    notes: req.body?.notes,
+    idempotencyKey: req.header('Idempotency-Key') || req.body?.idempotencyKey,
+  }, { id: actor.id, role: actor.role, storeId: actor.storeId, username: actor.username });
+  res.status(data.duplicate ? 200 : 201).json({ success: true, data });
+});
+
+export const posLookupCustomer = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const storeId = String(req.query.storeId || req.admin?.storeId || '');
+  if (!storeId) { res.status(400).json({ success: false, error: 'storeId is required' }); return; }
+  const phone = String(req.query.phone || '');
+  const data = await PosService.lookupCustomer(storeId, phone, { role: req.admin!.role, storeId: req.admin!.storeId });
+  res.json({ success: true, data });
+});
+
+export const posMarkPaid = asyncHandler(async (req: AdminRequest, res: Response) => {
+  const storeId = String(req.body?.storeId || req.admin?.storeId || '');
+  if (!storeId) { res.status(400).json({ success: false, error: 'storeId is required' }); return; }
+  const actor = req.admin!;
+  const data = await PosService.markPaid(String(req.params.id), storeId, { id: actor.id, role: actor.role, storeId: actor.storeId, username: actor.username }, req.body?.method, req.body?.reference);
+  res.json({ success: true, data });
 });

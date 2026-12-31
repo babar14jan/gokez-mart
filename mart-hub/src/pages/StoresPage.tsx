@@ -15,7 +15,7 @@ interface MartStore {
   id: string; name: string; address: string | null; isActive: boolean; isLive: boolean;
   logoUrl: string | null; supportPhone: string | null; openingHours: any;
   ownerName: string | null; revenueModel: string; commissionPercent: number;
-  monthlyFee: number;
+  monthlyFee: number; posEnabled?: boolean;
 }
 
 type Tab = 'details' | 'revenue' | 'manager' | 'inventory' | 'payment';
@@ -34,6 +34,7 @@ export default function StoresPage() {
     name: '', address: '', ownerName: '', supportPhone: '',
     logoUrl: '',
     monthlyFee: '0',
+    posEnabled: false,
     openingHours: DEFAULT_HOURS as any,
   });
 
@@ -207,7 +208,7 @@ export default function StoresPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ name: '', address: '', ownerName: '', supportPhone: '', logoUrl: '', monthlyFee: '0', openingHours: DEFAULT_HOURS });
+    setForm({ name: '', address: '', ownerName: '', supportPhone: '', logoUrl: '', monthlyFee: '0', posEnabled: false, openingHours: DEFAULT_HOURS });
     setManagerSearch(''); setManagerResults([]); setSelectedManager(null);
     setNewManager({ username: '', password: '', name: '', phone: '' });
     setManagerMode('search'); setCreatedStoreId(null);
@@ -220,7 +221,7 @@ export default function StoresPage() {
     setForm({
       name: s.name, address: s.address || '', ownerName: s.ownerName || '',
       supportPhone: s.supportPhone || '',
-      logoUrl: s.logoUrl || '', monthlyFee: String(s.monthlyFee || 0),
+      logoUrl: s.logoUrl || '', monthlyFee: String(s.monthlyFee || 0), posEnabled: s.posEnabled === true,
       openingHours: s.openingHours || DEFAULT_HOURS,
     });
     setTab('details'); setShowModal(true);
@@ -258,6 +259,7 @@ export default function StoresPage() {
         supportPhone: form.supportPhone.trim() || undefined,
         logoUrl: form.logoUrl || undefined,
         monthlyFee: parseFloat(form.monthlyFee) || 0,
+        posEnabled: form.posEnabled === true,
       };
       if (editing) await storesApi.update(editing.id, data);
       else {
@@ -532,6 +534,13 @@ export default function StoresPage() {
                     <label className="block text-xs font-semibold text-gray-700 dark:text-slate-300 mb-1.5">Area / Address</label>
                     <input type="text" value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} className={inp} placeholder="e.g. Gobra, Kolkata" />
                   </div>
+                  <label className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-700/40">
+                    <input type="checkbox" checked={form.posEnabled} onChange={e => setForm(f => ({ ...f, posEnabled: e.target.checked }))} className="w-4 h-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" />
+                    <div>
+                      <div className="text-sm font-medium text-gray-800 dark:text-white">Enable POS / Billing</div>
+                      <div className="text-xs text-gray-500 dark:text-slate-400">Allow this store to use Billing &amp; POS. Only enabled stores can create bills.</div>
+                    </div>
+                  </label>
                 </>
               )}
 

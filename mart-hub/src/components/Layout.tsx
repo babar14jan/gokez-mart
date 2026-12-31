@@ -6,6 +6,7 @@ import {
   Users, Shield, Boxes, UserPlus,
   ChevronLeft, ChevronRight, Sparkles, BarChart3,
   Menu as MenuIcon, User, KeyRound, LogOut, Moon, Sun, MessageSquare, CreditCard, LayoutGrid, Smartphone,
+  Receipt,
   Store, ShoppingBag, Truck, Megaphone, UserCog, Inbox, LayoutList, LayoutTemplate, Lightbulb, MapPin,
   TrendingUp, RotateCcw, Gift,
 } from 'lucide-react';
@@ -29,7 +30,7 @@ export const NAV_SECTIONS: NavSection[] = ['Daily Work', 'Store Management', 'Ma
 
 const STORE_SCOPED_PATHS = new Set([
   '/', '/orders', '/products', '/inventory',
-  '/daily-sales', '/top-selling', '/analytics', '/home-sections',
+  '/daily-sales', '/billing-pos', '/top-selling', '/analytics', '/home-sections',
 ]);
 const ZONE_SCOPED_PATHS = new Set(['/inventory', '/products']);
 
@@ -38,6 +39,7 @@ export const NAV_ALL: NavItem[] = [
   { label: 'Orders',             href: '/orders',              icon: Package,         roles: ['super_admin', 'store_owner', 'store_manager', 'delivery_staff', 'staff'], section: 'Daily Work' },
   { label: 'Products',           href: '/products',            icon: ShoppingBag,     roles: ['super_admin', 'store_owner', 'store_manager', 'staff'], section: 'Daily Work' },
   { label: 'Inventory',          href: '/inventory',           icon: Boxes,           roles: ['super_admin', 'store_owner', 'store_manager', 'staff'], section: 'Daily Work' },
+  { label: 'POS',               href: '/billing-pos',         icon: Receipt,         roles: ['super_admin', 'store_owner', 'store_manager', 'staff'], section: 'Daily Work' },
   { label: 'Sales',              href: '/daily-sales',         icon: TrendingUp,      roles: ['super_admin', 'store_owner', 'store_manager'], section: 'Daily Work' },
   { label: 'Top Selling',      href: '/top-selling',        icon: Package,         roles: ['super_admin', 'store_owner', 'store_manager'], section: 'Store Management' },
   { label: 'My Deliveries',      href: '/delivery',            icon: Truck,           roles: ['delivery_staff', 'staff'], section: 'Daily Work' },
@@ -188,6 +190,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     '/': 'Dashboard', '/orders': 'Orders', '/products': 'Products',
     '/categories': 'Categories', '/customers': 'Customers',
     '/analytics': 'Analytics', '/inventory': 'Inventory',
+    '/billing-pos': 'POS and Billing',
     '/daily-sales': 'Sales Overview',
     '/top-selling': 'Top selling',
     '/profile': 'My Profile', '/change-password': 'Change Password',

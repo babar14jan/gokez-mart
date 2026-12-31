@@ -45,6 +45,7 @@ const CarouselPage = lazyWithRetry(() => import('./pages/CarouselPage'));
 const ImageManagerPage = lazyWithRetry(() => import('./pages/ImageManagerPage'));
 const HomeSectionsPage = lazyWithRetry(() => import('./pages/HomeSectionsPage'));
 const DailySalesPage = lazyWithRetry(() => import('./pages/DailySalesPage'));
+const BillingPosPage = lazyWithRetry(() => import('./pages/BillingPosPage'));
 const TopSellingProductsPage = lazyWithRetry(() => import('./pages/TopSellingProductsPage'));
 const PromotionsPage = lazyWithRetry(() => import('./pages/PromotionsPage'));
 const RestoreOrderPage = lazyWithRetry(() => import('./pages/RestoreOrderPage'));
@@ -93,11 +94,11 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, { hasError: 
 // role; it used to be listed here while the database still rejected it, which
 // made every one of these entries unreachable.
 const ROLE_ROUTES: Record<string, string[]> = {
-  super_admin:     ['/', '/orders', '/products', '/inventory', '/categories', '/customers', '/customer-leads', '/suggestions', '/analytics', '/daily-sales', '/top-selling', '/install-analytics', '/stores', '/zones', '/subscriptions', '/store-applications', '/catalog', '/users', '/compliance', '/feedback', '/campaigns', '/promotions', '/restore-order', '/carousel', '/image-manager', '/home-sections', '/referrals', '/profile', '/change-password', '/more'],
-  store_owner:     ['/', '/orders', '/products', '/inventory', '/categories', '/analytics', '/daily-sales', '/top-selling', '/catalog', '/stores', '/feedback', '/campaigns', '/home-sections', '/profile', '/change-password', '/more'],
-  store_manager:   ['/', '/orders', '/products', '/inventory', '/analytics', '/daily-sales', '/top-selling', '/catalog', '/stores', '/feedback', '/profile', '/change-password', '/more'],
+  super_admin:     ['/', '/orders', '/billing-pos', '/products', '/inventory', '/categories', '/customers', '/customer-leads', '/suggestions', '/analytics', '/daily-sales', '/top-selling', '/install-analytics', '/stores', '/zones', '/subscriptions', '/store-applications', '/catalog', '/users', '/compliance', '/feedback', '/campaigns', '/promotions', '/restore-order', '/carousel', '/image-manager', '/home-sections', '/referrals', '/profile', '/change-password', '/more'],
+  store_owner:     ['/', '/orders', '/billing-pos', '/products', '/inventory', '/categories', '/analytics', '/daily-sales', '/top-selling', '/catalog', '/stores', '/feedback', '/campaigns', '/home-sections', '/profile', '/change-password', '/more'],
+  store_manager:   ['/', '/orders', '/billing-pos', '/products', '/inventory', '/analytics', '/daily-sales', '/top-selling', '/catalog', '/stores', '/feedback', '/profile', '/change-password', '/more'],
   delivery_staff:  ['/', '/orders', '/delivery', '/profile', '/change-password', '/more'],
-  staff:           ['/', '/orders', '/products', '/inventory', '/delivery', '/profile', '/change-password', '/more'],
+  staff:           ['/', '/orders', '/billing-pos', '/products', '/inventory', '/delivery', '/profile', '/change-password', '/more'],
 };
 
 function ProtectedRoute({ children, path }: { children: React.ReactNode; path: string }) {
@@ -188,6 +189,7 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/"                element={<ProtectedRoute path="/"><DashboardPage /></ProtectedRoute>} />
         <Route path="/orders"          element={<ProtectedRoute path="/orders"><OrdersPage /></ProtectedRoute>} />
+        <Route path="/billing-pos"     element={<ProtectedRoute path="/billing-pos"><BillingPosPage /></ProtectedRoute>} />
         <Route path="/products"        element={<ProtectedRoute path="/products"><ProductsPage /></ProtectedRoute>} />
         <Route path="/categories"      element={<ProtectedRoute path="/categories"><CategoriesPage /></ProtectedRoute>} />
         <Route path="/customers"       element={<ProtectedRoute path="/customers"><CustomersPage /></ProtectedRoute>} />
