@@ -52,6 +52,14 @@ html.ios-chrome .ios-status-surface::after {
 html.ios-chrome .ios-status-shift {
   transform: translateY(6px);
 }
+html.ios-chrome .ios-status-back {
+  width: 2.5rem;
+  height: 2.5rem;
+  transform: translateY(10px);
+}
+html.ios-chrome .ios-status-search {
+  margin-top: 12px;
+}
 
 ::selection { background: #b8ebce; color: #085131; }
 

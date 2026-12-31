@@ -27,14 +27,15 @@ export function searchPromptName(value: string | null | undefined): string {
 }
 
 export function useRotatingSearchPrompt(products: Product[], categories: Category[] = []): string {
-  const names = useMemo(() => {
+  const namesJson = useMemo(() => {
     const categoryNames = new Map(categories.map(category => [category.id, category.name?.trim()]));
     const list: string[] = [];
     const seen = new Set<string>();
     const add = (value: string | undefined | null) => {
       const prompt = value?.trim();
-      if (!prompt || seen.has(prompt)) return;
-      seen.add(prompt);
+      const key = prompt?.toLocaleLowerCase();
+      if (!prompt || !key || seen.has(key)) return;
+      seen.add(key);
       list.push(prompt);
     };
 
@@ -49,8 +50,9 @@ export function useRotatingSearchPrompt(products: Product[], categories: Categor
         }
       }
     }
-    return list;
+    return JSON.stringify(list);
   }, [products, categories]);
+  const names = useMemo(() => JSON.parse(namesJson) as string[], [namesJson]);
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
