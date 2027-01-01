@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { productsApi, posApi, storesApi } from '../services/api';
+import { productsApi, posApi, storesApi, categoriesApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import { getActiveStoreId } from '../utils/store';
 import { Search, Plus, Minus, Trash2, Printer, CheckCircle2, Clock, Package, X, Eye, Pencil } from 'lucide-react';
@@ -16,6 +16,7 @@ export default function BillingPosPage() {
   const [q, setQ] = useState('');
   const [txQ, setTxQ] = useState('');
   const [products, setProducts] = useState<any[]>([]);
+  const [categoriesList, setCategoriesList] = useState<any[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -54,21 +55,33 @@ export default function BillingPosPage() {
     if (!storeId) return;
     setLoadingProducts(true);
     try {
-      const res = await productsApi.getAll(storeId);
-      const data = ((res.data as any)?.data || []) as any[];
+      const [prodRes, catRes] = await Promise.all([
+        productsApi.getAll(storeId),
+        categoriesApi.getAll({ fresh: true }).catch(() => ({ data: { data: [] } } as any)),
+      ]);
+      const data = ((prodRes.data as any)?.data || []) as any[];
       setProducts(data.filter((p: any) => p.isAvailable !== false && p.availabilityStatus !== 'hidden'));
+      setCategoriesList(((catRes as any).data as any)?.data || []);
     } finally { setLoadingProducts(false); }
   };
 
   const categories = useMemo(() => {
-    const map = new Map<string, string>();
+    const present = new Map<string, string>();
     for (const p of products) {
       const id = p.categoryId || '__uncat__';
       const name = p.categoryName || 'Other';
-      if (!map.has(id)) map.set(id, name);
+      if (!present.has(id)) present.set(id, name);
     }
-    return [{ id: 'all', name: 'All' }, ...Array.from(map.entries()).map(([id, name]) => ({ id, name }))];
-  }, [products]);
+    const order = new Map<string, number>();
+    for (const c of categoriesList as any[]) {
+      const n = Number(c?.sortOrder);
+      if (c?.id && Number.isFinite(n)) order.set(c.id, n);
+    }
+    const sorted = Array.from(present.entries())
+      .map(([id, name]) => ({ id, name, sortOrder: order.get(id) ?? Number.MAX_SAFE_INTEGER }))
+      .sort((a, b) => (a.sortOrder - b.sortOrder) || a.name.localeCompare(b.name));
+    return [{ id: 'all', name: 'All' }, ...sorted.map(({ id, name }) => ({ id, name }))];
+  }, [products, categoriesList]);
 
   const loadTx = async () => {
     if (!storeId) return;
