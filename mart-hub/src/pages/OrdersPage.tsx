@@ -266,7 +266,7 @@ export default function OrdersPage() {
   const [paymentOrder, setPaymentOrder] = useState<any | null>(null);
   const [resolutionReason, setResolutionReason] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
-  const [deliveryPreferenceFilter, setDeliveryPreferenceFilter] = useState<'all' | 'scheduled'>('all');
+  const [deliveryPreferenceFilter, setDeliveryPreferenceFilter] = useState<'all' | 'scheduled' | 'pos_home_delivery'>('all');
   const [statusOpen, setStatusOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -556,7 +556,9 @@ export default function OrdersPage() {
     }
   };
 
-  const filteredOrders = allOrders;
+  const filteredOrders = deliveryPreferenceFilter === 'pos_home_delivery'
+    ? allOrders.filter((o: any) => o.orderSource === 'HUB_POS' && o.fulfilmentType === 'DELIVERY')
+    : allOrders;
 
   const statusCounts = useMemo(
     () => Object.fromEntries(STATUS_TABS.map(tab => [
@@ -574,7 +576,7 @@ export default function OrdersPage() {
 
       {/* Date range chips */}
       <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
-        <DateRangeChips active={deliveryPreferenceFilter === 'scheduled' ? '' : dateRange || ''} onSelect={handleDateRangeSelect}
+        <DateRangeChips active={(deliveryPreferenceFilter === 'scheduled' || deliveryPreferenceFilter === 'pos_home_delivery') ? '' : dateRange || ''} onSelect={handleDateRangeSelect}
           showCustomInputs={false} />
         <ScheduledFilterButton active={deliveryPreferenceFilter === 'scheduled'} count={scheduledCount}
           onClick={() => {
@@ -582,8 +584,17 @@ export default function OrdersPage() {
             setDeliveryPreferenceFilter(current => current === 'scheduled' ? 'all' : 'scheduled');
             setStatusFilter('');
           }} />
+        <button type="button" onClick={() => {
+            if (deliveryPreferenceFilter !== 'pos_home_delivery') setDateRange(null);
+            setDeliveryPreferenceFilter(current => current === 'pos_home_delivery' ? 'all' : 'pos_home_delivery');
+            setStatusFilter('');
+          }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap ${deliveryPreferenceFilter === 'pos_home_delivery' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}>
+          Home Delivery
+          {allOrders.filter((o:any)=>o.orderSource==='HUB_POS' && o.fulfilmentType==='DELIVERY').length > 0 && <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${deliveryPreferenceFilter === 'pos_home_delivery' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'}`}>{allOrders.filter((o:any)=>o.orderSource==='HUB_POS' && o.fulfilmentType==='DELIVERY').length}</span>}
+        </button>
       </div>
-      <CustomDateInputs active={deliveryPreferenceFilter === 'scheduled' ? '' : dateRange || ''} from={customFrom} to={customTo}
+      <CustomDateInputs active={(deliveryPreferenceFilter === 'scheduled' || deliveryPreferenceFilter === 'pos_home_delivery') ? '' : dateRange || ''} from={customFrom} to={customTo}
         onFromChange={setCustomFrom} onToChange={setCustomTo} />
 
 
@@ -710,6 +721,7 @@ export default function OrdersPage() {
             const isAssignedDeliveryHandler = order.deliveryById === currentUserId;
             const canReportDeliveryIssue = isAssignedDeliveryHandler || ['super_admin', 'store_owner', 'store_manager'].includes(role || '');
             const canResolveDelivery = order.status === 'out_for_delivery' && (canReportDeliveryIssue || canTerminate);
+            const isPosHomeDelivery = order.orderSource === 'HUB_POS' && order.fulfilmentType === 'DELIVERY';
             const deliveryAction = isAssignedDeliveryHandler && (
               order.status === 'ready_to_pickup' || order.status === 'picked_up'
                 ? { label: 'Start Delivery', status: 'out_for_delivery', color: 'bg-violet-500 hover:bg-violet-600 text-white' }
@@ -717,6 +729,9 @@ export default function OrdersPage() {
                   ? { label: 'Mark Delivered', status: 'delivered', color: 'bg-emerald-500 hover:bg-emerald-600 text-white' }
                   : null
             );
+            // POS home-delivery orders are paid at billing; head store can complete delivery without payment collection step.
+            const posDeliveryAction = (!deliveryAction && isPosHomeDelivery && order.status === 'out_for_delivery' && canManage) ? { label: 'Mark Delivered', status: 'delivered', color: 'bg-emerald-500 hover:bg-emerald-600 text-white' } : null;
+            const effectiveDeliveryAction = deliveryAction || posDeliveryAction;
 
             return (
               <div key={order.id}
@@ -743,7 +758,9 @@ export default function OrdersPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-emerald-900 dark:text-emerald-100">#{order.orderNumber}</span>
                       {order.orderSource === 'HUB_POS' && (
-                        <span className="text-[11px] font-bold bg-slate-900 text-white px-2 py-0.5 rounded-full">POS{order.invoiceNumber ? ` · ${order.invoiceNumber}` : ''}</span>
+                        <span className="text-[11px] font-bold bg-slate-900 text-white px-2 py-0.5 rounded-full">
+                          {order.fulfilmentType === 'DELIVERY' ? 'Offline · Home Delivery' : `POS${order.invoiceNumber ? ` · ${order.invoiceNumber}` : ''}`}
+                        </span>
                       )}
                       <span className="text-[11px] font-semibold text-emerald-700/80 dark:text-emerald-300/80 flex items-center gap-1 whitespace-nowrap">
                         <Clock className="w-3 h-3" />{timeStr}
@@ -843,9 +860,9 @@ export default function OrdersPage() {
                     <div>
                       <p className="text-base font-bold text-gray-900 dark:text-white">{orderDisplayName(order)}</p>
                       <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                        {order.status === 'delivered' && order.paymentCollectedAt && (
+                        {order.paymentCollectedAt && (
                           <span className={`text-sm font-semibold ${PAYMENT_COLORS[order.paymentMethod] || 'text-gray-500'}`}>
-                            {PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod}
+                            {PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod} · Paid
                           </span>
                         )}
                       </div>
@@ -1129,21 +1146,25 @@ export default function OrdersPage() {
                       )
                     )}
 
-                    {deliveryAction && (
+                    {effectiveDeliveryAction && (
                       <button
                         onClick={e => {
                           e.stopPropagation();
-                          if (deliveryAction.status === 'delivered') {
-                            setPaymentOrder(order);
+                          if (effectiveDeliveryAction.status === 'delivered') {
+                            if (order.paymentCollectedAt) {
+                              updateStatus(order.id, 'delivered', e);
+                            } else {
+                              setPaymentOrder(order);
+                            }
                           } else {
-                            updateStatus(order.id, deliveryAction.status, e);
+                            updateStatus(order.id, effectiveDeliveryAction.status, e);
                           }
                         }}
                         disabled={isUpdating}
-                        className={`flex-1 min-w-[132px] flex items-center justify-center gap-1.5 px-3 py-2.5 text-center text-xs font-bold leading-tight whitespace-normal rounded-xl transition-all disabled:opacity-50 ${deliveryAction.color}`}>
+                        className={`flex-1 min-w-[132px] flex items-center justify-center gap-1.5 px-3 py-2.5 text-center text-xs font-bold leading-tight whitespace-normal rounded-xl transition-all disabled:opacity-50 ${effectiveDeliveryAction.color}`}>
                         {isUpdating
                           ? <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          : deliveryAction.label}
+                          : effectiveDeliveryAction.label}
                       </button>
                     )}
 

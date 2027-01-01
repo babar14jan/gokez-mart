@@ -6366,6 +6366,8 @@ export const posCreateOrder = asyncHandler(async (req: AdminRequest, res: Respon
     deliveryCharge: req.body?.deliveryCharge,
     notes: req.body?.notes,
     idempotencyKey: req.header('Idempotency-Key') || req.body?.idempotencyKey,
+    expectedDeliveryDays: req.body?.expectedDeliveryDays,
+    expectedDeliveryHours: req.body?.expectedDeliveryHours,
   }, { id: actor.id, role: actor.role, storeId: actor.storeId, username: actor.username });
   res.status(data.duplicate ? 200 : 201).json({ success: true, data });
 });

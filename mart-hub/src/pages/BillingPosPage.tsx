@@ -37,6 +37,8 @@ export default function BillingPosPage() {
   const [discountInput, setDiscountInput] = useState('0');
   const [showDiscount, setShowDiscount] = useState(false);
   const [notes, setNotes] = useState('');
+  const [expectedDeliveryDays, setExpectedDeliveryDays] = useState('');
+  const [expectedDeliveryHours, setExpectedDeliveryHours] = useState('');
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -60,7 +62,7 @@ export default function BillingPosPage() {
         categoriesApi.getAll({ fresh: true }).catch(() => ({ data: { data: [] } } as any)),
       ]);
       const data = ((prodRes.data as any)?.data || []) as any[];
-      setProducts(data.filter((p: any) => p.isAvailable !== false && p.availabilityStatus !== 'hidden'));
+      setProducts(data.filter((p: any) => p.isAvailable !== false && p.availabilityStatus !== 'hidden' && !p.isOnDemand && String(p.categoryName || '').toLowerCase() !== 'on demand'));
       setCategoriesList(((catRes as any).data as any)?.data || []);
     } finally { setLoadingProducts(false); }
   };
@@ -136,7 +138,11 @@ export default function BillingPosPage() {
   }, [discountInput, discountMode, subtotal]);
   const total = Math.max(0, subtotal - discount);
   useEffect(() => {
-    if (fulfilmentType === 'PICKUP') setCustomerAddress('');
+    if (fulfilmentType === 'PICKUP') {
+      setCustomerAddress('');
+      setExpectedDeliveryDays('');
+      setExpectedDeliveryHours('');
+    }
   }, [fulfilmentType]);
 
   useEffect(() => {
@@ -164,17 +170,31 @@ export default function BillingPosPage() {
   }, [customerPhone, storeId, fulfilmentType]);
 
   const createBill = async (markPaidNow: boolean) => {
+    if (!storeId) { setError('Select a store first'); return; }
+    if (posEnabled === false) { setError('POS is not enabled for this store'); return; }
+    if (!cart.length) { setError('Add at least one product'); return; }
+    const phoneDigits = customerPhone.replace(/\D/g, '');
+    if (customerPhone.trim() && phoneDigits.length !== 10) { setError('Enter a valid 10-digit mobile number'); return; }
+    if (fulfilmentType === 'DELIVERY' && !customerName.trim()) { setError('Customer name is required for home delivery'); return; }
+    if (fulfilmentType === 'DELIVERY' && phoneDigits.length !== 10) { setError('Customer mobile number is required for home delivery'); return; }
+    if (fulfilmentType === 'DELIVERY' && customerAddress.trim().length < 5) { setError('Delivery address is required for home delivery'); return; }
+    const expDays = expectedDeliveryDays === '' ? undefined : Number(expectedDeliveryDays);
+    const expHours = expectedDeliveryHours === '' ? undefined : Number(expectedDeliveryHours);
+    if (expDays !== undefined && (!Number.isFinite(expDays) || expDays < 0)) { setError('Expected delivery days must be 0 or more'); return; }
+    if (expHours !== undefined && (!Number.isFinite(expHours) || expHours < 0 || expHours > 23)) { setError('Expected delivery hours must be 0-23'); return; }
     setError(''); setSaving(true);
     try {
       const res = await posApi.create({
-        storeId, fulfilmentType, paymentMethod, paymentStatus: markPaidNow ? 'PAID' : 'PENDING', discountAmount: discount,
+        storeId, fulfilmentType, paymentMethod, paymentStatus: fulfilmentType === 'DELIVERY' ? 'PAID' : (markPaidNow ? 'PAID' : 'PENDING'), discountAmount: discount,
         customerName: customerName || undefined, customerPhone: customerPhone || undefined,
         customerAddress: fulfilmentType === 'DELIVERY' ? customerAddress : undefined,
         notes: notes || undefined,
+        expectedDeliveryDays: expDays,
+        expectedDeliveryHours: expHours,
         items: cart.map(l => ({ productId: l.productId, quantity: l.quantity, unit: l.unit })),
       }, `pos-${Date.now()}-${Math.random().toString(36).slice(2)}`);
       const data = (res.data as any).data;
-      setResult(data); setCart([]); setDiscountMode('percent'); setDiscountInput('0'); setNotes(''); loadTx();
+      setResult(data); setCart([]); setDiscountMode('percent'); setDiscountInput('0'); setNotes(''); setExpectedDeliveryDays(''); setExpectedDeliveryHours(''); loadTx();
     } catch (e: any) {
       setError(e?.response?.data?.error || e?.message || 'Failed to create bill');
     } finally { setSaving(false); }
@@ -212,8 +232,8 @@ export default function BillingPosPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-[1.45fr_1fr] gap-3 sm:gap-4 items-start">
-        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 space-y-3">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(340px,0.9fr)] gap-3 sm:gap-4 items-start">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
             {categories.map(c => (
               <button
@@ -240,7 +260,7 @@ export default function BillingPosPage() {
             {(catalogOpen || q) && (
               <button
                 onClick={() => { setQ(''); setCatalogOpen(false); setSelectedCategory('all'); }}
-                className="shrink-0 w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-500 hover:bg-slate-50"
+                className="shrink-0 w-10 h-10 rounded-xl border border-red-200 bg-red-50 flex items-center justify-center text-red-600 hover:bg-red-100"
                 aria-label="Close search"
                 title="Show added products"
               >
@@ -266,8 +286,8 @@ export default function BillingPosPage() {
                     </div>
                   )}
                   <div className={!catalogOpen
-                    ? "flex gap-2 overflow-x-auto pb-1 scrollbar-hide sm:grid sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-5 2xl:grid-cols-6 sm:gap-2.5 sm:overflow-visible"
-                    : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-5 2xl:grid-cols-6 gap-2 sm:gap-2.5"}>
+                    ? "flex gap-2 overflow-x-auto pb-1 scrollbar-hide sm:flex sm:flex-wrap sm:overflow-visible"
+                    : "grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-6 2xl:grid-cols-8 gap-2"}>
                     {list.map((p: any) => {
                       const base = Number(p.price || 0);
                       const discountPct = Number(p.discountPercent || 0);
@@ -275,7 +295,7 @@ export default function BillingPosPage() {
                       const inCart = cart.find(l => l.productId === p.id)?.quantity || 0;
                       const img = p.photoVariants?.[0]?.thumbnailUrl || p.thumbnailUrl || p.photoUrl;
                       return (
-                        <div key={p.id} className={`group relative flex h-full flex-col overflow-hidden rounded-xl border border-cream-200 bg-white shadow-card transition-[transform,box-shadow] duration-200 active:scale-[0.98] hover:-translate-y-0.5 hover:shadow-lift ${!catalogOpen ? 'shrink-0 w-[118px] sm:w-auto' : ''}`}>
+                        <div key={p.id} className={`group relative flex h-full flex-col overflow-hidden rounded-xl border border-cream-200 bg-white shadow-card transition-[transform,box-shadow] duration-200 active:scale-[0.98] hover:-translate-y-0.5 hover:shadow-lift ${!catalogOpen ? 'shrink-0 w-[118px] sm:w-[118px]' : 'w-full'}`}>
                           <button type="button" onClick={() => addProduct(p)} aria-label={`Add ${p.name}`} className="absolute inset-0 z-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gokez-500" />
                           <div className="pointer-events-none relative z-10 aspect-square overflow-hidden bg-white">
                             {img ? (
@@ -337,20 +357,20 @@ export default function BillingPosPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 space-y-3 xl:sticky xl:top-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 space-y-3 xl:sticky xl:top-4 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-semibold text-slate-900">Current bill</h2>
             <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-1 rounded-full">{cart.length} item{cart.length === 1 ? '' : 's'}</span>
           </div>
           <div className="space-y-2 max-h-[240px] sm:max-h-[300px] overflow-auto pr-0.5">
             {cart.map(l => (
-              <div key={l.productId} className="flex items-center gap-2 border border-slate-100 rounded-xl p-2 bg-slate-50/50">
+              <div key={l.productId} className="flex items-center gap-2 border border-slate-100 rounded-xl p-2 bg-slate-50/50 min-w-0">
                 <div className="flex-1 min-w-0">
-                  <div className="text-[13px] font-medium text-slate-900 leading-snug">{l.name}</div>
-                  {l.localName ? <div className="text-[11px] text-slate-500 leading-snug">{l.localName}</div> : null}
+                  <div className="text-[13px] font-medium text-slate-900 leading-snug truncate">{l.name}</div>
+                  {l.localName ? <div className="text-[11px] text-slate-500 leading-snug truncate">{l.localName}</div> : null}
                   <div className="text-[11px] text-slate-500 mt-0.5">{money(l.price)} / {l.unit}</div>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 text-right whitespace-nowrap">
                   <div className="text-[12px] font-semibold text-slate-900">{l.unit} × {l.quantity}</div>
                   <div className="text-[12px] font-bold text-slate-900 mt-0.5">{money(l.price * l.quantity)}</div>
                 </div>
@@ -360,27 +380,31 @@ export default function BillingPosPage() {
             {!cart.length && <div className="text-sm text-slate-400 py-8 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/60">Add products to start billing.</div>}
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <select value={fulfilmentType} onChange={e => setFulfilmentType(e.target.value as any)} className="border rounded-lg px-3 py-2 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <select value={fulfilmentType} onChange={e => setFulfilmentType(e.target.value as any)} className="border rounded-lg px-3 py-2 text-sm min-w-0 w-full">
               <option value="PICKUP">In-store pickup</option>
               <option value="DELIVERY">Home delivery</option>
             </select>
-            <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value as any)} className="border rounded-lg px-3 py-2 text-sm">
+            <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value as any)} className="border rounded-lg px-3 py-2 text-sm min-w-0 w-full">
               <option value="upi">UPI</option>
               <option value="cash">Cash</option>
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder="Mobile number" className="border rounded-lg px-3 py-2 text-sm w-full" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="min-w-0">
+              <input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder={fulfilmentType === 'DELIVERY' ? 'Mobile number *' : 'Mobile number'} className="border rounded-lg px-3 py-2 text-sm w-full min-w-0" />
               {lookupStatus === 'found' && <div className="text-[11px] text-emerald-700 mt-1">Existing customer found</div>}
               {lookupStatus === 'not_found' && customerPhone.replace(/\D/g,'').length >= 10 && <div className="text-[11px] text-slate-400 mt-1">New customer</div>}
             </div>
-            <input value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder="Customer name" className="border rounded-lg px-3 py-2 text-sm" />
+            <input value={customerName} onChange={e => setCustomerName(e.target.value)} placeholder={fulfilmentType === 'DELIVERY' ? 'Customer name *' : 'Customer name'} className="border rounded-lg px-3 py-2 text-sm w-full min-w-0" />
           </div>
           {fulfilmentType === 'DELIVERY' && (
             <>
-              <input value={customerAddress} onChange={e => setCustomerAddress(e.target.value)} placeholder="Delivery address" className="border rounded-lg px-3 py-2 text-sm w-full" />
+              <input value={customerAddress} onChange={e => setCustomerAddress(e.target.value)} placeholder="Delivery address *" className="border rounded-lg px-3 py-2 text-sm w-full" />
+              <div className="grid grid-cols-2 gap-2">
+                <input type="number" min="0" value={expectedDeliveryDays} onChange={e => setExpectedDeliveryDays(e.target.value)} placeholder="Expected days (optional)" className="border rounded-lg px-3 py-2 text-sm w-full min-w-0" />
+                <input type="number" min="0" max="23" value={expectedDeliveryHours} onChange={e => setExpectedDeliveryHours(e.target.value)} placeholder="Expected hours (optional)" className="border rounded-lg px-3 py-2 text-sm w-full min-w-0" />
+              </div>
               <input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Note (optional)" className="border rounded-lg px-3 py-2 text-sm w-full" />
             </>
           )}
@@ -398,8 +422,8 @@ export default function BillingPosPage() {
             <button disabled={!storeId || posEnabled === false || cart.length === 0 || saving} onClick={holdCurrent} className="w-full py-2.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 font-semibold disabled:opacity-50">
               Save Draft
             </button>
-            <button disabled={!storeId || posEnabled === false || cart.length === 0 || saving} onClick={() => createBill(true)} className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50">
-              {saving ? 'Saving...' : 'Confirm Payment'}
+            <button disabled={!storeId || posEnabled === false || cart.length === 0 || saving} onClick={() => createBill(fulfilmentType === 'DELIVERY' ? true : true)} className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50">
+              {saving ? 'Saving...' : (fulfilmentType === 'DELIVERY' ? 'Confirm & Send to Delivery' : 'Confirm Payment')}
             </button>
           </div>
 

@@ -31,6 +31,8 @@ export interface PosCreateInput {
   deliveryCharge?: number;
   notes?: string;
   idempotencyKey?: string;
+  expectedDeliveryDays?: number;
+  expectedDeliveryHours?: number;
 }
 
 interface Actor { id: string; role: string; storeId: string | null; username: string; }
@@ -113,12 +115,24 @@ export class PosService {
 
     const rawPhone = (input.customerPhone || '').trim();
     const cleanPhone = rawPhone ? normalizeCustomerPhone(rawPhone) : '';
+    const isDelivery = input.fulfilmentType === 'DELIVERY';
     if (rawPhone && !isValidCustomerPhone(cleanPhone)) throw badRequest('Enter a valid 10-digit mobile number');
+    if (isDelivery && !isValidCustomerPhone(cleanPhone)) throw badRequest('Customer mobile number is required for home delivery');
     const customerName = (input.customerName || '').trim().replace(/\s+/g, ' ') || 'Guest';
+    if (isDelivery && (customerName === 'Guest' || customerName.length < 2)) throw badRequest('Customer name is required for home delivery');
     const customerAddress = (input.customerAddress || '').trim();
-    if (input.fulfilmentType === 'DELIVERY' && customerAddress.length < 5) {
+    if (isDelivery && customerAddress.length < 5) {
       throw badRequest('Delivery address is required for home delivery');
     }
+    const expDays = input.expectedDeliveryDays === undefined || input.expectedDeliveryDays === null || (input.expectedDeliveryDays as any) === ''
+      ? null : Math.floor(Number(input.expectedDeliveryDays));
+    const expHours = input.expectedDeliveryHours === undefined || input.expectedDeliveryHours === null || (input.expectedDeliveryHours as any) === ''
+      ? null : Math.floor(Number(input.expectedDeliveryHours));
+    if (expDays !== null && (!Number.isFinite(expDays) || expDays < 0 || expDays > 365)) throw badRequest('Expected delivery days must be 0 or more');
+    if (expHours !== null && (!Number.isFinite(expHours) || expHours < 0 || expHours > 23)) throw badRequest('Expected delivery hours must be between 0 and 23');
+    const expectedDeliveryAt = (expDays !== null || expHours !== null)
+      ? new Date(Date.now() + ((expDays || 0) * 24 + (expHours || 0)) * 60 * 60 * 1000).toISOString()
+      : null;
 
     const discountAmount = Math.max(0, round2(Number(input.discountAmount || 0)));
     const manualDeliveryCharge = Math.max(0, round2(Number(input.deliveryCharge || 0)));
@@ -206,10 +220,13 @@ export class PosService {
       const orderId = randomUUID();
       const orderNumber = await this.generateOrderNumber(client);
       const invoiceNumber = await this.generateInvoiceNumber(client, input.storeId);
-      // POS: pickup+PAID is an immediate counter sale (delivered). Otherwise confirmed (delivery flow / unpaid pickup).
-      const finalStatus = (input.fulfilmentType === 'PICKUP' && paymentStatus === 'PAID') ? 'delivered' : 'confirmed';
-      const paidAt = paymentStatus === 'PAID' ? new Date().toISOString() : null;
+      // POS pickup+PAID is an immediate counter sale (delivered). POS home delivery is a paid order entering preparation (like online order).
+      const isDelivery = input.fulfilmentType === 'DELIVERY';
+      const effectivePaymentStatus: PaymentStatus = isDelivery ? 'PAID' : paymentStatus;
+      const finalStatus = (input.fulfilmentType === 'PICKUP' && effectivePaymentStatus === 'PAID') ? 'delivered' : (isDelivery ? 'preparing' : 'confirmed');
+      const paidAt = effectivePaymentStatus === 'PAID' ? new Date().toISOString() : null;
       const paymentMethodDb = paymentMethod === 'cash' ? 'cod' : paymentMethod;
+      const trackingToken = isDelivery ? randomUUID() : null;
 
       await client.query(
         `INSERT INTO mart_orders
@@ -217,13 +234,15 @@ export class PosService {
            subtotal, delivery_charge, discount_amount, total, payment_method, payment_collected_at,
            status, notes, delivery_preference, delivery_note, idempotency_key,
            fulfilled_by, order_source, fulfilment_type, created_by_admin_id, invoice_number, invoice_generated_at,
-           customer_name_snapshot, customer_phone_snapshot, delivered_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),$24,$25,$26)`,
+           customer_name_snapshot, customer_phone_snapshot, delivered_at, tracking_token,
+           expected_delivery_days, expected_delivery_hours, expected_delivery_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),$24,$25,$26,$27,$28,$29,$30)`,
         [orderId, orderNumber, input.storeId, customerId, customerName, cleanPhone || '0000000000', customerAddress || (input.fulfilmentType === 'PICKUP' ? 'Counter pickup' : customerAddress),
          subtotal, deliveryCharge, discountAmount, total, paymentMethodDb, paidAt,
-         finalStatus, input.notes || null, 'within_15', input.fulfilmentType === 'PICKUP' ? 'Counter pickup' : 'Home delivery', idempotencyKey,
+         finalStatus, input.notes || null, 'within_60', input.fulfilmentType === 'PICKUP' ? 'Counter pickup' : (input.notes || 'Home delivery (POS)'), idempotencyKey,
          null, 'HUB_POS', input.fulfilmentType, actor.id, invoiceNumber,
-         customerName, cleanPhone || null, finalStatus === 'delivered' ? new Date().toISOString() : null]
+         customerName, cleanPhone || null, finalStatus === 'delivered' ? new Date().toISOString() : null, trackingToken,
+         expDays, expHours, expectedDeliveryAt]
       );
 
       for (const it of resolvedItems) {
@@ -243,15 +262,14 @@ export class PosService {
       await client.query(
         `INSERT INTO mart_order_payments (order_id, method, amount, status, reference, recorded_by, paid_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [orderId, paymentMethodDb, total, paymentStatus, input.paymentReference || null, actor.id, paidAt]
+        [orderId, paymentMethodDb, total, effectivePaymentStatus, input.paymentReference || null, actor.id, paidAt]
       );
 
-      // Inventory: deduct immediately for completed POS pickup sale; reserve logic not needed for immediate counter sale.
+      // Inventory: deduct immediately for completed POS pickup sale; reserve for POS home delivery / unpaid pickup confirmation.
       if (finalStatus === 'delivered' && settings.inventory_tracking === 'true') {
         const invItems = resolvedItems.map(it => ({ productId: it.productId, quantity: it.quantity, sellingUnit: it.unit, storeId: input.storeId }));
         await InventoryService.deductForOrder(orderId, input.storeId, invItems, (settings.auto_out_of_stock ?? 'on_zero') === 'on_zero', parseFloat(settings.low_stock_threshold ?? '5'), client);
       } else if (settings.inventory_tracking === 'true') {
-        // delivery/confirmed: reserve like normal flow
         const reservationItems = resolvedItems.map(it => ({ productId: it.productId, quantity: it.quantity, sellingUnit: it.unit, storeId: input.storeId }));
         await InventoryService.reserveForOrder(orderId, input.storeId, reservationItems, client).catch(() => {});
       }
@@ -264,7 +282,7 @@ export class PosService {
       await client.query(
         `INSERT INTO mart_order_status_events (order_id, from_status, to_status, actor_id, actor_role, actor_name, notes)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [orderId, null, finalStatus, actor.id, actor.role, actor.username, 'POS billing sale']
+        [orderId, null, finalStatus, actor.id, actor.role, actor.username, isDelivery ? 'POS home delivery (paid)' : 'POS billing sale']
       ).catch(() => {});
 
       return {
@@ -273,7 +291,7 @@ export class PosService {
         invoiceNumber,
         status: finalStatus,
         fulfilmentType: input.fulfilmentType,
-        paymentStatus,
+        paymentStatus: effectivePaymentStatus,
         paymentMethod: paymentMethodDb,
         subtotal,
         deliveryCharge,
@@ -281,6 +299,9 @@ export class PosService {
         total,
         customerName,
         customerPhone: cleanPhone || null,
+        expectedDeliveryDays: expDays,
+        expectedDeliveryHours: expHours,
+        expectedDeliveryAt,
         items: resolvedItems.map(it => ({ ...it, total: round2(it.price * it.quantity) })),
         createdAt: new Date().toISOString(),
         billedByUsername: actor.username,
