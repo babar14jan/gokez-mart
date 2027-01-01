@@ -193,8 +193,19 @@ export default function BillingPosPage() {
         expectedDeliveryHours: expHours,
         items: cart.map(l => ({ productId: l.productId, quantity: l.quantity, unit: l.unit })),
       }, `pos-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-      const data = (res.data as any).data;
-      setResult(data); setCart([]); setDiscountMode('percent'); setDiscountInput('0'); setNotes(''); setExpectedDeliveryDays(''); setExpectedDeliveryHours(''); loadTx();
+      await res;
+      setCart([]);
+      setCustomerName('');
+      setCustomerPhone('');
+      setCustomerAddress('');
+      setDiscountMode('percent');
+      setDiscountInput('0');
+      setNotes('');
+      setExpectedDeliveryDays('');
+      setExpectedDeliveryHours('');
+      setLookupStatus('idle');
+      setResult(null);
+      await loadTx();
     } catch (e: any) {
       setError(e?.response?.data?.error || e?.message || 'Failed to create bill');
     } finally { setSaving(false); }
