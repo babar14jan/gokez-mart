@@ -6,7 +6,7 @@ import {
   Users, Shield, Boxes, UserPlus,
   ChevronLeft, ChevronRight, Sparkles, BarChart3,
   Menu as MenuIcon, User, KeyRound, LogOut, Moon, Sun, MessageSquare, CreditCard, LayoutGrid, Smartphone,
-  Receipt,
+  Calculator,
   Store, ShoppingBag, Truck, Megaphone, UserCog, Inbox, LayoutList, LayoutTemplate, Lightbulb, MapPin,
   TrendingUp, RotateCcw, Gift,
 } from 'lucide-react';
@@ -39,7 +39,7 @@ export const NAV_ALL: NavItem[] = [
   { label: 'Orders',             href: '/orders',              icon: Package,         roles: ['super_admin', 'store_owner', 'store_manager', 'delivery_staff', 'staff'], section: 'Daily Work' },
   { label: 'Products',           href: '/products',            icon: ShoppingBag,     roles: ['super_admin', 'store_owner', 'store_manager', 'staff'], section: 'Daily Work' },
   { label: 'Inventory',          href: '/inventory',           icon: Boxes,           roles: ['super_admin', 'store_owner', 'store_manager', 'staff'], section: 'Daily Work' },
-  { label: 'POS',               href: '/billing-pos',         icon: Receipt,         roles: ['super_admin', 'store_owner', 'store_manager', 'staff'], section: 'Daily Work' },
+  { label: 'POS',               href: '/billing-pos',         icon: Calculator,         roles: ['super_admin', 'store_owner', 'store_manager', 'staff'], section: 'Daily Work' },
   { label: 'Sales',              href: '/daily-sales',         icon: TrendingUp,      roles: ['super_admin', 'store_owner', 'store_manager'], section: 'Daily Work' },
   { label: 'Top Selling',      href: '/top-selling',        icon: Package,         roles: ['super_admin', 'store_owner', 'store_manager'], section: 'Store Management' },
   { label: 'My Deliveries',      href: '/delivery',            icon: Truck,           roles: ['delivery_staff', 'staff'], section: 'Daily Work' },
@@ -73,21 +73,21 @@ export const BOTTOM_NAV: Record<string, { label: string; href: string; icon: Rea
     { label: 'Orders',    href: '/orders',    icon: Package },
     { label: 'Inventory', href: '/inventory', icon: Boxes },
     { label: 'Products',  href: '/products',  icon: ShoppingBag },
-    { label: 'POS',       href: '/billing-pos', icon: Receipt },
+    { label: 'POS',       href: '/billing-pos', icon: Calculator },
   ],
   store_owner:  [
     { label: 'Home',      href: '/',          icon: Home },
     { label: 'Orders',    href: '/orders',    icon: Package },
     { label: 'Inventory', href: '/inventory', icon: Boxes },
     { label: 'Products',  href: '/products',  icon: ShoppingBag },
-    { label: 'POS',       href: '/billing-pos', icon: Receipt },
+    { label: 'POS',       href: '/billing-pos', icon: Calculator },
   ],
   store_manager: [
     { label: 'Home',      href: '/',          icon: Home },
     { label: 'Orders',    href: '/orders',    icon: Package },
     { label: 'Inventory', href: '/inventory', icon: Boxes },
     { label: 'Products',  href: '/products',  icon: ShoppingBag },
-    { label: 'POS',       href: '/billing-pos', icon: Receipt },
+    { label: 'POS',       href: '/billing-pos', icon: Calculator },
   ],
   delivery_staff: [
     { label: 'Deliveries', href: '/delivery', icon: Truck },
@@ -98,7 +98,7 @@ export const BOTTOM_NAV: Record<string, { label: string; href: string; icon: Rea
     { label: 'Orders',    href: '/orders',    icon: Package },
     { label: 'Inventory', href: '/inventory', icon: Boxes },
     { label: 'Products',  href: '/products',  icon: ShoppingBag },
-    { label: 'POS',       href: '/billing-pos', icon: Receipt },
+    { label: 'POS',       href: '/billing-pos', icon: Calculator },
   ],
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -325,11 +325,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 keeps its identity after launch instead of only while the
                 login page is visible. */}
             <div className="lg:hidden flex items-center gap-2 min-w-0">
-              <button onClick={() => navigate('/more')}
-                aria-label="More"
-                className={`p-2 -ml-1 rounded-xl transition-colors flex-shrink-0 ${pathname === '/more' ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-900/20' : 'text-gray-700 hover:bg-black/10 dark:text-slate-300 dark:hover:bg-white/10'}`}>
-                <MenuIcon className="w-5 h-5" />
-              </button>
               {['/change-password', '/analytics', '/customers', '/customer-leads', '/suggestions', '/install-analytics', '/subscriptions', '/categories', '/stores', '/zones', '/users', '/compliance', '/profile', '/store-applications', '/catalog', '/delivery', '/daily-sales', '/top-selling', '/feedback', '/campaigns', '/carousel', '/image-manager', '/home-sections', '/referrals'].includes(pathname) ? (
                 <div className="flex items-center gap-1 min-w-0">
                   <button onClick={() => navigate(-1)}
@@ -462,6 +457,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 </>
               )}
             </div>
+
+            {/* Mobile More — rightmost in header */}
+            <button onClick={() => navigate('/more')}
+              aria-label="More"
+              className={`lg:hidden p-2 -mr-1 rounded-xl transition-colors flex-shrink-0 ${pathname === '/more' ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-900/20' : 'text-gray-700 hover:bg-black/10 dark:text-slate-300 dark:hover:bg-white/10'}`}>
+              <MenuIcon className="w-5 h-5" />
+            </button>
           </div>
         </header>
 
