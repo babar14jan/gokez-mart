@@ -311,6 +311,9 @@ export default function OrdersPage() {
     if (deliveryPreferenceFilter === 'scheduled') {
       return { ...base, deliveryPreference: 'scheduled', activeScheduled: true, ...(statusFilter ? { status: statusFilter } : {}) };
     }
+    if (deliveryPreferenceFilter === 'pos_home_delivery') {
+      return { ...base, range: 'all' as const, dateBasis: 'browse' as const, ...(statusFilter ? { status: statusFilter } : {}) };
+    }
     if (debouncedSearch) {
       return { ...base, q: debouncedSearch, ...(statusFilter ? { status: statusFilter } : {}) };
     }

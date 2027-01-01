@@ -348,7 +348,11 @@ export class OrderService {
       }
       params.push(storeIds);
     }
-    if (filters?.phone) { conditions.push(`o.guest_phone = $${i++}`); params.push(filters.phone); }
+    if (filters?.phone) {
+      conditions.push(`(o.guest_phone = $${i} OR o.customer_id = (SELECT id FROM mart_customers WHERE phone = $${i} LIMIT 1))`);
+      params.push(filters.phone);
+      i++;
+    }
 
     if (filters?.activeScheduled && options.activeScheduledOnly !== false) {
       conditions.push(`o.delivery_preference = 'scheduled' AND o.status NOT IN ('delivered','cancelled','failed_delivery','terminated')`);

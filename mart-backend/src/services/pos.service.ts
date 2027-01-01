@@ -228,22 +228,39 @@ export class PosService {
       const paymentMethodDb = paymentMethod === 'cash' ? 'cod' : paymentMethod;
       const trackingToken = isDelivery ? randomUUID() : null;
 
-      await client.query(
-        `INSERT INTO mart_orders
+      const insertSql = `INSERT INTO mart_orders
           (id, order_number, store_id, customer_id, guest_name, guest_phone, guest_address,
            subtotal, delivery_charge, discount_amount, total, payment_method, payment_collected_at,
            status, notes, delivery_preference, delivery_note, idempotency_key,
            fulfilled_by, order_source, fulfilment_type, created_by_admin_id, invoice_number, invoice_generated_at,
            customer_name_snapshot, customer_phone_snapshot, delivered_at, tracking_token,
            expected_delivery_days, expected_delivery_hours, expected_delivery_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),$24,$25,$26,$27,$28,$29,$30)`,
-        [orderId, orderNumber, input.storeId, customerId, customerName, cleanPhone || '0000000000', customerAddress || (input.fulfilmentType === 'PICKUP' ? 'Counter pickup' : customerAddress),
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),$24,$25,$26,$27,$28,$29,$30)`;
+      const insertParams = [orderId, orderNumber, input.storeId, customerId, customerName, cleanPhone || '0000000000', customerAddress || (input.fulfilmentType === 'PICKUP' ? 'Counter pickup' : customerAddress),
          subtotal, deliveryCharge, discountAmount, total, paymentMethodDb, paidAt,
          finalStatus, input.notes || null, 'within_60', input.fulfilmentType === 'PICKUP' ? 'Counter pickup' : (input.notes || 'Home delivery (POS)'), idempotencyKey,
          null, 'HUB_POS', input.fulfilmentType, actor.id, invoiceNumber,
          customerName, cleanPhone || null, finalStatus === 'delivered' ? new Date().toISOString() : null, trackingToken,
-         expDays, expHours, expectedDeliveryAt]
-      );
+         expDays, expHours, expectedDeliveryAt];
+      try {
+        await client.query(insertSql, insertParams);
+      } catch (e: any) {
+        // Backward-compatible when migration 180 is not applied yet.
+        if (e?.code === '42703' && expDays === null && expHours === null) {
+          await client.query(
+            `INSERT INTO mart_orders
+              (id, order_number, store_id, customer_id, guest_name, guest_phone, guest_address,
+               subtotal, delivery_charge, discount_amount, total, payment_method, payment_collected_at,
+               status, notes, delivery_preference, delivery_note, idempotency_key,
+               fulfilled_by, order_source, fulfilment_type, created_by_admin_id, invoice_number, invoice_generated_at,
+               customer_name_snapshot, customer_phone_snapshot, delivered_at, tracking_token)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,NOW(),$24,$25,$26,$27)`,
+            insertParams.slice(0, 27)
+          );
+        } else {
+          throw e;
+        }
+      }
 
       for (const it of resolvedItems) {
         await client.query(
