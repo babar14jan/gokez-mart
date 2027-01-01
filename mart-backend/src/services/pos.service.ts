@@ -173,7 +173,7 @@ export class PosService {
       }
 
       const seen = new Set<string>();
-      const resolvedItems: Array<{ productId: string; name: string; unit: string; price: number; mrp: number; quantity: number }> = [];
+      const resolvedItems: Array<{ productId: string; name: string; unit: string; price: number; mrp: number; quantity: number; isBundle: boolean; bundleComponents: Array<{ productId: string; name: string; unit: string; quantityPerBundle: number }> }> = [];
       for (const item of items) {
         const qty = Number(item.quantity);
         if (!item.productId || !Number.isFinite(qty) || qty <= 0 || qty > 9999) throw badRequest('Invalid item quantity');
@@ -190,7 +190,6 @@ export class PosService {
         );
         const p = row.rows[0];
         if (!p) throw badRequest('One or more products are unavailable');
-        if (p.isBundle) throw badRequest('Combo/bundle products are not supported in POS billing yet');
         if (p.availabilityStatus === 'hidden') throw badRequest(`${p.name} is unavailable`);
         if (enforceInventoryAvailability && (!p.isAvailable || p.availabilityStatus !== 'available')) throw badRequest(`${p.name} is out of stock`);
         const selectedUnit = (item.unit || p.unit) as string;
@@ -199,15 +198,44 @@ export class PosService {
         const basePrice = option ? Number(option.price) : Number(p.price);
         const disc = option ? Number(option.discountPercent || 0) : Number(p.discountPercent || 0);
         const effective = disc > 0 ? Math.round(basePrice * (1 - disc / 100)) : basePrice;
-        // stock validation / shortage warning
-        if (settings.inventory_tracking === 'true' && p.stockQuantity !== null && p.stockUnit) {
+
+        let bundleComponents: Array<{ productId: string; name: string; unit: string; quantityPerBundle: number }> = [];
+        if (p.isBundle) {
+          const compRows = await client.query(
+            `SELECT bc.component_product_id as "productId", p2.name, bc.quantity::float as "quantityPerBundle", bc.deduction_unit as "unit"
+               FROM mart_bundle_components bc
+               JOIN mart_products p2 ON p2.id = bc.component_product_id
+              WHERE bc.store_id = $1 AND bc.bundle_product_id = $2`,
+            [input.storeId, item.productId]
+          );
+          bundleComponents = compRows.rows.map((r: any) => ({ productId: r.productId, name: r.name, unit: r.unit, quantityPerBundle: Number(r.quantityPerBundle) }));
+          if (settings.inventory_tracking === 'true' && bundleComponents.length) {
+            for (const component of bundleComponents) {
+              const compStockRows = await client.query(
+                `SELECT CASE WHEN sp.stock_quantity IS NULL THEN NULL ELSE GREATEST(0, sp.stock_quantity::float - COALESCE(sp.reserved_stock::float, 0)) END AS "availableStock", sp.stock_unit
+                   FROM mart_store_products sp
+                  WHERE sp.product_id = $1 AND sp.store_id = $2
+                  FOR UPDATE OF sp`,
+                [component.productId, input.storeId]
+              );
+              const compStock = compStockRows.rows[0];
+              if (compStock && compStock.availableStock !== null && compStock.stock_unit) {
+                const { deductionPerQty, baseUnit } = parseSellingUnit(component.unit);
+                if (baseUnit === compStock.stock_unit) {
+                  const requested = deductionPerQty * component.quantityPerBundle * qty;
+                  if (compStock.availableStock < requested && enforceInventoryAvailability) throw badRequest(`Insufficient stock for ${component.name}`);
+                }
+              }
+            }
+          }
+        } else if (settings.inventory_tracking === 'true' && p.stockQuantity !== null && p.stockUnit) {
           const { deductionPerQty, baseUnit } = parseSellingUnit(selectedUnit);
           if (baseUnit === p.stockUnit) {
             const requested = deductionPerQty * qty;
             if (p.stockQuantity < requested && enforceInventoryAvailability) throw badRequest(`Insufficient stock for ${p.name}`);
           }
         }
-        resolvedItems.push({ productId: item.productId, name: p.name, unit: selectedUnit, price: effective, mrp: basePrice, quantity: qty });
+        resolvedItems.push({ productId: item.productId, name: p.name, unit: selectedUnit, price: effective, mrp: basePrice, quantity: qty, isBundle: !!p.isBundle, bundleComponents });
       }
 
       const subtotal = round2(resolvedItems.reduce((s, it) => s + it.price * it.quantity, 0));
@@ -263,11 +291,23 @@ export class PosService {
       }
 
       for (const it of resolvedItems) {
+        const orderItemId = randomUUID();
         await client.query(
           `INSERT INTO mart_order_items (id, order_id, store_id, product_id, product_name, unit, price, quantity, total)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [randomUUID(), orderId, input.storeId, it.productId, it.name, it.unit, it.price, it.quantity, round2(it.price * it.quantity)]
+          [orderItemId, orderId, input.storeId, it.productId, it.name, it.unit, it.price, it.quantity, round2(it.price * it.quantity)]
         );
+        if (it.isBundle && it.bundleComponents.length) {
+          for (const c of it.bundleComponents) {
+            await client.query(
+              `INSERT INTO mart_order_item_bundle_components
+                 (order_item_id, component_product_id, product_name, unit, quantity_per_bundle)
+               VALUES ($1,$2,$3,$4,$5)
+               ON CONFLICT DO NOTHING`,
+              [orderItemId, c.productId, c.name, c.unit, c.quantityPerBundle]
+            );
+          }
+        }
       }
 
       await client.query(
@@ -283,12 +323,16 @@ export class PosService {
       );
 
       // Inventory: deduct immediately for completed POS pickup sale; reserve for POS home delivery / unpaid pickup confirmation.
+      const invItems = resolvedItems.flatMap(it => {
+        if (it.isBundle && it.bundleComponents.length) {
+          return it.bundleComponents.map(c => ({ productId: c.productId, quantity: c.quantityPerBundle * it.quantity, sellingUnit: c.unit, storeId: input.storeId }));
+        }
+        return [{ productId: it.productId, quantity: it.quantity, sellingUnit: it.unit, storeId: input.storeId }];
+      });
       if (finalStatus === 'delivered' && settings.inventory_tracking === 'true') {
-        const invItems = resolvedItems.map(it => ({ productId: it.productId, quantity: it.quantity, sellingUnit: it.unit, storeId: input.storeId }));
         await InventoryService.deductForOrder(orderId, input.storeId, invItems, (settings.auto_out_of_stock ?? 'on_zero') === 'on_zero', parseFloat(settings.low_stock_threshold ?? '5'), client);
       } else if (settings.inventory_tracking === 'true') {
-        const reservationItems = resolvedItems.map(it => ({ productId: it.productId, quantity: it.quantity, sellingUnit: it.unit, storeId: input.storeId }));
-        await InventoryService.reserveForOrder(orderId, input.storeId, reservationItems, client).catch(() => {});
+        await InventoryService.reserveForOrder(orderId, input.storeId, invItems, client).catch(() => {});
       }
 
       if (customerId) {
