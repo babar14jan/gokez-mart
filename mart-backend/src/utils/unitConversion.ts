@@ -15,8 +15,8 @@
  *   "1 bunch" → { deductionPerQty: 1,    baseUnit: 'bunch' }
  *   "1 packet"→ { deductionPerQty: 1,    baseUnit: 'packet' }
  */
-export function parseSellingUnit(unit: string): { deductionPerQty: number; baseUnit: string } {
-  const u = unit.trim().toLowerCase();
+export function parseSellingUnit(unit: string | null | undefined): { deductionPerQty: number; baseUnit: string } {
+  const u = (unit || 'pcs').trim().toLowerCase();
 
   // Extract leading number (e.g. "500" from "500g", "1" from "1 kg")
   const numMatch = u.match(/^(\d+\.?\d*)/);
