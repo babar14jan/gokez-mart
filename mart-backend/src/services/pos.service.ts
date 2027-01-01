@@ -332,19 +332,18 @@ export class PosService {
       if (finalStatus === 'delivered' && settings.inventory_tracking === 'true') {
         await InventoryService.deductForOrder(orderId, input.storeId, invItems, (settings.auto_out_of_stock ?? 'on_zero') === 'on_zero', parseFloat(settings.low_stock_threshold ?? '5'), client);
       } else if (settings.inventory_tracking === 'true') {
-        await InventoryService.reserveForOrder(orderId, input.storeId, invItems, client).catch(() => {});
+        await InventoryService.reserveForOrder(orderId, input.storeId, invItems, client);
       }
 
       if (customerId) {
         await client.query(`UPDATE mart_customers SET order_count = order_count + 1, total_spent = total_spent + $2, updated_at = NOW() WHERE id = $1`, [customerId, total]);
       }
 
-      // status event
       await client.query(
-        `INSERT INTO mart_order_status_events (order_id, from_status, to_status, actor_id, actor_role, actor_name, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [orderId, null, finalStatus, actor.id, actor.role, actor.username, isDelivery ? 'POS home delivery (paid)' : 'POS billing sale']
-      ).catch(() => {});
+        `INSERT INTO mart_order_status_events (order_id, from_status, to_status, actor_id, actor_name)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [orderId, null, finalStatus, actor.id, actor.username]
+      );
 
       return {
         id: orderId,
@@ -397,8 +396,9 @@ export class PosService {
     const prefix = `INV-${dateKey}-`;
     await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`inv:${storeId}:${dateKey}`]);
     const r = await client.query(
-      `SELECT COALESCE(MAX((split_part(invoice_number, '-', 4))::int), 0) as max_seq
-       FROM mart_orders WHERE store_id=$1 AND invoice_number LIKE $2`,
+      `SELECT COALESCE(MAX(NULLIF(split_part(invoice_number, '-', 3), '')::int), 0) as max_seq
+       FROM mart_orders
+       WHERE store_id=$1 AND invoice_number LIKE $2 AND invoice_number ~ '^INV-[0-9]{8}-[0-9]{4}$'`,
       [storeId, `${prefix}%`]
     );
     const seq = String((Number(r.rows[0]?.max_seq) || 0) + 1).padStart(4, '0');
@@ -428,15 +428,14 @@ export class PosService {
         await client.query(
           `UPDATE mart_order_store_fulfilments SET status='delivered', delivered_at=COALESCE(delivered_at,NOW()), updated_at=NOW() WHERE order_id=$1`,
           [orderId]
-        ).catch(() => {});
-        // Deduct inventory on finalization (idempotent). Release/consume reservations safely, then deduct.
+        );
         const settings = await SettingsService.getPublic(storeId);
         if (settings.inventory_tracking === 'true') {
           const itemsRes = await client.query(
             `SELECT product_id as "productId", quantity::float as quantity, unit as "sellingUnit", store_id as "storeId"
              FROM mart_order_items WHERE order_id=$1`, [orderId]);
           const items = itemsRes.rows.map((r: any) => ({ productId: r.productId, quantity: Number(r.quantity), sellingUnit: r.sellingUnit, storeId: r.storeId || storeId }));
-          await InventoryService.releaseForOrder(orderId, client).catch(() => {});
+          await InventoryService.releaseForOrder(orderId, client);
           await InventoryService.deductForOrder(orderId, storeId, items, (settings.auto_out_of_stock ?? 'on_zero') === 'on_zero', parseFloat(settings.low_stock_threshold ?? '5'), client);
         }
       } else {

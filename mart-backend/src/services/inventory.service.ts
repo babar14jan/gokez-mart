@@ -198,7 +198,7 @@ export class InventoryService {
       if (!row || row.stock_quantity === null || !row.stock_unit) continue;
 
       // Convert selling unit to base unit deduction
-      const { deductionPerQty, baseUnit } = parseSellingUnit(item.sellingUnit);
+      const { deductionPerQty, baseUnit } = parseSellingUnit(item.sellingUnit || 'pcs');
 
       // Skip products whose selling unit doesn't match the unit its stock is
       // held in — deliveries must never fail over a data misconfiguration, and

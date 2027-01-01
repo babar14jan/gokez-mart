@@ -88,8 +88,12 @@ export default function BillingPosPage() {
   const loadTx = async () => {
     if (!storeId) return;
     setLoadingTx(true);
-    try { const res = await posApi.list({ storeId, limit: 30, q: txQ || undefined }); setTxs((res.data as any).data || []); }
-    finally { setLoadingTx(false); }
+    try {
+      const res = await posApi.list({ storeId, limit: 30, q: txQ || undefined });
+      setTxs((res.data as any).data || []);
+    } catch (e: any) {
+      setError(e?.response?.data?.error || e?.message || 'Could not load recent POS transactions');
+    } finally { setLoadingTx(false); }
   };
   useEffect(() => { loadProducts(); }, [storeId]);
   useEffect(() => { loadTx(); }, [storeId, txQ]);

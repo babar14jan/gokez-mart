@@ -2185,13 +2185,12 @@ export class OrderService {
     paymentMethod?: 'cash' | 'upi',
     forceReadyPickup?: boolean
   ) {
-    if (status === 'delivered' && !['cash', 'upi'].includes(paymentMethod || '')) {
-      throw badRequest('Record Cash or UPI payment before marking this order delivered');
-    }
     const order = await transaction(async client => {
       const current = await client.query(
         `SELECT o.id, o.status, o.store_id as "storeId", o.customer_id as "customerId",
           o.order_number as "orderNumber", o.total::float as total, o.delivery_by as "deliveryById",
+          o.order_source as "orderSource", o.fulfilment_type as "fulfilmentType",
+          o.payment_collected_at as "paymentCollectedAt",
           o.cancellation_requested_at as "cancellationRequestedAt",
           o.cancellation_request_decision as "cancellationRequestDecision"
          FROM mart_orders o WHERE o.id = $1 FOR UPDATE`,
@@ -2199,6 +2198,9 @@ export class OrderService {
       );
       const existing = current.rows[0];
       if (!existing) throw Object.assign(new Error('Order not found'), { status: 404 });
+      if (status === 'delivered' && !existing.paymentCollectedAt && !['cash', 'upi'].includes(paymentMethod || '')) {
+        throw Object.assign(new Error('Record Cash or UPI payment before marking this order delivered'), { status: 400 });
+      }
       const settings = await SettingsService.getPublic(existing.storeId);
       if (actor.role !== 'super_admin' && actor.storeId !== existing.storeId) {
         throw Object.assign(new Error('Access denied'), { status: 403 });
@@ -2208,15 +2210,16 @@ export class OrderService {
       );
        const actorName = actorResult.rows[0]?.name || actor.username;
 
-       if (status === 'ready_to_pickup') {
-         const fulfilmentRows = await client.query(
-           `SELECT status FROM mart_order_store_fulfilments WHERE order_id = $1`, [id]
-         );
-         const notReady = (fulfilmentRows.rows as Array<{ status: string }>).filter(row => row.status !== 'delivered');
-         if (notReady.length && !forceReadyPickup) {
-           throw Object.assign(new Error('One or more member stores are not ready for pickup'), { status: 409 });
-         }
-       }
+        if (status === 'ready_to_pickup') {
+          const isPosHomeDelivery = existing.orderSource === 'HUB_POS' && existing.fulfilmentType === 'DELIVERY';
+          const fulfilmentRows = await client.query(
+            `SELECT status FROM mart_order_store_fulfilments WHERE order_id = $1`, [id]
+          );
+          const notReady = (fulfilmentRows.rows as Array<{ status: string }>).filter(row => row.status !== 'delivered');
+          if (notReady.length && !forceReadyPickup && !isPosHomeDelivery) {
+            throw Object.assign(new Error('One or more member stores are not ready for pickup'), { status: 409 });
+          }
+        }
 
        const processingRoles = ['super_admin', 'store_owner', 'store_manager', 'staff'];
       const assignmentRoles = ['super_admin', 'store_owner', 'store_manager'];
@@ -2280,10 +2283,17 @@ export class OrderService {
         );
       }
       if (status === 'delivered') {
-        await client.query(
-          `UPDATE mart_orders SET payment_method = $1, payment_collected_at = NOW(), delivered_at = COALESCE(delivered_at, NOW()) WHERE id = $2`,
-          [paymentMethod === 'cash' ? 'cod' : 'upi', id]
-        );
+        if (existing.paymentCollectedAt) {
+          await client.query(
+            `UPDATE mart_orders SET delivered_at = COALESCE(delivered_at, NOW()) WHERE id = $1`,
+            [id]
+          );
+        } else {
+          await client.query(
+            `UPDATE mart_orders SET payment_method = $1, payment_collected_at = NOW(), delivered_at = COALESCE(delivered_at, NOW()) WHERE id = $2`,
+            [paymentMethod === 'cash' ? 'cod' : 'upi', id]
+          );
+        }
       }
        if (status === 'delivered') {
          await client.query(

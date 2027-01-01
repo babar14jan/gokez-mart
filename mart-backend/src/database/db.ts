@@ -37,7 +37,10 @@ export const transaction = async <T>(fn: (client: any) => Promise<T>): Promise<T
   try {
     await client.query('BEGIN');
     const result = await fn(client);
-    await client.query('COMMIT');
+    const commit = await client.query('COMMIT');
+    if (commit?.command === 'ROLLBACK') {
+      throw new Error('Transaction was rolled back before commit');
+    }
     return result;
   } catch (err) {
     await client.query('ROLLBACK');
