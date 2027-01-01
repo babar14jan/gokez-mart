@@ -66,25 +66,28 @@ export const NAV_ALL: NavItem[] = [
   { label: 'Compliance',         href: '/compliance',          icon: Shield,          roles: ['super_admin'], section: 'Administration' },
 ];
 
-// Bottom nav tabs per role — max 3 primary + More
+// Bottom nav tabs per role (mobile). POS is the 5th tab where available.
 export const BOTTOM_NAV: Record<string, { label: string; href: string; icon: React.ElementType }[]> = {
   super_admin:    [
     { label: 'Home',      href: '/',          icon: Home },
     { label: 'Orders',    href: '/orders',    icon: Package },
     { label: 'Inventory', href: '/inventory', icon: Boxes },
     { label: 'Products',  href: '/products',  icon: ShoppingBag },
+    { label: 'POS',       href: '/billing-pos', icon: Receipt },
   ],
   store_owner:  [
     { label: 'Home',      href: '/',          icon: Home },
     { label: 'Orders',    href: '/orders',    icon: Package },
     { label: 'Inventory', href: '/inventory', icon: Boxes },
     { label: 'Products',  href: '/products',  icon: ShoppingBag },
+    { label: 'POS',       href: '/billing-pos', icon: Receipt },
   ],
   store_manager: [
     { label: 'Home',      href: '/',          icon: Home },
     { label: 'Orders',    href: '/orders',    icon: Package },
     { label: 'Inventory', href: '/inventory', icon: Boxes },
     { label: 'Products',  href: '/products',  icon: ShoppingBag },
+    { label: 'POS',       href: '/billing-pos', icon: Receipt },
   ],
   delivery_staff: [
     { label: 'Deliveries', href: '/delivery', icon: Truck },
@@ -95,6 +98,7 @@ export const BOTTOM_NAV: Record<string, { label: string; href: string; icon: Rea
     { label: 'Orders',    href: '/orders',    icon: Package },
     { label: 'Inventory', href: '/inventory', icon: Boxes },
     { label: 'Products',  href: '/products',  icon: ShoppingBag },
+    { label: 'POS',       href: '/billing-pos', icon: Receipt },
   ],
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -321,6 +325,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 keeps its identity after launch instead of only while the
                 login page is visible. */}
             <div className="lg:hidden flex items-center gap-2 min-w-0">
+              <button onClick={() => navigate('/more')}
+                aria-label="More"
+                className={`p-2 -ml-1 rounded-xl transition-colors flex-shrink-0 ${pathname === '/more' ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-900/20' : 'text-gray-700 hover:bg-black/10 dark:text-slate-300 dark:hover:bg-white/10'}`}>
+                <MenuIcon className="w-5 h-5" />
+              </button>
               {['/change-password', '/analytics', '/customers', '/customer-leads', '/suggestions', '/install-analytics', '/subscriptions', '/categories', '/stores', '/zones', '/users', '/compliance', '/profile', '/store-applications', '/catalog', '/delivery', '/daily-sales', '/top-selling', '/feedback', '/campaigns', '/carousel', '/image-manager', '/home-sections', '/referrals'].includes(pathname) ? (
                 <div className="flex items-center gap-1 min-w-0">
                   <button onClick={() => navigate(-1)}
@@ -331,11 +340,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                 </div>
               ) : pathname === '/' ? (
                 <div className="flex min-w-0 flex-col items-start">
-                  <span className="max-w-[42vw] truncate text-base font-extrabold leading-tight tracking-tight text-gray-900 dark:text-white">
+                  <span className="max-w-[38vw] truncate text-base font-extrabold leading-tight tracking-tight text-gray-900 dark:text-white">
                     {activeStoreName}
                   </span>
                   {activeStoreAddress && (
-                    <p className="max-w-[42vw] truncate text-[9px] sm:text-[10px] font-medium text-gray-800 dark:text-slate-300 leading-tight">
+                    <p className="max-w-[38vw] truncate text-[9px] sm:text-[10px] font-medium text-gray-800 dark:text-slate-300 leading-tight">
                       {activeStoreAddress}
                     </p>
                   )}
@@ -482,15 +491,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </button>
             );
           })}
-          {/* More tab */}
-          <button onClick={() => navigate('/more')}
-            className={`flex-1 flex flex-col items-center justify-center gap-0.5 relative ${
-              pathname === '/more' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-slate-400'
-            }`}>
-            {pathname === '/more' && <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-emerald-500 rounded-full" />}
-            <MenuIcon className="w-6 h-6" />
-            <span className={`whitespace-nowrap text-[12px] font-semibold ${pathname === '/more' ? 'font-bold text-emerald-800 dark:text-emerald-300' : ''}`}>More</span>
-          </button>
+
         </div>
       </nav>
     </div>
