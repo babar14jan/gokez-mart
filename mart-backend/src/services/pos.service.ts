@@ -220,7 +220,7 @@ export class PosService {
               );
               const compStock = compStockRows.rows[0];
               if (compStock && compStock.availableStock !== null && compStock.stock_unit) {
-                const { deductionPerQty, baseUnit } = parseSellingUnit(component.unit);
+                const { deductionPerQty, baseUnit } = parseSellingUnit(component.unit || 'pcs');
                 if (baseUnit === compStock.stock_unit) {
                   const requested = deductionPerQty * component.quantityPerBundle * qty;
                   if (compStock.availableStock < requested && enforceInventoryAvailability) throw badRequest(`Insufficient stock for ${component.name}`);
@@ -229,7 +229,7 @@ export class PosService {
             }
           }
         } else if (settings.inventory_tracking === 'true' && p.stockQuantity !== null && p.stockUnit) {
-          const { deductionPerQty, baseUnit } = parseSellingUnit(selectedUnit);
+          const { deductionPerQty, baseUnit } = parseSellingUnit(selectedUnit || p.unit || 'pcs');
           if (baseUnit === p.stockUnit) {
             const requested = deductionPerQty * qty;
             if (p.stockQuantity < requested && enforceInventoryAvailability) throw badRequest(`Insufficient stock for ${p.name}`);
