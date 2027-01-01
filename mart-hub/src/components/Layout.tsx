@@ -461,7 +461,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             {/* Mobile More — rightmost in header */}
             <button onClick={() => navigate('/more')}
               aria-label="More"
-              className={`lg:hidden p-2 -mr-1 rounded-xl transition-colors flex-shrink-0 ${pathname === '/more' ? 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-900/20' : 'text-gray-700 hover:bg-black/10 dark:text-slate-300 dark:hover:bg-white/10'}`}>
+              className={`lg:hidden p-2 -mr-1 rounded-xl border transition-colors flex-shrink-0 ${pathname === '/more' ? 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-900/20 dark:border-emerald-800' : 'text-gray-700 bg-white/45 border-black/10 hover:bg-white/70 dark:text-slate-300 dark:bg-slate-800/60 dark:border-slate-700 dark:hover:bg-slate-800'}`}>
               <MenuIcon className="w-5 h-5" />
             </button>
           </div>
